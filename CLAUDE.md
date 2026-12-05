@@ -2,14 +2,16 @@
 
 Toolkit for agents to build original SCUMM v6 adventure games (ScummC compiler +
 our own ScummVM with an agent bridge). Start with README.md, then
-docs/development.md and docs/bridge-protocol.md.
+docs/making-games.md (making games), docs/development.md (working on the
+toolkit) and docs/bridge-protocol.md.
 
 ## Commands
 
 ```sh
 tools/bootstrap                     # build toolchain/ from deps.lock (idempotent)
 tools/bootstrap --rebuild scummvm   # after editing engine/agent_bridge/
-tools/test                          # build OpenQuest + headless playtest
+tools/test [unit|FIXTURE...]        # unit tests + build and replay tests/fixtures/*
+tools/maniac build PATH             # compile a game (assets.py, char, cost, scc, sld)
 tools/maniac start|do|look|play|log|stop
 tools/export-patches scummvm|scummc # after committing changes in build/src/<name>-<ver>/
 ```
@@ -24,6 +26,16 @@ tools/export-patches scummvm|scummc # after committing changes in build/src/<nam
   `patches/`; engine logic belongs in `engine/agent_bridge/`.
 * Input injected through the bridge is queued one action per frame; clicks
   hover for a frame first. Don't bypass the queue.
+* Game assets are generated from code (`assets.py` using `maniac.assets`) or
+  shipped as files in the game directory; nothing is borrowed from example or
+  test fixtures. Bundled third-party material (fonts, ...) is pinned in
+  `deps.lock` together with its license.
+* Look at screenshots after visual changes; the game state doesn't show
+  rendering problems.
+* Toolkit changes come with tests (tests/README.md): unit tests for logic and
+  file formats, a fixture playtest for behaviour across the whole pipeline.
+* Games are user data and live outside the repository (`games/` in the
+  checkout is git-ignored); fixture games for tests live in `tests/fixtures/`.
 * Every source file carries a GPL-3.0-or-later SPDX header.
 * Games created with this toolkit must be original: no recreations of existing
   games, characters or art.

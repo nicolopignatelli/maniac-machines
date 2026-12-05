@@ -24,6 +24,7 @@
 | `sdl3` | ScummVM's backend | CMake, shared library |
 | `freetype` | TTF fonts for ScummC's `char` | autotools, static |
 | `python` | harness runtime + Pillow | python-build-standalone, wheel from PyPI |
+| `fonts` | fonts games render charsets from, with their licenses | files from google/fonts at a pinned commit |
 | `scummc` | `scc sld cost char soun midi` + headers | ScummC's configure/make |
 | `scummvm` | `scummvm` (SCUMM engine only) + data files | ScummVM's configure/make |
 
@@ -39,7 +40,7 @@ Directories:
 * `build/logs/NAME.log` – full output of each step (the last 40 lines are
   printed on failure)
 * `toolchain/` – the install prefix (`bin/`, `lib/`, `share/scummvm/`,
-  `share/scummc/include/`, `opt/python`, `opt/cmake`)
+  `share/scummc/include/`, `share/maniac/fonts/`, `opt/python`, `opt/cmake`)
 
 Options:
 
@@ -104,18 +105,20 @@ To add a command:
 2. Add it to `kHelp` and document it in `docs/bridge-protocol.md`.
 3. If useful, add a harness convenience in `harness/maniac/` and an
    assertion in playtest scripts.
-4. Cover it in a playtest under `tests/`.
+4. Cover it in a fixture playtest under `tests/fixtures/` (see `tests/README.md`).
 
 ## Testing
 
 ```sh
-tools/test
+tools/test                 # everything
+tools/test unit            # unit tests only (well under a second)
+tools/test knock-knock     # one fixture game
 ```
 
-builds ScummC's OpenQuest example with the toolchain and plays
-`tests/openquest-smoke.txt` headless. Playtest syntax is documented in
-`docs/bridge-protocol.md`. `maniac play` exits 0 on success, 1 when an
-expectation fails, 2 if the engine crashed.
+Unit tests (`tests/unit/`) cover logic and file formats, checking our writers
+against ScummC's own tools and data. Fixture games (`tests/fixtures/`) are
+built, started headless and replayed through their `playtest.txt`, exercising
+the whole pipeline. `tests/README.md` explains how to add either.
 
 ## Troubleshooting
 

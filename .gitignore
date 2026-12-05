@@ -9,3 +9,6 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# Games you make: keep them anywhere; this spot in the checkout is ignored.
+/games/

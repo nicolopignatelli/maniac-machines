@@ -76,12 +76,18 @@ class Session:
         return shots / f"{n:04d}"
 
 
+GAME_FILES = {"scummc6.000": "scummc6", "tentacle.000": "tentacle"}
+
+
+def has_game_data(game_dir: Path) -> bool:
+    return any((game_dir / f).exists() for f in GAME_FILES)
+
+
 def detect_game(game_dir: Path) -> str:
     """Return the ScummVM game id for the compiled game files in game_dir."""
-    if (game_dir / "scummc6.000").exists():
-        return "scummc6"
-    if (game_dir / "tentacle.000").exists():
-        return "tentacle"
+    for f, gameid in GAME_FILES.items():
+        if (game_dir / f).exists():
+            return gameid
     raise SystemExit(f"{game_dir}: no compiled game found (expected scummc6.000)")
 
 

@@ -1,0 +1,213 @@
+# Making a game
+
+This guide walks through building a SCUMM v6 game with Maniac Machines, using
+[Knock Knock](../tests/fixtures/knock-knock) — the smallest complete game: one
+room, one hero, one door, one joke — as the running example. Read its three
+source files alongside this page; together they are about 400 lines.
+
+Games made with the toolkit must be original works: no recreations of
+existing games, their characters, art or music.
+
+Knock Knock is also a fixture of the test suite (`tools/test knock-knock`),
+so it is guaranteed to build and play with the current toolkit.
+
+## Where games live
+
+Anywhere: every command takes the game's directory. Keep your games in their
+own repositories, or in `games/` inside this checkout, which git ignores.
+Build output goes to `build/games/NAME/` unless you pass `-o DIR`.
+
+## The loop
+
+```sh
+tools/maniac build path/to/my-game            # compile sources into build/games/my-game
+tools/maniac start path/to/my-game            # (re)build and launch headless, frame-stepped
+tools/maniac look                             # screenshot + state + new dialogue
+tools/maniac do "click_object door" "wait_idle 5000" screenshot
+tools/maniac play path/to/my-game/playtest.txt
+tools/maniac stop
+```
+
+`start` builds a directory of sources before launching it; a directory that
+already holds compiled game data (`scummc6.000`) is launched as is. Add
+`--window --realtime` to watch and play it yourself.
+
+Every screenshot is worth looking at: rendering problems (wrong palette
+entries, misplaced objects, unreadable text) don't show up in the game state.
+
+## Anatomy of a game directory
+
+| File | Role |
+|---|---|
+| `*.scc` | Scripts and room definitions, in ScummC's C-like language. Each file compiles to one room object file; all are linked together. |
+| `*.sch` | Headers shared between `.scc` files (optional). |
+| `*.scost` | Costume (actor animation) definitions. `NAME.scost` also produces `NAME_anim.sch` with the animation numbers. |
+| `assets.py` | Draws generated images, walkboxes and charsets into the output directory (optional). |
+| hand-made assets | `.bmp .gif .box .voc .mid .char .cost` files are copied to the output directory, keeping subdirectories. |
+| `playtest.txt` | A walkthrough the harness can replay (see below). |
+
+`maniac build` runs, in order: `assets.py OUT_DIR`, ScummC's `char` for any
+charset still missing, `cost` for every `.scost`, `scc` for every `.scc` and
+`sld` to link. Everything lands in `build/games/NAME/` (or `-o DIR`); a failing
+step prints the exact command and the tool's output.
+
+## Scripts: the minimum a game needs
+
+SCUMM games bring their own user interface: the engine only reports clicks
+and keys to scripts. `knockknock.scc` shows the smallest working set:
+
+* **`main`** is started by the engine. It points the engine at the game's
+  scripts (`VAR_VERB_SCRIPT`, `VAR_SENTENCE_SCRIPT`, `VAR_CUTSCENE_START_SCRIPT`,
+  `VAR_CUTSCENE_END_SCRIPT`), sets the screen height (`setScreen(0, 200)` for
+  a full-screen room), selects a charset, creates the player's actor and sets
+  `VAR_EGO`, sets up the cursor, enables input (`cursorOn(); userPutOn();`)
+  and starts the first room.
+* **The input handler** (`VAR_VERB_SCRIPT`) receives `(area, cmd, button)` for
+  every click (area 2 is the room) and key (area 4). Knock Knock has a single
+  verb: clicking an object queues `doSentence(Use, obj, 0, 0)`, clicking
+  anywhere else walks there.
+* **The sentence handler** (`VAR_SENTENCE_SCRIPT`) runs queued sentences: walk
+  to the object, then start the object's code for that verb.
+* **Cutscene start/end scripts** hide the cursor and block input while a
+  `cutscene() { ... }` block runs, and restore them afterwards.
+* **Rooms** declare their background (`image`), walkboxes (`boxd`), charsets
+  (`chset`), costumes (`cost`), objects and a `local script entry()` that runs
+  each time the room is entered.
+
+The harness considers the game *idle* — ready for the next action — when input
+is enabled, no cutscene runs, nobody talks, no sentence is pending and the
+player's actor stands still. A game that never calls `userPutOn()` never
+becomes idle and `wait_idle` will time out.
+
+ScummC's function reference is in `build/src/scummc-*/man/functions/*.xml`
+(one file per function); the engine variables are declared in
+`toolchain/share/scummc/include/scummVars6.s`.
+
+## Assets from code
+
+`maniac.assets` (importable from `assets.py`) writes everything ScummC reads:
+
+```python
+from maniac.assets import (Box, Palette, check_size, make_charset, paste,
+                           save_bmp, sprite, write_boxes)
+```
+
+### Palette
+
+A room has one 256-colour palette, taken from its background image. Object
+images, the cursor and text all index into it. A workable layout:
+
+| Indices | Use |
+|---|---|
+| 0–15 | The EGA colours (`Palette()` starts with them); text colours like 15 (white) and 14 (yellow) come from here. |
+| 16– | Scene colours: `pal.add("brick", (122, 52, 44))`, `pal.ramp("sky", dark, light, 8)`. |
+| 224–239 | Costume colours (see below). |
+| 255 | The cursor's transparent colour. |
+
+### Images
+
+Draw with Pillow on a mode `"P"` image whose pixel values are palette indices,
+then `save_bmp(img, OUT / "street.bmp", pal)`. Room and object images need
+widths and heights that are multiples of 8 (`check_size` tells you early).
+`sprite(rows, key, outline=None)` turns ASCII art into an image — handy for
+characters and small props — and `paste` composites with index 0 as
+transparent.
+
+### Objects
+
+```c
+object door {
+    x = 208; y = 104; w = 32; h = 56;   // room coordinates, multiples of 8
+    hs_x = 22; hs_y = 62;               // walk-to point, relative to x/y
+    dir = NORTH;                        // which way actors face on arrival
+    name = "the door";
+    states = { { 22, 62, "door_open.bmp" } };
+    state = 0;
+    verb(int vrb, int objA, int objB) { case Use: ... }
+}
+```
+
+State 0 shows the background as painted; state *n* draws the *n*-th image
+of `states` (each with its own walk-to point). Paint the default look into the
+background and give objects images only for the states that change it.
+Objects of class `ClassUntouchable` are ignored by `getObjectAt` — Knock Knock
+uses one to hold the cursor picture.
+
+### Costumes
+
+A costume picture is an indexed BMP with its own 16- or 32-entry palette;
+pixel value *i* is drawn with room colour `first + i`, where
+`palette([first-last])` in the `.scost` file sets `first`. Pixel 0 is
+transparent. So: put the actor's colours in the room palette at 224 and up,
+and draw the frames with values 1, 2, 3, ... (`save_bmp(..., ncolors=16)`).
+
+`hero.scost` defines the animations the engine plays by itself — `init`,
+`walk`, `stand`, `talkStart`, `talkStop` — for directions `E W N S`.
+`flags = FLIP;` lets the engine mirror east-facing frames for west.
+
+### Walkboxes
+
+Actors walk inside boxes. `write_boxes(OUT / "street.box", [Box.rect(8, 166, 312, 196)])`
+writes the file a room uses as `boxd = "street.box";`. Boxes connect when
+they share an edge segment (the same x for vertical edges, the same y for
+horizontal ones); the route matrix between them is computed for you. A named
+box (`Box.rect(..., name="bridge")`) becomes a symbol scripts can use, e.g.
+with `setBoxFlags`.
+
+### Text and fonts
+
+Text needs a charset. `make_charset` renders a TrueType font into one:
+
+```python
+make_charset(OUT / "text.char", "press-start-2p", 8, style="outline", line_gap=2)
+```
+
+and the room declares it with `chset font @ 1 = "text.char";`.
+
+* Fonts are rendered without anti-aliasing, so use pixel fonts at their design
+  size or a multiple of it. The toolchain ships **Press Start 2P** (8 px,
+  SIL Open Font License 1.1); its license file is copied next to the build
+  output. Any other `.ttf`/`.otf` works by path.
+* `style="outline"` (default) or `"shadow"` keeps text readable over busy
+  backgrounds; the outline uses room colour `outline_color` (default 0).
+* A bitmap font in ScummC's BMP layout (`NAME.bmp`) is compiled automatically
+  when a script refers to `"NAME.char"` and nothing else made it.
+
+Speech (`egoSay`, `actorSay`) appears over the speaker, in its talk colour,
+and disappears after a delay; `waitForMessage()` waits for it. The engine
+wraps lines to the space between the speaker and the nearer screen edge, so
+speakers near an edge get narrow columns. An actor without a costume is an
+invisible speaker (Knock Knock's voice behind the door). Text that must stay
+on screen, like "THE END", is drawn with the `printText` opcodes, which ScummC
+names `cursorPrintBegin/At/Color/Center/End` and `cursorPrint("...")`.
+
+## Playtests
+
+A playtest is a walkthrough with assertions; `maniac play` exits 0 when it
+passes. Refer to objects by name — ids are assigned by the linker:
+
+```
+wait_idle 3000                # intro
+expect said "This is the place."
+expect state door 0
+click_object door
+wait_idle 5000
+expect said "Who's there?"
+expect printed "THE END"
+expect idle
+screenshot
+```
+
+The full command and expectation list is in
+[bridge-protocol.md](bridge-protocol.md#playtest-scripts).
+
+## Pitfalls
+
+* `voice` is a ScummC keyword (it declares sounds); don't name an actor that.
+* Image sizes and object positions must be multiples of 8.
+* Global scripts must live inside a `room` block; `local script` belongs to
+  that room only.
+* Object and actor ids come from the linker; scripts use symbols, playtests
+  use names.
+* After changing an object's state that alters where actors can walk, update
+  boxes with `setBoxFlags` and call `createBoxMatrix()`.

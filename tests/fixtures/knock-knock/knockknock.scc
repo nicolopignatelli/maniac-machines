@@ -1,0 +1,155 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Knock Knock: the smallest complete Maniac Machines game.
+// One room, one hero, one door, one joke.
+
+#include <scummVars6.s>
+#include "hero_anim.sch"
+
+// The only verb. Clicking an object "uses" it; clicking anywhere else walks.
+verb Use;
+
+actor hero;   // the player
+actor host;   // whoever is behind the door: never seen, only heard
+
+bit introDone, theEnd;
+
+room Street {
+    image = "street.bmp";
+    boxd = "street.box";
+    trans = 0;
+
+    chset font @ 1 = "text.char";
+    cost heroCost = "hero.cost";
+
+    // Not part of the scene: only its picture is used, as the mouse cursor.
+    // Untouchable objects are ignored by getObjectAt, so it can't be clicked.
+    object cursor {
+        x = 0; y = 0; w = 16; h = 16;
+        name = "cursor";
+        class = { ClassUntouchable };
+        states = { { 7, 7, "cursor.bmp" } };
+    }
+
+    object door {
+        x = 208; y = 104; w = 32; h = 56;
+        hs_x = 22; hs_y = 62;   // where the hero stands to knock
+        dir = NORTH;
+        name = "the door";
+        states = { { 22, 62, "door_open.bmp" } };
+        state = 0;
+
+        verb(int vrb, int objA, int objB) {
+        case Use:
+            cutscene() {
+                egoSay("Knock knock.");
+                waitForMessage();
+                actorSay(host, "Who's there?");
+                waitForMessage();
+                egoSay("...");
+                waitForMessage();
+                egoSay("I forgot the rest of the joke.");
+                waitForMessage();
+                setObjectState(door, 1);
+                actorSay(host, "Then come in and remember it over soup.");
+                waitForMessage();
+                walkActorTo(VAR_EGO, 224, 166);
+                waitForActor(VAR_EGO);
+                putActorAt(VAR_EGO, 0, 0, 0);
+                setObjectState(door, 0);
+                theEnd = 1;
+                // Speech fades; text printed with printText (ScummC calls the
+                // opcode family "cursorPrint") stays on screen.
+                cursorPrintBegin();
+                cursorPrintAt(160, 40);
+                cursorPrintColor(15);
+                cursorPrintCenter();
+                cursorPrintEnd();
+                cursorPrint("THE END");
+            }
+        }
+    }
+
+    local script entry() {
+        setCurrentActor(host);
+        initActor();
+        setActorName("host");
+        setActorTalkColor(14);
+        setActorIgnoreBoxes();
+        putActorAt(host, 224, 150, Street);
+
+        putActorAt(VAR_EGO, 30, 184, Street);
+        unless(introDone) {
+            introDone = 1;
+            cutscene() {
+                walkActorTo(VAR_EGO, 120, 184);
+                waitForActor(VAR_EGO);
+                egoSay("This is the place.");
+                waitForMessage();
+            }
+        }
+    }
+
+    script cutsceneStart(int type) {
+        cursorOff();
+        userPutOff();
+    }
+
+    script cutsceneEnd(int type) {
+        cursorOn();
+        userPutOn();
+    }
+
+    // Called by the engine for every click (area 2 = the room) and key (area 4).
+    script inputHandler(int area, int cmd, int btn) {
+        int obj;
+        if(area != 2 || theEnd) return;
+        obj = getObjectAt(VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+        stopSentence();
+        if(obj)
+            doSentence(Use, obj, 0, 0);
+        else
+            walkActorTo(VAR_EGO, VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+    }
+
+    // Runs the sentence queued by doSentence: walk to the object, then act.
+    script sentenceHandler(int vrb, int objA, int objB) {
+        walkActorToObj(VAR_EGO, objA, 0);
+        waitForActor(VAR_EGO);
+        if(getObjectVerbEntrypoint(objA, vrb))
+            startObject(2, objA, vrb, [ vrb, objA, objB ]);
+    }
+
+    // The engine starts here.
+    script main(int bootParam) {
+        VAR_TALKSTOP_KEY = '.';
+        VAR_CUTSCENEEXIT_KEY = 27;
+        VAR_TIMER_NEXT = 2;
+        VAR_VERB_SCRIPT = inputHandler;
+        VAR_SENTENCE_SCRIPT = sentenceHandler;
+        VAR_CUTSCENE_START_SCRIPT = cutsceneStart;
+        VAR_CUTSCENE_END_SCRIPT = cutsceneEnd;
+
+        setScreen(0, 200);
+        initCharset(font);
+
+        setCurrentActor(hero);
+        initActor();
+        setActorCostume(heroCost);
+        setActorName("you");
+        setActorTalkColor(15);
+        setActorWalkSpeed(2, 1);
+        VAR_EGO = hero;
+
+        egoPrintBegin();
+        egoPrintOverhead();
+        actorPrintEnd();
+
+        setCursorImage(cursor, Street);
+        setCursorHotspot(7, 7);
+        setCursorTransparency(255);
+        cursorOn();
+        userPutOn();
+
+        startRoom(Street);
+    }
+}

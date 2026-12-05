@@ -62,12 +62,12 @@ still queued; `step` delivers queued input as it runs.
 | `wait_idle [MAX=600]` | `idle` | Runs frames until the player has control (no cutscene, input enabled, nobody talking, no pending sentence, ego not walking) for 2 consecutive frames, or MAX frames pass (`idle:false`). |
 | `state` | `mode room ego screen camera mouse flags actors objects verbs inventory` | Full snapshot. |
 | `actors` / `objects` / `verbs` / `inventory` / `scripts` | same-named array | Subsets of `state`; `scripts` lists live script slots. |
-| `events` | `events` | Drains the event log: `{"type":"talk","actor","actor_name","text"}`, `{"type":"room","room"}`. |
+| `events` | `events` | Drains the event log: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`. |
 | `screenshot PATH` | `path` | Writes the current frame as an RGB PNG at native resolution (cursor not included). |
 | `mouse X Y` | `x y` | Queues a pointer move (screen coordinates). |
 | `click X Y [right]` | `x y` | Queues a move, then a press + release on the following frame. |
 | `click_room X Y [right]` | `x y` | Same, in room coordinates (accounts for scrolling and the verb bar offset). |
-| `click_object ID [right]` | `x y` | Clicks the centre of an object's hotspot or an actor's body. Errors if not in the room or off screen. |
+| `click_object ID [right]` | `x y` | Clicks the centre of an object's hotspot or an actor's body. Errors if not in the room or off screen. Through `tools/maniac`, ID may also be an object name (`click_object door`, `click_object "the door"`). |
 | `click_verb ID` | `x y` | Clicks the centre of a visible verb. |
 | `key K` | | Single character, or `esc enter space tab backspace f1..f12`. |
 | `var N` / `setvar N V` | `var value` | Global SCUMM variables. |
@@ -82,17 +82,21 @@ still queued; `step` delivers queued input as it runs.
   below it.
 * *Room* coordinates are what scripts use (`putActorAt`, object positions).
   `screen_x = room_x - screen.scroll_x`, `screen_y = room_y + screen.main_top`.
-* Objects report both (`x,y,w,h` in room space and `screen:[x,y,w,h]`).
+* Objects report both (`x,y,w,h` in room space and `screen:[x,y,w,h]`), plus
+  `walk:[x,y]`, the room point actors walk to for the object's current state.
+* Actors are listed when they have a costume or are in the current room
+  (invisible actors without a costume can still speak).
 
 ## Harness CLI
 
 `tools/maniac` wraps the protocol:
 
 ```
-tools/maniac start path/to/game        # headless, stepped
+tools/maniac build path/to/game        # compile sources into build/games/NAME
+tools/maniac start path/to/game        # headless, stepped; source dirs are built first
 tools/maniac do "wait_idle" "click_object 12" "wait_idle" screenshot
 tools/maniac look                      # screenshot + readable summary + new dialogue
-tools/maniac play tests/walkthrough.txt
+tools/maniac play path/to/game/playtest.txt
 tools/maniac stop
 ```
 
@@ -109,7 +113,9 @@ click_verb 3          # "Pick up"
 click_object 120
 wait_idle
 expect has key
-expect said "a rusty key"
+expect said "a rusty key"     # speech, case-insensitive substring
+expect printed "THE END"      # text drawn onto the screen
+expect state door 1           # object state, by id or name
 expect room 2
 expect var 34 1
 expect bitvar 7 0

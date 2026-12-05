@@ -54,6 +54,7 @@ public:
 
 	/** Hooks called by the engine. */
 	void onTalk(int actor, const byte *text);
+	void onPrint(int slot, const byte *text);
 	void onRoomEntered(int room);
 	void onFatalError(const char *msg);
 

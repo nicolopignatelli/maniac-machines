@@ -14,7 +14,7 @@ engines/scumm by tools/bootstrap) into the engine:
 The bridge is a friend of ScummEngine so it can read game state.
 
 diff --git a/engines/scumm/actor.cpp b/engines/scumm/actor.cpp
-index 7c48e4923..989532f71 100644
+index 7c48e492..989532f7 100644
 --- a/engines/scumm/actor.cpp
 +++ b/engines/scumm/actor.cpp
 @@ -23,6 +23,7 @@
@@ -44,7 +44,7 @@ index 7c48e4923..989532f71 100644
  	// I have commented out this workaround, since it did cause another
  	// bug (#11480). It is not okay to skip the stopTalk() calls here.
 diff --git a/engines/scumm/module.mk b/engines/scumm/module.mk
-index b0f7e3eb3..81e81aed2 100644
+index b0f7e3eb..81e81aed 100644
 --- a/engines/scumm/module.mk
 +++ b/engines/scumm/module.mk
 @@ -2,6 +2,7 @@ MODULE := engines/scumm
@@ -56,7 +56,7 @@ index b0f7e3eb3..81e81aed2 100644
  	base-costume.o \
  	base-costume-optimised.o \
 diff --git a/engines/scumm/room.cpp b/engines/scumm/room.cpp
-index 9145b8960..9442ce3bc 100644
+index 9145b896..9442ce3b 100644
 --- a/engines/scumm/room.cpp
 +++ b/engines/scumm/room.cpp
 @@ -22,6 +22,7 @@
@@ -77,7 +77,7 @@ index 9145b8960..9442ce3bc 100644
  
  #ifdef USE_TTS
 diff --git a/engines/scumm/scumm.cpp b/engines/scumm/scumm.cpp
-index d1baa70b0..2626eb059 100644
+index d1baa70b..2626eb05 100644
 --- a/engines/scumm/scumm.cpp
 +++ b/engines/scumm/scumm.cpp
 @@ -118,6 +118,8 @@
@@ -123,7 +123,7 @@ index d1baa70b0..2626eb059 100644
  	uint32 diff = cur - _lastWaitTime;
  	msecDelay = (msecDelay > diff) ? msecDelay - diff : 0;
 diff --git a/engines/scumm/scumm.h b/engines/scumm/scumm.h
-index 356a36023..b8678bfb6 100644
+index 356a3602..b8678bfb 100644
 --- a/engines/scumm/scumm.h
 +++ b/engines/scumm/scumm.h
 @@ -97,6 +97,7 @@ class MusicEngine;
@@ -152,3 +152,24 @@ index 356a36023..b8678bfb6 100644
  	/** Graphics manager */
  	Gdi *_gdi = nullptr;
  
+diff --git a/engines/scumm/string.cpp b/engines/scumm/string.cpp
+index ebb998ec..2fff8afd 100644
+--- a/engines/scumm/string.cpp
++++ b/engines/scumm/string.cpp
+@@ -26,6 +26,7 @@
+ #include "audio/mixer.h"
+ 
+ #include "scumm/actor.h"
++#include "scumm/agent_bridge.h"
+ #include "scumm/charset.h"
+ #include "scumm/dialogs.h"
+ #include "scumm/file.h"
+@@ -1364,6 +1365,8 @@ void ScummEngine::drawString(int a, const byte *msg, Common::TextToSpeechManager
+ 	assert(_game.version < 7);
+ 
+ 	convertMessageToString(msg, buf, sizeof(buf));
++	if (_agentBridge)
++		_agentBridge->onPrint(a, buf);
+ 
+ 	if (_isRTL)
+ 		fakeBidiString(buf, false, sizeof(buf));

@@ -1,0 +1,37 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The hero. Pictures are drawn by assets.py; pixel value i uses room colour 224 + i.
+
+palette([224-239]);
+// Only east-facing pictures exist; the engine mirrors them for west.
+flags = FLIP;
+
+picture stand = { path = "hero_stand.bmp", position = { -9, -33 } };
+picture talk  = { path = "hero_talk.bmp",  position = { -9, -33 } };
+picture walk_ = { glob = "hero_walk_??.bmp", position = { -9, -33 } };
+
+limb body;
+
+anim init = {
+    E = { body(stand) }; W = { body(stand) };
+    N = { body(stand) }; S = { body(stand) };
+};
+
+anim stand = {
+    E = { body(stand) }; W = { body(stand) };
+    N = { body(stand) }; S = { body(stand) };
+};
+
+anim walk = {
+    E = { body(walk_00, walk_01) LOOP }; W = { body(walk_00, walk_01) LOOP };
+    N = { body(walk_00, walk_01) LOOP }; S = { body(walk_00, walk_01) LOOP };
+};
+
+anim talkStart = {
+    E = { body(talk, stand) LOOP }; W = { body(talk, stand) LOOP };
+    N = { body(talk, stand) LOOP }; S = { body(talk, stand) LOOP };
+};
+
+anim talkStop = {
+    E = { body(stand) }; W = { body(stand) };
+    N = { body(stand) }; S = { body(stand) };
+};

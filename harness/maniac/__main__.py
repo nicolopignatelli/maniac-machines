@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """maniac: command-line harness for agents building SCUMM games.
 
-  maniac start GAME_DIR [--window] [--realtime]   launch a game session
+  maniac build GAME_DIR [-o OUT]                  compile a game's sources to SCUMM data
+  maniac start GAME_DIR [--window] [--realtime]   launch a game session (builds sources first)
   maniac do CMD [CMD ...]                         send bridge commands (one per arg)
   maniac look                                     screenshot + compact state summary
   maniac play SCRIPT [--keep-going]               run a playtest script
@@ -20,7 +21,8 @@ import sys
 from pathlib import Path
 
 from .bridge import BridgeError, EngineFatal
-from .session import Session, start, stop_current, tail_log
+from .build import BuildError, build
+from .session import Session, has_game_data, start, stop_current, tail_log
 
 SHOT_SCALE = 3
 
@@ -32,9 +34,35 @@ def _upscale(raw: Path, out: Path, scale: int) -> None:
     img.resize((img.width * scale, img.height * scale), Image.Resampling.NEAREST).save(out)
 
 
+def resolve_object(b, ref: str) -> int:
+    """Map an object id or name ("door", "the door") to an id in the current room."""
+    if ref.lstrip("-").isdigit():
+        return int(ref)
+    objs = b.state()["objects"]
+
+    def norm(n: str) -> str:
+        n = n.lower().strip()
+        return n[4:] if n.startswith("the ") else n
+
+    want = norm(ref)
+    for test in (lambda n: n == want, lambda n: want in n):
+        hits = [o for o in objs if o["name"] and test(norm(o["name"]))]
+        if len(hits) == 1:
+            return hits[0]["id"]
+        if len(hits) > 1:
+            names = ", ".join(f"{o['id']}:{o['name']}" for o in hits)
+            raise BridgeError(f"object name {ref!r} is ambiguous: {names}")
+    names = ", ".join(f"{o['id']}:{o['name']}" for o in objs) or "(none)"
+    raise BridgeError(f"no object named {ref!r} in this room; objects: {names}")
+
+
 def run_command(s: Session, b, line: str, scale: int = SHOT_SCALE) -> dict:
     """Execute one command, adding harness-side conveniences."""
     toks = shlex.split(line)
+    if len(toks) >= 2 and toks[0] == "click_object":
+        # Accept names: click_object "the door"
+        toks = [toks[0], str(resolve_object(b, " ".join(toks[1:])))]
+        return b.command(" ".join(toks))
     if toks and toks[0] == "screenshot":
         base = Path(toks[1]).with_suffix("") if len(toks) > 1 else s.next_shot()
         raw = base.parent / f"{base.name}@1x.png"
@@ -78,6 +106,8 @@ def summarize(state: dict, events: list[dict]) -> str:
             if e["type"] == "talk":
                 who = e["actor_name"] or f"actor {e['actor']}"
                 lines.append(f"  [{e['frame']}] {who}: {e['text']}")
+            elif e["type"] == "print":
+                lines.append(f"  [{e['frame']}] (printed on screen) {e['text']}")
             elif e["type"] == "room":
                 lines.append(f"  [{e['frame']}] entered room {e['room']}")
             else:
@@ -90,7 +120,7 @@ class ExpectationFailed(Exception):
     pass
 
 
-def check_expect(b, args: list[str], said: list[str]) -> str:
+def check_expect(b, args: list[str], said: list[str], printed: list[str]) -> str:
     kind = args[0] if args else ""
     if kind == "room":
         got = b.state()["room"]
@@ -115,16 +145,28 @@ def check_expect(b, args: list[str], said: list[str]) -> str:
         if not any(want in t.lower() for t in said):
             raise ExpectationFailed(f"nobody said {want!r}; dialogue so far: {said[-5:]}")
         return f"said {want!r}"
+    if kind == "printed":
+        want = " ".join(args[1:]).lower()
+        if not any(want in t.lower() for t in printed):
+            raise ExpectationFailed(f"{want!r} was not printed; printed so far: {printed[-5:]}")
+        return f"printed {want!r}"
+    if kind == "state":
+        obj = resolve_object(b, " ".join(args[1:-1]))
+        got = next((o["state"] for o in b.state()["objects"] if o["id"] == obj), None)
+        if got != int(args[-1]):
+            raise ExpectationFailed(f"expected object {obj} in state {args[-1]}, got {got}")
+        return f"state {obj} == {got}"
     if kind == "idle":
         if not b.state()["flags"]["idle"]:
             raise ExpectationFailed("expected the game to be idle (player in control)")
         return "idle"
-    raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, idle)")
+    raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, printed, state, idle)")
 
 
 def play(s: Session, script: Path, keep_going: bool) -> int:
     failures = 0
     said: list[str] = []
+    printed: list[str] = []
     with s.bridge() as b:
         for n, raw in enumerate(script.read_text().splitlines(), 1):
             line = raw.split(" #", 1)[0].strip()
@@ -135,7 +177,9 @@ def play(s: Session, script: Path, keep_going: bool) -> int:
                     for e in b.command("events")["events"]:
                         if e["type"] == "talk":
                             said.append(e["text"])
-                    msg = check_expect(b, shlex.split(line)[1:], said)
+                        elif e["type"] == "print":
+                            printed.append(e["text"])
+                    msg = check_expect(b, shlex.split(line)[1:], said, printed)
                     print(f"{script.name}:{n}: ok   expect {msg}")
                 else:
                     reply = run_command(s, b, line)
@@ -165,8 +209,12 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="maniac", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    sp = sub.add_parser("start", help="launch a game session")
+    sp = sub.add_parser("build", help="compile a game directory (.scc, .scost, assets.py)")
     sp.add_argument("game_dir", type=Path)
+    sp.add_argument("-o", "--out", type=Path, help="output dir (default: build/games/NAME)")
+
+    sp = sub.add_parser("start", help="launch a game session")
+    sp.add_argument("game_dir", type=Path, help="compiled game data, or a source dir to build first")
     sp.add_argument("--window", action="store_true", help="show a window instead of running headless")
     sp.add_argument("--realtime", action="store_true", help="run freely instead of waiting for `step` commands")
     sp.add_argument("--gameid", help="override game id detection")
@@ -188,8 +236,16 @@ def main(argv: list[str] | None = None) -> int:
 
     a = p.parse_args(argv)
     try:
+        if a.cmd == "build":
+            r = build(a.game_dir, a.out)
+            print(json.dumps({"ok": True, "out_dir": str(r.out_dir), "steps": r.steps}))
+            return 0
         if a.cmd == "start":
-            s = start(a.game_dir, headless=not a.window, realtime=a.realtime, gameid=a.gameid)
+            game_dir = a.game_dir
+            # Compiled game data runs as is; a directory of sources is built first.
+            if not has_game_data(game_dir) and any(game_dir.glob("*.scc")):
+                game_dir = build(game_dir).out_dir
+            s = start(game_dir, headless=not a.window, realtime=a.realtime, gameid=a.gameid)
             with s.bridge() as b:
                 print(json.dumps({"ok": True, "run_dir": s.run_dir, "pid": s.pid, **(b.hello or {})}))
             return 0
@@ -222,6 +278,9 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if a.cmd == "play":
             return play(s, a.script, a.keep_going)
+    except BuildError as e:
+        print(f"build error: {e}", file=sys.stderr)
+        return 1
     except EngineFatal as e:
         print(f"engine crashed: {e}", file=sys.stderr)
         return 2

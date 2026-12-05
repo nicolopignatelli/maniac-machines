@@ -1,4 +1,4 @@
-# Smoke playtest for ScummC's OpenQuest example (build: tests/build-openquest.sh).
+# OpenQuest smoke playtest: title screen, intro, two verbs on the plant.
 wait_idle 100
 expect room 9                 # title screen
 click 160 100

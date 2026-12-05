@@ -14,7 +14,7 @@
 #   tools/bootstrap --reset NAME    wipe NAME's sources and build it from scratch
 #   tools/bootstrap --print-hashes  download everything and print sha256s
 #
-# Steps: m4 bison pkgconf cmake sdl3 freetype python scummc scummvm
+# Steps: m4 bison pkgconf cmake sdl3 freetype python fonts scummc scummvm
 
 set -euo pipefail
 
@@ -171,6 +171,19 @@ step_python() {
 	ln -sf ../opt/python/bin/python3 "$PREFIX/bin/python3"
 }
 
+# Fonts games can render charsets from (see docs/making-games.md), each next
+# to its license. Installed as toolchain/share/maniac/fonts/NAME.ttf.
+FONTS=(press-start-2p)
+step_fonts() {
+	say "installing fonts: ${FONTS[*]}"
+	local dir="$PREFIX/share/maniac/fonts" f
+	rm -rf "$dir"; mkdir -p "$dir"
+	for f in "${FONTS[@]}"; do
+		cp "$(fetch "$f")" "$dir/$f.ttf"
+		cp "$(fetch "$f-ofl")" "$dir/$f.OFL.txt"
+	done
+}
+
 step_scummc() {
 	unpack scummc 'scummc-*.patch'
 	say "building scummc $(version_of scummc)"
@@ -233,7 +246,7 @@ step_scummvm() {
 	( cd "$dir" && run_logged scummvm make install-data VER_REV=+maniac )
 }
 
-ALL_STEPS=(m4 bison pkgconf cmake sdl3 freetype python scummc scummvm)
+ALL_STEPS=(m4 bison pkgconf cmake sdl3 freetype python fonts scummc scummvm)
 
 run_step() {
 	local name="$1"
@@ -244,7 +257,7 @@ run_step() {
 case "${1:-}" in
 	--print-hashes)
 		for n in $(awk '!/^#/ && NF {print $1}' "$ROOT/deps.lock"); do
-			f="$(fetch "$n")"; printf '%-10s %s\n' "$n" "$(shasum -a 256 "$f" | awk '{print $1}')"
+			f="$(fetch "$n")"; printf '%-20s %s\n' "$n" "$(shasum -a 256 "$f" | awk '{print $1}')"
 		done
 		;;
 	--rebuild)

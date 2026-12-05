@@ -513,6 +513,13 @@ void AgentBridge::onTalk(int actor, const byte *text) {
 		_frame, actor == 0xFF ? -1 : actor, jstr(name).c_str(), jstr(scummTextToPlain(text)).c_str()));
 }
 
+// Text drawn straight onto the screen (printText and friends): it stays until
+// something redraws that part of the screen, unlike speech.
+void AgentBridge::onPrint(int slot, const byte *text) {
+	pushEvent(Common::String::format("{\"type\":\"print\",\"frame\":%u,\"slot\":%d,\"text\":%s}",
+		_frame, slot, jstr(scummTextToPlain(text)).c_str()));
+}
+
 void AgentBridge::onRoomEntered(int room) {
 	pushEvent(Common::String::format("{\"type\":\"room\",\"frame\":%u,\"room\":%d}", _frame, room));
 }
@@ -541,7 +548,7 @@ Common::String AgentBridge::actorsJson() const {
 	VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
 	for (int i = 1; i < _vm->_numActors; i++) {
 		Actor *a = _vm->_actors[i];
-		if (!a || !a->_costume)
+		if (!a || (!a->_costume && !a->isInCurrentRoom()))
 			continue;
 		Common::Point p = a->getRealPos();
 		bool here = a->isInCurrentRoom();
@@ -571,12 +578,17 @@ Common::String AgentBridge::objectsJson() const {
 		first = false;
 		int sx = od.x_pos - vs.xstart;
 		int sy = od.y_pos + vs.topline;
+		// Where actors walk to for this object. In v6 this comes from the
+		// current state's image hotspot, so ask the engine rather than
+		// reading walk_x/walk_y.
+		int wx, wy;
+		_vm->getObjectXYPos(od.obj_nr, wx, wy);
 		out += Common::String::format(
 			"{\"id\":%d,\"name\":%s,\"state\":%d,\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d,"
 			"\"screen\":[%d,%d,%d,%d],\"walk\":[%d,%d],\"untouchable\":%s,\"parent\":%d}",
 			od.obj_nr, jstr(objectName(od.obj_nr)).c_str(), _vm->getState(od.obj_nr),
 			od.x_pos, od.y_pos, od.width, od.height, sx, sy, od.width, od.height,
-			od.walk_x, od.walk_y,
+			wx, wy,
 			_vm->getClass(od.obj_nr, kObjectClassUntouchable) ? "true" : "false", od.parent);
 	}
 	return out + "]";
