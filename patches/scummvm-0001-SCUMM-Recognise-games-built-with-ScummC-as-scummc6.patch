@@ -1,0 +1,71 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maniac Machines <noreply@maniac-machines.invalid>
+Date: Sat, 5 Dec 2026 19:12:00 +0100
+Subject: [PATCH 1/2] SCUMM: Recognise games built with ScummC as "scummc6"
+
+ScummC (https://github.com/AlbanBedel/scummc) compiles original games to
+SCUMM v6. Give them their own game id and file pattern (scummc6.000) so they
+run without posing as Day of the Tentacle and without its game-specific
+workarounds.
+
+Every build of an original game has a new MD5, so skip the "unknown game
+version, please report" warning for this id.
+
+Based on the ScummVM 1.7 patch shipped with ScummC.
+
+diff --git a/engines/scumm/detection.h b/engines/scumm/detection.h
+index 2214472fe..7a45017ba 100644
+--- a/engines/scumm/detection.h
++++ b/engines/scumm/detection.h
+@@ -249,6 +249,7 @@ enum ScummGameId {
+ 	GID_SAMNMAX,
+ 	GID_TENTACLE,
+ 	GID_ZAK,
++	GID_SCUMMC6,      // Original games built with the ScummC compiler (SCUMM v6)
+ 
+ 	GID_HEGAME,      // Generic name for all HE games with default behavior
+ 	GID_PUTTDEMO,
+diff --git a/engines/scumm/detection_tables.h b/engines/scumm/detection_tables.h
+index 222ca6f7b..d7d999394 100644
+--- a/engines/scumm/detection_tables.h
++++ b/engines/scumm/detection_tables.h
+@@ -70,6 +70,7 @@ static const PlainGameDescriptor gameDescriptions[] = {
+ 	{ "pass", "Passport to Adventure" },
+ 	{ "samnmax", "Sam & Max Hit the Road" },
+ 	{ "tentacle", "Day of the Tentacle" },
++	{ "scummc6", "ScummC game (SCUMM v6)" },
+ 	{ "zak", "Zak McKracken and the Alien Mindbenders" },
+ 	{ "indyloom", "Indiana Jones and the Last Crusade & Loom" },
+ 	{ "indyzak", "Indiana Jones and the Last Crusade & Zak McKracken" },
+@@ -224,6 +225,8 @@ static const GameSettings gameVariantsTable[] = {
+ 	{"tentacle", "Remastered", 0, GID_TENTACLE, 6, 0, MDT_ADLIB | MDT_MIDI | MDT_PREFER_GM, GF_USE_KEY | GF_DOUBLEFINE_PAK, UNK, GUIO5(GUIO_RENDEREGA, GAMEOPTION_ENHANCEMENTS, GAMEOPTION_ORIGINALGUI, GAMEOPTION_USE_REMASTERED_AUDIO, GAMEOPTION_TTS)},
+ 	{"tentacle", "Floppy", 0, GID_TENTACLE, 6, 0, MDT_ADLIB | MDT_MIDI | MDT_PREFER_GM, GF_USE_KEY, UNK, GUIO5(GUIO_NOSPEECH, GUIO_RENDEREGA, GAMEOPTION_ENHANCEMENTS, GAMEOPTION_ORIGINALGUI, GAMEOPTION_TTS)},
+ 
++	{"scummc6", "", 0, GID_SCUMMC6, 6, 0, MDT_ADLIB | MDT_MIDI | MDT_PREFER_GM, 0, UNK, GUIO0()},
++
+ 	{"samnmax",  "", 0, GID_SAMNMAX,  6, 0, MDT_ADLIB | MDT_MIDI | MDT_PREFER_GM, GF_USE_KEY, UNK, GUIO4(GUIO_RENDEREGA, GAMEOPTION_ENHANCEMENTS, GAMEOPTION_ORIGINALGUI, GAMEOPTION_TTS)},
+ 	{"samnmax",  "Floppy", 0, GID_SAMNMAX,  6, 0, MDT_ADLIB | MDT_MIDI | MDT_PREFER_GM, GF_USE_KEY, UNK, GUIO5(GUIO_NOSPEECH, GUIO_RENDEREGA, GAMEOPTION_ENHANCEMENTS, GAMEOPTION_ORIGINALGUI, GAMEOPTION_TTS)},
+ 
+@@ -492,6 +495,8 @@ static const GameFilenamePattern gameFilenamesTable[] = {
+ 	{ "tentacle", "Day of the Tentacle Data", kGenUnchanged, UNK_LANG, Common::kPlatformMacintosh, 0 },
+ 	{ "tentacle", "Day of the Tentacle Demo Data", kGenUnchanged, UNK_LANG, Common::kPlatformMacintosh, 0 },
+ 
++	{ "scummc6", "scummc6.%03d", kGenDiskNum, UNK_LANG, UNK, 0 },
++
+ 	{ "samnmax", "samnmax.%03d", kGenDiskNum, UNK_LANG, UNK, 0 },
+ 	{ "samnmax", "samnmax.sm%d", kGenDiskNum, UNK_LANG, UNK, 0 },
+ 	{ "samnmax", "Sam & Max Data", kGenUnchanged, UNK_LANG, Common::kPlatformMacintosh, 0 },
+diff --git a/engines/scumm/metaengine.cpp b/engines/scumm/metaengine.cpp
+index d6bf12f63..382c53eb8 100644
+--- a/engines/scumm/metaengine.cpp
++++ b/engines/scumm/metaengine.cpp
+@@ -357,7 +357,8 @@ Common::Error ScummMetaEngine::createInstance(OSystem *syst, Engine **engine,
+ 	// Print the MD5 of the game; either verbose using printf, in case of an
+ 	// unknown MD5, or with a medium debug level in case of a known MD5 (for
+ 	// debugging purposes).
+-	if (!findInMD5Table(res.md5.c_str())) {
++	// Games built with ScummC are original works: every build has a new MD5.
++	if (!findInMD5Table(res.md5.c_str()) && res.game.id != GID_SCUMMC6) {
+ 		Common::String md5Warning;
+ 
+ 		md5Warning = ("Your game version appears to be unknown. Please, report the following data to the\n"

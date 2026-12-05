@@ -1,0 +1,20 @@
+# Smoke playtest for ScummC's OpenQuest example (build: tests/build-openquest.sh).
+wait_idle 100
+expect room 9                 # title screen
+click 160 100
+wait_idle 5000                # intro cutscene
+expect room 7
+expect said "Keep me updated, ensign."
+expect has scanner
+expect idle
+screenshot
+click_verb 9                  # Examine
+click_object 34               # plant
+wait_idle 2000
+expect said "small object behind this plant"
+click_verb 12                 # Move
+click_object 34               # plant -> the cleaner objects (cutscene)
+wait_idle 2000
+expect said "I haven't cleaned there yet"
+expect idle
+screenshot

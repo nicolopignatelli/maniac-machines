@@ -1,0 +1,11 @@
+# Downloaded inputs, extracted sources and the built toolchain are all
+# reproducible from deps.lock via tools/bootstrap.
+/.cache/
+/build/
+/toolchain/
+
+# Per-run playtest artifacts
+/runs/
+__pycache__/
+*.pyc
+.DS_Store

@@ -1,0 +1,122 @@
+# Agent bridge protocol
+
+Our ScummVM build (`toolchain/bin/scummvm`) contains an *agent bridge*
+(`engine/agent_bridge/`) that lets a program drive a running SCUMM game.
+
+It is enabled by environment variables:
+
+| Variable              | Meaning                                                        |
+|-----------------------|----------------------------------------------------------------|
+| `SCUMM_AGENT_SOCKET`  | Unix socket path to listen on (max 103 bytes). Required.       |
+| `SCUMM_AGENT_START`   | `stepped` (default) or `realtime`.                             |
+
+`maniac start` sets these for you. For headless runs it also sets
+`SDL_VIDEO_DRIVER=dummy`, `SDL_AUDIO_DRIVER=dummy` and `SDL_RENDER_DRIVER=software`,
+and writes `gfx_mode=surfacesdl` and `vsync=false` to the session's ScummVM config
+(without vsync, stepped frames are not throttled to the display refresh rate).
+
+## Wire format
+
+* Client sends one command per line (`\n`-terminated). Arguments are separated
+  by spaces; use double quotes for arguments containing spaces.
+* Engine answers each command with exactly one JSON line:
+  `{"ok":true,"frame":N,...}` or `{"ok":false,"frame":N,"error":"..."}`.
+* Unsolicited notifications carry an `"event"` key:
+  * `{"event":"hello","protocol":1,"game":"scummc6","mode":"stepped","frame":0}` on connect
+  * `{"event":"fatal","error":"..."}` when the engine hits a script/engine error
+    (the process then exits).
+* One client at a time. Disconnecting is fine; the engine waits for the next
+  client (in stepped mode the game is frozen meanwhile).
+
+## Time
+
+* **stepped** mode: the game only advances on `step` / `wait_idle`. A *frame*
+  is one iteration of the SCUMM main loop (one `scummLoop`, ~1/15 s of game
+  time at the default `VAR_TIMER_NEXT` of 4 jiffies). The engine does not
+  sleep between frames, so stepping is as fast as the CPU allows.
+* **realtime** mode: the game runs at normal speed; commands are served
+  between frames.
+
+Game logic is deterministic in stepped mode given the same inputs and `seed`
+(audio playback timing is not).
+
+## Input
+
+Input commands (`mouse`, `click*`, `key`) do not act immediately: they append
+*actions* to a queue, and the bridge releases **one action per frame**, the way
+a real player's input arrives. A click is two actions — the pointer moves on
+one frame and the button is pressed and released on the next — because game
+scripts commonly track the hovered object from the pointer position and read
+it when the click arrives. So `click_verb 9` followed by `click_object 34`
+takes four frames to deliver. `wait_idle` never reports idle while input is
+still queued; `step` delivers queued input as it runs.
+
+## Commands
+
+| Command | Reply fields | Notes |
+|---|---|---|
+| `ping` | `pong` | |
+| `help` | `commands` | |
+| `mode stepped\|realtime` | `mode` | |
+| `step [N=1]` | | Runs N frames, replies after the last one. |
+| `wait_idle [MAX=600]` | `idle` | Runs frames until the player has control (no cutscene, input enabled, nobody talking, no pending sentence, ego not walking) for 2 consecutive frames, or MAX frames pass (`idle:false`). |
+| `state` | `mode room ego screen camera mouse flags actors objects verbs inventory` | Full snapshot. |
+| `actors` / `objects` / `verbs` / `inventory` / `scripts` | same-named array | Subsets of `state`; `scripts` lists live script slots. |
+| `events` | `events` | Drains the event log: `{"type":"talk","actor","actor_name","text"}`, `{"type":"room","room"}`. |
+| `screenshot PATH` | `path` | Writes the current frame as an RGB PNG at native resolution (cursor not included). |
+| `mouse X Y` | `x y` | Queues a pointer move (screen coordinates). |
+| `click X Y [right]` | `x y` | Queues a move, then a press + release on the following frame. |
+| `click_room X Y [right]` | `x y` | Same, in room coordinates (accounts for scrolling and the verb bar offset). |
+| `click_object ID [right]` | `x y` | Clicks the centre of an object's hotspot or an actor's body. Errors if not in the room or off screen. |
+| `click_verb ID` | `x y` | Clicks the centre of a visible verb. |
+| `key K` | | Single character, or `esc enter space tab backspace f1..f12`. |
+| `var N` / `setvar N V` | `var value` | Global SCUMM variables. |
+| `bitvar N` / `setbitvar N V` | `bitvar value` | Bit variables. |
+| `seed N` | `seed` | Reseeds the engine RNG. |
+| `quit` | | Ends the game. |
+
+### Coordinates
+
+* *Screen* coordinates are the 320x200 frame the player sees. The room view
+  starts at `screen.main_top` and is `screen.main_h` high; verbs/inventory are
+  below it.
+* *Room* coordinates are what scripts use (`putActorAt`, object positions).
+  `screen_x = room_x - screen.scroll_x`, `screen_y = room_y + screen.main_top`.
+* Objects report both (`x,y,w,h` in room space and `screen:[x,y,w,h]`).
+
+## Harness CLI
+
+`tools/maniac` wraps the protocol:
+
+```
+tools/maniac start path/to/game        # headless, stepped
+tools/maniac do "wait_idle" "click_object 12" "wait_idle" screenshot
+tools/maniac look                      # screenshot + readable summary + new dialogue
+tools/maniac play tests/walkthrough.txt
+tools/maniac stop
+```
+
+`screenshot` without a path saves to `runs/current/shots/NNNN.png`, upscaled 3x
+for easier viewing (`NNNN@1x.png` is the native frame).
+
+### Playtest scripts
+
+Plain text, one bridge command per line, `#` comments, plus expectations:
+
+```
+wait_idle
+click_verb 3          # "Pick up"
+click_object 120
+wait_idle
+expect has key
+expect said "a rusty key"
+expect room 2
+expect var 34 1
+expect bitvar 7 0
+expect lacks crowbar
+expect idle
+screenshot
+```
+
+`maniac play` exits 0 if all expectations hold, 1 on failure, 2 if the engine
+crashed.

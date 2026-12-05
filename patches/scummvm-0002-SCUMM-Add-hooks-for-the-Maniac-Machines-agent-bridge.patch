@@ -1,0 +1,154 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maniac Machines <noreply@maniac-machines.invalid>
+Date: Sat, 5 Dec 2026 19:12:00 +0100
+Subject: [PATCH 2/2] SCUMM: Add hooks for the Maniac Machines agent bridge
+
+Wire engine/agent_bridge (from the Maniac Machines repository, linked into
+engines/scumm by tools/bootstrap) into the engine:
+
+- create the bridge in go() when SCUMM_AGENT_SOCKET is set
+- call it at every main loop frame boundary, and skip the frame delay
+  while it runs the game in stepped mode
+- report spoken lines (actorTalk) and room changes (startScene)
+
+The bridge is a friend of ScummEngine so it can read game state.
+
+diff --git a/engines/scumm/actor.cpp b/engines/scumm/actor.cpp
+index 7c48e4923..989532f71 100644
+--- a/engines/scumm/actor.cpp
++++ b/engines/scumm/actor.cpp
+@@ -23,6 +23,7 @@
+ #include "common/scummsys.h"
+ #include "scumm/scumm.h"
+ #include "scumm/actor.h"
++#include "scumm/agent_bridge.h"
+ #include "scumm/actor_he.h"
+ #include "scumm/akos.h"
+ #include "scumm/boxes.h"
+@@ -3408,6 +3409,8 @@ void ScummEngine_v7::actorTalk(const byte *msg) {
+ 	}
+ 
+ 	convertMessageToString(msg, _charsetBuffer, sizeof(_charsetBuffer));
++	if (_agentBridge)
++		_agentBridge->onTalk(_actorToPrintStrFor, _charsetBuffer);
+ 
+ 	// Play associated speech, if any
+ 	playSpeech((byte *)_lastStringTag);
+@@ -3467,6 +3470,8 @@ void ScummEngine::actorTalk(const byte *msg) {
+ 	Actor *a;
+ 
+ 	convertMessageToString(msg, _charsetBuffer, sizeof(_charsetBuffer));
++	if (_agentBridge)
++		_agentBridge->onTalk(_actorToPrintStrFor, _charsetBuffer);
+ 
+ 	// I have commented out this workaround, since it did cause another
+ 	// bug (#11480). It is not okay to skip the stopTalk() calls here.
+diff --git a/engines/scumm/module.mk b/engines/scumm/module.mk
+index b0f7e3eb3..81e81aed2 100644
+--- a/engines/scumm/module.mk
++++ b/engines/scumm/module.mk
+@@ -2,6 +2,7 @@ MODULE := engines/scumm
+ 
+ MODULE_OBJS := \
+ 	actor.o \
++	agent_bridge.o \
+ 	akos.o \
+ 	base-costume.o \
+ 	base-costume-optimised.o \
+diff --git a/engines/scumm/room.cpp b/engines/scumm/room.cpp
+index 9145b8960..9442ce3bc 100644
+--- a/engines/scumm/room.cpp
++++ b/engines/scumm/room.cpp
+@@ -22,6 +22,7 @@
+ 
+ #include "common/system.h"
+ #include "scumm/actor.h"
++#include "scumm/agent_bridge.h"
+ #include "scumm/boxes.h"
+ #ifdef ENABLE_HE
+ #include "scumm/he/intern_he.h"
+@@ -152,6 +153,8 @@ void ScummEngine::startScene(int room, Actor *a, int objectNr) {
+ 	_res->increaseResourceCounters();
+ 
+ 	_currentRoom = room;
++	if (_agentBridge)
++		_agentBridge->onRoomEntered(room);
+ 	VAR(VAR_ROOM) = room;
+ 
+ #ifdef USE_TTS
+diff --git a/engines/scumm/scumm.cpp b/engines/scumm/scumm.cpp
+index d1baa70b0..2626eb059 100644
+--- a/engines/scumm/scumm.cpp
++++ b/engines/scumm/scumm.cpp
+@@ -118,6 +118,8 @@
+ 
+ #include "audio/mixer.h"
+ 
++#include "scumm/agent_bridge.h"
++
+ using Common::File;
+ 
+ namespace Scumm {
+@@ -486,6 +488,9 @@ ScummEngine::ScummEngine(OSystem *syst, const DetectorResult &dr)
+ 
+ 
+ ScummEngine::~ScummEngine() {
++	delete _agentBridge;
++	_agentBridge = nullptr;
++
+ 	delete _musicEngine;
+ 
+ 	// Delete the sound object earlier than the actors
+@@ -2855,7 +2860,12 @@ Common::Error ScummEngine::go() {
+ 	}
+ #endif
+ 
++	_agentBridge = AgentBridge::createFromEnvironment(this);
++
+ 	while (!shouldQuit()) {
++		if (_agentBridge)
++			_agentBridge->frameBoundary();
++
+ 		// Determine how long to wait before the next loop iteration should start
+ 		int delta = (VAR_TIMER_NEXT != 0xFF) ? VAR(VAR_TIMER_NEXT) : 4;
+ #ifndef DISABLE_TOWNS_DUAL_LAYER_MODE
+@@ -2964,6 +2974,9 @@ void ScummEngine::waitForTimer(int quarterFrames, bool freezeMacGui) {
+ 	else if (_fastMode & 1)
+ 		msecDelay = 10;
+ 
++	if (_agentBridge && _agentBridge->skipFrameDelay())
++		msecDelay = 0;
++
+ 	cur = _system->getMillis();
+ 	uint32 diff = cur - _lastWaitTime;
+ 	msecDelay = (msecDelay > diff) ? msecDelay - diff : 0;
+diff --git a/engines/scumm/scumm.h b/engines/scumm/scumm.h
+index 356a36023..b8678bfb6 100644
+--- a/engines/scumm/scumm.h
++++ b/engines/scumm/scumm.h
+@@ -97,6 +97,7 @@ class MusicEngine;
+ class Player_Towns;
+ class ScummEngine;
+ class ScummDebugger;
++class AgentBridge;
+ class Sound;
+ class Localizer;
+ class GlyphRenderer_v7;
+@@ -535,6 +536,7 @@ extern const char *const insaneKeymapId;
+  */
+ class ScummEngine : public Engine, public Common::Serializable {
+ 	friend class ScummDebugger;
++	friend class AgentBridge;
+ 	friend class CharsetRenderer;
+ 	friend class CharsetRendererClassic;
+ 	friend class CharsetRendererTownsClassic;
+@@ -567,6 +569,9 @@ public:
+ 	/** Random number generator */
+ 	Common::RandomSource _rnd;
+ 
++	/** Maniac Machines: external agent control (nullptr unless SCUMM_AGENT_SOCKET is set). */
++	AgentBridge *_agentBridge = nullptr;
++
+ 	/** Graphics manager */
+ 	Gdi *_gdi = nullptr;
+ 

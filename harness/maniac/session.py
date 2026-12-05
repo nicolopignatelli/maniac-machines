@@ -1,0 +1,187 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Launch and track a ScummVM process running a game under the agent bridge."""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import signal
+import subprocess
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+from .bridge import Bridge, BridgeError
+
+ROOT = Path(__file__).resolve().parents[2]
+TOOLCHAIN = ROOT / "toolchain"
+RUNS = ROOT / "runs"
+CURRENT = RUNS / "current"
+
+
+def tool(name: str) -> Path:
+    p = TOOLCHAIN / "bin" / name
+    if not p.exists():
+        raise SystemExit(f"{p} is missing: run tools/bootstrap first")
+    return p
+
+
+@dataclass
+class Session:
+    pid: int
+    socket: str
+    game_dir: str
+    gameid: str
+    run_dir: str
+    headless: bool
+    started: float
+
+    @property
+    def run(self) -> Path:
+        return Path(self.run_dir)
+
+    def save(self) -> None:
+        (self.run / "session.json").write_text(json.dumps(asdict(self), indent=2))
+
+    @classmethod
+    def load(cls, run_dir: Path | None = None) -> "Session":
+        run_dir = run_dir or CURRENT
+        f = run_dir / "session.json"
+        if not f.exists():
+            raise SystemExit("no game session: start one with `maniac start <game_dir>`")
+        return cls(**json.loads(f.read_text()))
+
+    def alive(self) -> bool:
+        try:
+            os.kill(self.pid, 0)
+        except ProcessLookupError:
+            return False
+        # Reap if it is our zombie child.
+        try:
+            pid, _ = os.waitpid(self.pid, os.WNOHANG)
+            return pid == 0
+        except ChildProcessError:
+            return True
+
+    def bridge(self, timeout: float = 120.0) -> Bridge:
+        if not self.alive():
+            raise SystemExit(f"engine (pid {self.pid}) is not running; see {self.run / 'engine.log'}")
+        return Bridge(self.socket, timeout=timeout).connect()
+
+    def next_shot(self) -> Path:
+        shots = self.run / "shots"
+        shots.mkdir(exist_ok=True)
+        n = len(list(shots.glob("*@1x.png"))) + 1
+        return shots / f"{n:04d}"
+
+
+def detect_game(game_dir: Path) -> str:
+    """Return the ScummVM game id for the compiled game files in game_dir."""
+    if (game_dir / "scummc6.000").exists():
+        return "scummc6"
+    if (game_dir / "tentacle.000").exists():
+        return "tentacle"
+    raise SystemExit(f"{game_dir}: no compiled game found (expected scummc6.000)")
+
+
+def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid: str | None = None) -> Session:
+    game_dir = game_dir.resolve()
+    gameid = gameid or detect_game(game_dir)
+    stop_current(quiet=True)
+
+    RUNS.mkdir(exist_ok=True)
+    run = RUNS / time.strftime("%Y%m%d-%H%M%S")
+    run.mkdir()
+    (run / "saves").mkdir()
+    if CURRENT.is_symlink() or CURRENT.exists():
+        CURRENT.unlink()
+    CURRENT.symlink_to(run.name)
+
+    ini = run / "scummvm.ini"
+    general = {
+        "confirm_exit": "false",
+        "autosave_period": "0",
+        "fullscreen": "false",
+        "aspect_ratio": "false",
+        "savepath": str(run / "saves"),
+    }
+    if headless:
+        # Software surfaces work with SDL's dummy video driver; without vsync
+        # stepped frames run as fast as the CPU allows.
+        general.update(gfx_mode="surfacesdl", vsync="false")
+    target = {
+        "engineid": "scumm",
+        "gameid": gameid,
+        "path": str(game_dir),
+        "description": "Maniac Machines session",
+    }
+    ini.write_text(
+        "[scummvm]\n" + "".join(f"{k}={v}\n" for k, v in general.items())
+        + "\n[maniac]\n" + "".join(f"{k}={v}\n" for k, v in target.items())
+    )
+
+    # macOS caps Unix socket paths at 104 bytes, so keep it short and in /tmp.
+    sock = f"/tmp/maniac-{os.getuid()}-{secrets.token_hex(4)}.sock"
+    env = dict(os.environ)
+    env["SCUMM_AGENT_SOCKET"] = sock
+    env["SCUMM_AGENT_START"] = "realtime" if realtime else "stepped"
+    if headless:
+        for k in ("SDL_VIDEO_DRIVER", "SDL_VIDEODRIVER"):
+            env[k] = "dummy"
+        for k in ("SDL_AUDIO_DRIVER", "SDL_AUDIODRIVER"):
+            env[k] = "dummy"
+        # The surface backend asks for the OpenGL render driver; env hints win.
+        env["SDL_RENDER_DRIVER"] = "software"
+
+    log = open(run / "engine.log", "wb")
+    proc = subprocess.Popen(
+        [str(tool("scummvm")), f"--config={ini}", "maniac"],
+        env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    s = Session(pid=proc.pid, socket=sock, game_dir=str(game_dir), gameid=gameid,
+                run_dir=str(run), headless=headless, started=time.time())
+    s.save()
+
+    deadline = time.time() + 20
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            raise SystemExit(f"engine exited during startup (code {proc.returncode}):\n" + tail_log(s, 30))
+        if os.path.exists(sock):
+            break
+        time.sleep(0.05)
+    else:
+        raise SystemExit("engine did not open the bridge socket within 20s:\n" + tail_log(s, 30))
+    return s
+
+
+def tail_log(s: Session, n: int = 40) -> str:
+    f = s.run / "engine.log"
+    if not f.exists():
+        return ""
+    return "\n".join(f.read_text(errors="replace").splitlines()[-n:])
+
+
+def stop_current(quiet: bool = False) -> None:
+    try:
+        s = Session.load()
+    except SystemExit:
+        return
+    if not s.alive():
+        return
+    try:
+        with Bridge(s.socket, timeout=5).connect(wait=2) as b:
+            b.raw("quit")
+    except (BridgeError, OSError):
+        pass
+    for _ in range(50):
+        if not s.alive():
+            break
+        time.sleep(0.1)
+    else:
+        os.killpg(s.pid, signal.SIGKILL)
+    if os.path.exists(s.socket):
+        os.unlink(s.socket)
+    if not quiet:
+        print(f"stopped engine pid {s.pid}")

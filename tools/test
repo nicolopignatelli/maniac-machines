@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Run the test suite: build ScummC's OpenQuest example with the toolchain,
+# then play tests/openquest-smoke.txt against it headless through the agent
+# bridge. Stops any running `maniac` session first.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+[ -x "$ROOT/toolchain/bin/scummvm" ] || { echo "toolchain missing: run tools/bootstrap" >&2; exit 1; }
+
+echo "==> building OpenQuest"
+"$ROOT/tests/build-openquest.sh" >/dev/null
+echo "==> playing tests/openquest-smoke.txt"
+"$ROOT/tools/maniac" start "$ROOT/build/games/scummc-examples/openquest" >/dev/null
+trap '"$ROOT/tools/maniac" stop >/dev/null' EXIT
+"$ROOT/tools/maniac" play "$ROOT/tests/openquest-smoke.txt"

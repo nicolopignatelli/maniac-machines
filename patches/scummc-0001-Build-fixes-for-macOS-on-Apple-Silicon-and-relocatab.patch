@@ -1,0 +1,64 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maniac Machines <noreply@maniac-machines.invalid>
+Date: Sat, 5 Dec 2026 19:12:00 +0100
+Subject: [PATCH] Build fixes for macOS on Apple Silicon and relocatable hosts
+
+- configure: arm64/aarch64 are little-endian CPUs
+- Makefile.target: help pages moved to man/tools/
+- Makefile, Makefile.target: let "make host=NAME" override the hostname used
+  to find config.NAME.mak, so a configured tree builds on any machine
+
+diff --git a/Makefile b/Makefile
+index 0c93ade..426272f 100644
+--- a/Makefile
++++ b/Makefile
+@@ -49,7 +49,7 @@
+ ## and check that it is for the right host
+ ##
+ 
+-host=$(shell uname -n | cut -d . -f 1)
++host ?= $(shell uname -n | cut -d . -f 1)
+ 
+ ifeq ($(wildcard config.$(host).mak),)
+ $(error "config.$(host).mak not found. Please run configure first.")
+diff --git a/Makefile.target b/Makefile.target
+index 5d5d19f..09acdc1 100644
+--- a/Makefile.target
++++ b/Makefile.target
+@@ -23,7 +23,7 @@
+ include config.mak
+ 
+ ## Verify that this target is for the current host.
+-ifneq ($(shell uname -n | cut -d . -f 1),$(HOST))
++ifneq ($(or $(host),$(shell uname -n | cut -d . -f 1)),$(HOST))
+ $(error "This build target is not for this host but for $(HOST).")
+ endif
+ 
+@@ -160,11 +160,11 @@ $(foreach lib,$(LIBS),$(eval $(call LIB_template,$(lib))))
+ 
+ ## Generated help messages
+ ifneq ($(XSLTPROC),)
+-%_help.h: $(SRCDIR)/man/%.xml $(SRCDIR)/man/header.xslt
++%_help.h: $(SRCDIR)/man/tools/%.xml $(SRCDIR)/man/tools/header.xslt
+ 	@echo "Generating $@ for $(TARGET)"  $(MSGLOG)
+-	$(call CMD_template,$(XSLTPROC) $(SRCDIR)/man/header.xslt $< > $@,$(LOG))
++	$(call CMD_template,$(XSLTPROC) $(SRCDIR)/man/tools/header.xslt $< > $@,$(LOG))
+ else
+-%_help.h: $(SRCDIR)/man/%.xml $(SRCDIR)/man/header.xslt
++%_help.h: $(SRCDIR)/man/tools/%.xml $(SRCDIR)/man/tools/header.xslt
+ 	@echo "Generating dummy $@ for $(TARGET)"  $(MSGLOG)
+ 	@echo $(MSGLOG)
+ 	@echo '/* This file was generated, do not edit. */' > $@
+diff --git a/configure b/configure
+index 41e710a..3027852 100755
+--- a/configure
++++ b/configure
+@@ -373,7 +373,7 @@ fi
+ ##
+ 
+ case "$cpu" in 
+-    i[3-9]86|x86_64|alpha)
++    i[3-9]86|x86_64|alpha|arm64|aarch64)
+ 	endian=little
+ 	;;
+     ppc|powerpc|sparc)

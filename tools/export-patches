@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Regenerate patches/NAME-*.patch from the commits on top of the `upstream`
+# tag in build/src/NAME-<version> (see docs/development.md).
+#
+# Usage: tools/export-patches scummvm|scummc
+
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+name="${1:-}"
+[ -n "$name" ] || { echo "usage: tools/export-patches scummvm|scummc" >&2; exit 1; }
+version="$(awk -v n="$name" '$1==n {print $2}' "$ROOT/deps.lock")"
+[ -n "$version" ] || { echo "no '$name' in deps.lock" >&2; exit 1; }
+src="$ROOT/build/src/$name-$version"
+[ -d "$src/.git" ] || { echo "$src is not unpacked: run tools/bootstrap" >&2; exit 1; }
+
+if [ -n "$(git -C "$src" status --porcelain --untracked-files=no)" ]; then
+	echo "$src has uncommitted changes; commit them (git commit / --amend) first" >&2
+	exit 1
+fi
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+# --zero-commit and --no-signature keep the files stable across exports.
+git -C "$src" format-patch --quiet --zero-commit --no-signature --no-stat -o "$tmp" upstream..HEAD
+rm -f "$ROOT/patches/$name"-*.patch
+for p in "$tmp"/*.patch; do
+	[ -f "$p" ] || continue
+	cp "$p" "$ROOT/patches/$name-$(basename "$p")"
+done
+ls -1 "$ROOT/patches/$name"-*.patch

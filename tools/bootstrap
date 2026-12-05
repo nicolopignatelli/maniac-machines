@@ -1,0 +1,268 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Build the self-contained Maniac Machines toolchain into ./toolchain from the
+# pinned sources in deps.lock. See docs/development.md.
+#
+# Host requirements: macOS on Apple Silicon with the Xcode Command Line Tools
+# (clang, make), plus curl, tar, git and shasum, which ship with macOS. Nothing
+# else from the host (Homebrew, system Python, ...) is used: PATH is reset below.
+#
+# Usage:
+#   tools/bootstrap                 build everything that is not built yet
+#   tools/bootstrap --rebuild NAME  re-run the build step of NAME (incremental make)
+#   tools/bootstrap --reset NAME    wipe NAME's sources and build it from scratch
+#   tools/bootstrap --print-hashes  download everything and print sha256s
+#
+# Steps: m4 bison pkgconf cmake sdl3 freetype python scummc scummvm
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PREFIX="$ROOT/toolchain"
+CACHE="$ROOT/.cache/downloads"
+SRC="$ROOT/build/src"
+STAMPS="$ROOT/build/stamps"
+LOGS="$ROOT/build/logs"
+JOBS="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+
+# --- Isolated environment ---------------------------------------------------
+export PATH="$PREFIX/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+unset CPATH C_INCLUDE_PATH CPLUS_INCLUDE_PATH LIBRARY_PATH PKG_CONFIG_PATH \
+      DYLD_LIBRARY_PATH DYLD_FALLBACK_LIBRARY_PATH CFLAGS CXXFLAGS LDFLAGS CPPFLAGS
+export PKG_CONFIG_LIBDIR="$PREFIX/lib/pkgconfig"
+export CC=clang CXX=clang++
+export MACOSX_DEPLOYMENT_TARGET="${MACOSX_DEPLOYMENT_TARGET:-13.0}"
+
+mkdir -p "$PREFIX/bin" "$PREFIX/lib/pkgconfig" "$CACHE" "$SRC" "$STAMPS" "$LOGS"
+
+say()  { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
+die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+
+[ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] \
+	|| die "only macOS on Apple Silicon is supported for now (got $(uname -s) $(uname -m))"
+xcrun --find clang >/dev/null 2>&1 || die "Xcode Command Line Tools not found (run: xcode-select --install)"
+
+# --- deps.lock ----------------------------------------------------------------
+lock_field() { # name field(2=version,3=sha,4=url)
+	awk -v n="$1" -v f="$2" '$1==n {print $f; found=1} END {if (!found) exit 1}' "$ROOT/deps.lock" \
+		|| die "no entry '$1' in deps.lock"
+}
+version_of() { lock_field "$1" 2; }
+
+fetch() { # name -> prints path of verified download
+	local name="$1" url sha file
+	url="$(lock_field "$name" 4)"; sha="$(lock_field "$name" 3)"
+	file="$CACHE/$name-$(version_of "$name")-$(basename "${url//%2B/+}")"
+	if [ ! -f "$file" ]; then
+		say "downloading $name $(version_of "$name")" >&2
+		curl -sSfL --retry 3 -o "$file.part" "$url" || die "download failed: $url"
+		mv "$file.part" "$file"
+	fi
+	if [ "$sha" != "-" ]; then
+		local got; got="$(shasum -a 256 "$file" | awk '{print $1}')"
+		[ "$got" = "$sha" ] || { rm -f "$file"; die "sha256 mismatch for $name: expected $sha, got $got"; }
+	fi
+	echo "$file"
+}
+
+srcdir() { echo "$SRC/$1-$(version_of "$1")"; }
+
+# Fixed identity for the commits bootstrap makes in extracted source trees.
+git_bot() { git -c user.name="Maniac Machines" -c user.email=noreply@maniac-machines.invalid "$@"; }
+
+exclude_from_git() { # dir pattern... : keep build outputs out of `git status`
+	local dir="$1"; shift
+	local pat
+	for pat in "$@"; do
+		grep -qxF "$pat" "$dir/.git/info/exclude" 2>/dev/null || echo "$pat" >> "$dir/.git/info/exclude"
+	done
+}
+
+unpack() { # name [patch-glob] -> extracts into $(srcdir name) once, applies patches
+	local name="$1" patches="${2:-}" dir tarball
+	dir="$(srcdir "$name")"
+	[ -f "$STAMPS/$name.unpacked" ] && [ -d "$dir" ] && return 0
+	tarball="$(fetch "$name")"
+	rm -rf "$dir"; mkdir -p "$dir"
+	say "unpacking $name"
+	tar -xf "$tarball" -C "$dir" --strip-components=1
+	if [ -n "$patches" ]; then
+		# The source tree becomes a git repo: pristine upstream is tagged
+		# `upstream` and each of our patches is a commit on top, so
+		# tools/export-patches can regenerate patches/ after edits.
+		( cd "$dir" && git init -q && git add -A && \
+		  git_bot commit -qm "upstream $name $(version_of "$name")" && git tag upstream )
+		local p
+		for p in $ROOT/patches/$patches; do
+			[ -f "$p" ] || continue
+			say "  applying $(basename "$p")"
+			( cd "$dir" && git_bot am -q --whitespace=nowarn "$p" ) || die "patch failed: $p"
+		done
+	fi
+	touch "$STAMPS/$name.unpacked"
+}
+
+run_logged() { # name cmd... (log to build/logs/name.log, show tail on failure)
+	local name="$1"; shift
+	if ! "$@" >>"$LOGS/$name.log" 2>&1; then
+		tail -40 "$LOGS/$name.log" >&2
+		die "$name: step failed: $* (full log: build/logs/$name.log)"
+	fi
+}
+
+# --- Steps ----------------------------------------------------------------------
+autotools_build() { # name configure-args...
+	local name="$1"; shift
+	unpack "$name"
+	say "building $name $(version_of "$name")"
+	: > "$LOGS/$name.log"
+	( cd "$(srcdir "$name")" &&
+	  run_logged "$name" ./configure --prefix="$PREFIX" "$@" &&
+	  run_logged "$name" make -j"$JOBS" &&
+	  run_logged "$name" make install )
+}
+
+step_m4()      { autotools_build m4 --disable-dependency-tracking; }
+step_bison()   { autotools_build bison --disable-dependency-tracking --disable-nls; }
+step_pkgconf() {
+	autotools_build pkgconf --disable-dependency-tracking \
+		--with-pkg-config-dir="$PREFIX/lib/pkgconfig" --with-system-libdir=/usr/lib --with-system-includedir=/usr/include
+	ln -sf pkgconf "$PREFIX/bin/pkg-config"
+}
+
+step_cmake() {
+	local tarball; tarball="$(fetch cmake)"
+	say "installing cmake $(version_of cmake)"
+	rm -rf "$PREFIX/opt/cmake"; mkdir -p "$PREFIX/opt/cmake"
+	tar -xf "$tarball" -C "$PREFIX/opt/cmake" --strip-components=1
+	local t
+	for t in cmake ctest cpack; do ln -sf "../opt/cmake/CMake.app/Contents/bin/$t" "$PREFIX/bin/$t"; done
+}
+
+step_sdl3() {
+	unpack sdl3
+	say "building sdl3 $(version_of sdl3)"
+	local dir; dir="$(srcdir sdl3)"
+	: > "$LOGS/sdl3.log"
+	run_logged sdl3 cmake -S "$dir" -B "$dir/_build" -DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_NAME_DIR="$PREFIX/lib" \
+		-DSDL_SHARED=ON -DSDL_STATIC=OFF -DSDL_TESTS=OFF -DSDL_EXAMPLES=OFF -DSDL_TEST_LIBRARY=OFF
+	run_logged sdl3 cmake --build "$dir/_build" -j "$JOBS"
+	run_logged sdl3 cmake --install "$dir/_build"
+}
+
+step_freetype() {
+	autotools_build freetype --enable-static --disable-shared \
+		--with-zlib=no --with-bzip2=no --with-png=no --with-harfbuzz=no --with-brotli=no
+}
+
+step_python() {
+	local tarball wheel; tarball="$(fetch python)"; wheel="$(fetch pillow)"
+	say "installing python $(version_of python) + pillow $(version_of pillow)"
+	rm -rf "$PREFIX/opt/python"; mkdir -p "$PREFIX/opt/python"
+	tar -xf "$tarball" -C "$PREFIX/opt/python" --strip-components=1
+	# pip insists on the canonical wheel filename.
+	local whl_dir="$ROOT/build/wheels"; mkdir -p "$whl_dir"
+	cp "$wheel" "$whl_dir/$(basename "$(lock_field pillow 4)")"
+	: > "$LOGS/python.log"
+	run_logged python "$PREFIX/opt/python/bin/python3" -m pip install --no-index --no-deps --disable-pip-version-check \
+		"$whl_dir/$(basename "$(lock_field pillow 4)")"
+	ln -sf ../opt/python/bin/python3 "$PREFIX/bin/python3"
+}
+
+step_scummc() {
+	unpack scummc 'scummc-*.patch'
+	say "building scummc $(version_of scummc)"
+	local dir; dir="$(srcdir scummc)"
+	exclude_from_git "$dir" '_build/' 'config.*.mak'
+	: > "$LOGS/scummc.log"
+	( cd "$dir" &&
+	  run_logged scummc ./configure --release --hostname maniac --buildroot "$dir/_build" \
+		--bison "$PREFIX/bin/bison" --pkg-config "$PREFIX/bin/pkg-config" --pkg-config-libdir "$PREFIX/lib/pkgconfig" \
+		--disable-gtk --disable-sdl --disable-readline &&
+	  run_logged scummc make -j"$JOBS" host=maniac )
+	local bin; bin="$(ls -d "$dir"/_build/*/ | head -1)"
+	local t
+	for t in scc sld cost char soun midi; do
+		[ -x "$bin/$t" ] || die "scummc: $t was not built"
+		install -m 755 "$bin/$t" "$PREFIX/bin/$t"
+	done
+	rm -rf "$PREFIX/share/scummc"; mkdir -p "$PREFIX/share/scummc"
+	cp -R "$dir/include" "$PREFIX/share/scummc/include"
+}
+
+step_scummvm() {
+	unpack scummvm 'scummvm-*.patch'
+	local dir; dir="$(srcdir scummvm)"
+	# Our engine-side code lives in this repo; link it into the source tree so
+	# edits are picked up by an incremental rebuild.
+	local f
+	for f in agent_bridge.h agent_bridge.cpp; do
+		ln -sf "$ROOT/engine/agent_bridge/$f" "$dir/engines/scumm/$f"
+	done
+	exclude_from_git "$dir" engines/scumm/agent_bridge.h engines/scumm/agent_bridge.cpp .maniac-configure
+	say "building scummvm $(version_of scummvm) (SCUMM engine only)"
+	: > "$LOGS/scummvm.log"
+	# Only the SCUMM v0-v6 engine and the SDL3 backend; every optional
+	# library is off so nothing is picked up from the host.
+	local args=(--prefix="$PREFIX"
+		--disable-all-engines --enable-engine=scumm --disable-engine=scumm-7-8,he
+		--with-sdl-prefix="$PREFIX"
+		--disable-alsa --disable-ogg --disable-vorbis --disable-tremor --disable-mad --disable-fribidi
+		--disable-flac --disable-opengl-game --disable-opengl-game-classic --disable-opengl-game-shaders
+		--disable-jpeg --disable-png --disable-gif --disable-theoradec --disable-vpx --disable-faad
+		--disable-fluidsynth --disable-fluidlite --disable-sonivox --disable-sparkle --disable-osx-dock-plugin
+		--disable-freetype2 --disable-readline --disable-libunity --disable-gtk --disable-sndio
+		--disable-sdlnet --disable-libcurl --disable-enet --disable-discord
+		--disable-cloud --disable-taskbar --disable-tts --disable-system-dialogs --disable-updates
+		--disable-translation --disable-lua)
+	local ldflags="-Wl,-rpath,$PREFIX/lib"
+	# Re-run configure only when its inputs change; otherwise make stays incremental.
+	local fingerprint="$ldflags ${args[*]}"
+	( cd "$dir" &&
+	  if [ ! -f config.mk ] || [ "$(cat .maniac-configure 2>/dev/null)" != "$fingerprint" ]; then
+		run_logged scummvm env LDFLAGS="$ldflags" ./configure "${args[@]}" &&
+		printf '%s' "$fingerprint" > .maniac-configure
+	  fi &&
+	  # The source tree is a git repo with our patches applied: without an
+	  # explicit revision ScummVM would call itself "<version>dirty".
+	  run_logged scummvm make -j"$JOBS" VER_REV=+maniac )
+	install -m 755 "$dir/scummvm" "$PREFIX/bin/scummvm"
+	# Themes, GUI icons, shaders and engine data, looked up in $PREFIX/share/scummvm.
+	( cd "$dir" && run_logged scummvm make install-data VER_REV=+maniac )
+}
+
+ALL_STEPS=(m4 bison pkgconf cmake sdl3 freetype python scummc scummvm)
+
+run_step() {
+	local name="$1"
+	"step_$name"
+	touch "$STAMPS/$name.built"
+}
+
+case "${1:-}" in
+	--print-hashes)
+		for n in $(awk '!/^#/ && NF {print $1}' "$ROOT/deps.lock"); do
+			f="$(fetch "$n")"; printf '%-10s %s\n' "$n" "$(shasum -a 256 "$f" | awk '{print $1}')"
+		done
+		;;
+	--rebuild)
+		shift; [ $# -gt 0 ] || die "--rebuild needs step names"
+		for n in "$@"; do rm -f "$STAMPS/$n.built"; run_step "$n"; done
+		;;
+	--reset)
+		shift; [ $# -gt 0 ] || die "--reset needs step names"
+		for n in "$@"; do rm -f "$STAMPS/$n.built" "$STAMPS/$n.unpacked"; rm -rf "$(srcdir "$n")"; run_step "$n"; done
+		;;
+	"")
+		for n in "${ALL_STEPS[@]}"; do
+			if [ -f "$STAMPS/$n.built" ]; then continue; fi
+			run_step "$n"
+		done
+		say "toolchain ready in $PREFIX"
+		;;
+	*)
+		die "unknown option: $1 (see header of tools/bootstrap)"
+		;;
+esac
