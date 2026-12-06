@@ -1,7 +1,9 @@
 # Maniac Machines – notes for coding agents
 
 Toolkit for agents to build original SCUMM v6 adventure games (ScummC compiler +
-our own ScummVM with an agent bridge). Start with README.md, then
+our own ScummVM with an agent bridge). Games are described in Python
+(`story.py` with `maniac.story`, `assets.py` with `maniac.assets`) and compiled
+to ScummC on a standard library (`harness/maniac/lib/`). Start with README.md, then
 docs/making-games.md (making games), docs/development.md (working on the
 toolkit) and docs/bridge-protocol.md.
 
@@ -13,7 +15,8 @@ tools/bootstrap --rebuild scummvm   # after editing engine/agent_bridge/
 tools/test [lint|unit|FIXTURE...]   # Ruff, unit tests, build and replay tests/fixtures/*
 tools/test --asan [FIXTURE...]      # fixtures on the engine built with AddressSanitizer
                                     # (tools/bootstrap --rebuild scummvm_asan first)
-tools/maniac build PATH             # compile a game (assets.py, char, cost, scc, sld)
+tools/maniac build PATH             # compile a game (assets.py, story.py, char, cost, scc, sld)
+tools/maniac describe PATH          # a game's story.py at a glance
 tools/maniac start|do|look|play|log|stop
 tools/export-patches scummvm|scummc # after committing changes in build/src/<name>-<ver>/
 ```

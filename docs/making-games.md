@@ -1,11 +1,17 @@
 # Making a game
 
-This guide walks through building a SCUMM v6 game with Maniac Machines, using
-[Knock Knock](../tests/fixtures/knock-knock) — the smallest complete game: one
-room, one hero, one door, one joke — as the running example. Read its source
-files (`knockknock.scc`, `assets.py`, `hero.scost`, `playtest.txt`) alongside
-this page. Knock Knock is also a fixture of the test suite (`tools/test
-knock-knock`), so it is guaranteed to build and play with the current toolkit.
+This guide walks through building a SCUMM v6 game with Maniac Machines. A game
+is two Python files: `story.py` says what happens (rooms, objects, items,
+characters, dialogues, what each verb does) and `assets.py` draws it and says
+where things are. `maniac build` compiles both into game data the real SCUMM
+engine runs.
+
+The running example is [Knock Knock](../tests/fixtures/knock-knock), the
+smallest complete game (one room, one hero, one door, one joke); read its
+`story.py`, `assets.py` and `playtest.txt` alongside this page.
+[Greenhouse](../tests/fixtures/greenhouse) shows the rest: an inventory,
+two-object verbs, a dialogue, two rooms. Both are fixtures of the test suite,
+so they are guaranteed to build and play with the current toolkit.
 
 Games made with the toolkit must be original works: no recreations of
 existing games, their characters, art or music.
@@ -16,42 +22,42 @@ existing games, their characters, art or music.
 Keep your games in their own repositories, or in `games/` inside this
 checkout, which git ignores.
 
-**What a game depends on.** Three things from the toolkit, which stay stable:
-`maniac.assets` (the only module a game's `assets.py` imports), the playtest
-language (below), and the `tools/maniac` command line. Everything else in
-`harness/maniac/` is the toolkit's own business and may change.
+**What a game depends on.** Four things from the toolkit, which stay stable:
+`maniac.story` (what `story.py` imports), `maniac.assets` (what `assets.py`
+imports), the playtest language (below), and the `tools/maniac` command
+line. Everything else in `harness/maniac/` is the toolkit's own business and
+may change.
 
 ## 2. The game directory and the build
 
 | File | Role |
 |---|---|
-| `*.scc` | Scripts and room definitions, in ScummC's C-like language. Each file compiles to one room object file; all are linked together. |
-| `*.sch` | Headers shared between `.scc` files (optional). |
+| `story.py` | The game: see [The story](#4-the-story). |
+| `assets.py` | Draws the scenes, costumes, icons, cursor and font into the output directory, and describes each scene's areas and points (see [Assets](#5-assets-from-code)). |
 | `*.scost` | Costume (actor animation) definitions; `assets.py` may write them too. |
-| `assets.py` | Draws images, walkboxes, charsets and anything else generated, into the output directory (optional). |
+| `*.scc`, `*.sch` | ScummC scripts and headers, for what a story can't say yet (optional; see [Below the story](#6-below-the-story-scummc)). |
 | hand-made assets | `.bmp .gif .box .voc .mid .char .cost` files are copied to the output directory, keeping subdirectories. |
-| `playtest.txt` | A walkthrough the harness can replay (see [Playtests](#6-playtests)). |
+| `playtest.txt` | A walkthrough the harness can replay (see [Playtests](#7-playtests)). |
 
-`maniac build GAME_DIR [-o OUT]` runs, in order: `assets.py OUT`, ScummC's
-`char` for any charset a script names that nothing made, `cost` for every
+`maniac build GAME_DIR [-o OUT]` runs, in order: `assets.py OUT`, the story
+compiler (it checks `story.py` against the scenes and writes ScummC sources
+into `OUT`), ScummC's `char` for any charset nothing made, `cost` for every
 `.scost` (yours and those `assets.py` wrote; a name written both ways is an
-error), `scc` for every `.scc` and `sld` to link. A failing step prints the
-exact command and the tool's output; the JSON it prints on success lists the
-steps and any `warnings` (costume palettes over colour 13, see
-[Pitfalls](#8-pitfalls)).
+error), `scc` for the standard library, the generated sources and yours, and
+`sld` to link. A failing step prints what went wrong: a story mistake with
+its `story.py` line, a tool's exact command and output. The JSON printed on
+success lists the steps and any `warnings`.
 
 Everything lands in the output directory (`build/games/NAME/` by default):
-the game data (`scummc6.000`, `scummc6.001`), what `assets.py` wrote,
-`NAME_anim.sch` for each costume (its animations' numbers, as
-`NAME_anim_walk` and so on), `symbols.json` (the number of every name in the
-scripts, see [Playtests](#6-playtests)) and the license of any bundled font
-used. The scripts are compiled with the game directory and the output
-directory on the include path, so a header `assets.py` wrote is
-`#include "scene.sch"` like any other.
+the game data (`scummc6.000`, `scummc6.001`), what `assets.py` wrote, the
+generated ScummC (`story.sch`, `story.scc`, `items.scc`, `room_NAME.scc`),
+`symbols.json` (the number of every name, see [Playtests](#7-playtests)) and
+the license of any bundled font used.
 
 ## 3. The loop
 
 ```sh
+tools/maniac describe path/to/my-game      # the story at a glance
 tools/maniac build path/to/my-game         # compile into build/games/my-game (-o DIR elsewhere)
 tools/maniac start path/to/my-game         # (re)build and launch headless, frame-stepped
 tools/maniac look                          # the state, what is drawn, new events
@@ -61,160 +67,246 @@ tools/maniac log                           # the engine's output (-n N lines)
 tools/maniac stop
 ```
 
+* `describe` prints every room, object, item, actor and dialogue of a story
+  and what each verb does, one line each.
 * `start` builds a directory of sources before launching it; a directory
   that already holds compiled game data is launched as is. `--window
   --realtime` shows it in a window at normal speed, to play it yourself.
 * `do` sends [bridge commands](bridge-protocol.md#commands), one per
   argument, and prints each reply as JSON. Names work where the bridge
-  takes numbers (see [Playtests](#6-playtests)). `screenshot [PATH]` saves
+  takes numbers (see [Playtests](#7-playtests)). `screenshot [PATH]` saves
   the frame (and an upscaled copy; `--scale N` sets its factor).
 * `look` summarises the game state and what is drawn: each actor's visible
   and hidden pixels and pose, which objects are drawn, where text is, the
-  verbs, new dialogue and engine warnings. `look --shot` also saves a
-  screenshot. Check behaviour through the state and pin it down in
+  verbs, the inventory, new dialogue and engine warnings. `look --shot` also
+  saves a screenshot. Check behaviour through the state and pin it down in
   playtests; screenshots are for judging how the art looks.
 * `play` replays a playtest and exits 0 when everything holds (`--keep-going`
   reports every failure instead of stopping at the first).
 
-## 4. Scripts
+## 4. The story
 
-SCUMM games bring their own user interface: the engine only reports clicks
-and keys to scripts. `knockknock.scc` shows a complete small set. ScummC's
-function reference is in `build/src/scummc-*/man/functions/*.xml` (one file
-per function); the engine variables are declared in
-`toolchain/share/scummc/include/scummVars6.s`.
+`story.py` builds a `Game` with `maniac.story`; running it only builds a
+model, which the build checks and compiles. Things get names (identifiers),
+and those names are what playtests and the harness use. Every mistake the
+build finds is reported with the `story.py` line it comes from.
 
-### main and the handlers
+```python
+from maniac.story import *
 
-* **`main`** is started by the engine. It points the engine at the game's
-  scripts (`VAR_VERB_SCRIPT`, `VAR_SENTENCE_SCRIPT`, `VAR_CUTSCENE_START_SCRIPT`,
-  `VAR_CUTSCENE_END_SCRIPT`), sets the height of the room view
-  (`setScreen(0, height)`; the rows below are for the verbs, and 200 gives the
-  room the whole screen), selects a charset, creates the player's actor and
-  sets `VAR_EGO`, sets up the verbs and the cursor, enables input
-  (`cursorOn(); userPutOn();`) and starts the first room.
-* **The input handler** (`VAR_VERB_SCRIPT`) receives `(area, cmd, button)` for
-  every click and key: area 1 is a verb (`cmd` is its id; a verb's key gives
-  the same), 2 the room, 4 a key. Knock Knock remembers the chosen verb, and
-  a click on an object queues `doSentence(currentVerb, obj, 0, 0)`; a click
-  anywhere else walks there.
-* **The sentence handler** (`VAR_SENTENCE_SCRIPT`) runs queued sentences:
-  walk to the object, then start the object's code for that verb.
-* **Cutscene start/end scripts** hide the cursor and block input while a
-  `cutscene() { ... }` block runs, and restore them afterwards.
+game = Game("Knock Knock", font="text",
+            interface=VerbRow([WALK_TO, LOOK_AT, USE], x=[24, 128, 240]),
+            cursor=Cursor("cursor.bmp", hotspot=(7, 7)))
+hero = game.actor("hero", "you", costume="hero", walk_speed=(2, 1), anim_speed=3)
+game.player = hero
 
-Global scripts live inside a `room` block (any room); `local script` belongs
-to its room, and `local script entry()` runs each time the room is entered.
-A script must be declared before it is used.
-
-### Verbs
-
-Verbs are the engine's on-screen buttons: text (or an image) at a position,
-with colours for normal, highlighted (under the pointer: the engine does it)
-and dimmed. `setCurrentVerb(v); initVerb(); setVerbName("Look at");
-setVerbXY(x, y); ... setVerbOn(); redrawVerb();` creates one. Inventory and
-dialogue choices are verbs too.
-
-A verb's text can show variables: Knock Knock's sentence line is a verb named
-`"%v{currentVerb} %n{hoverObj}"` (the name of the verb in `currentVerb`, then
-of the object in `hoverObj`), kept up to date by a script that watches the
-pointer with `getObjectAt` and calls `redrawVerb()` when the object under it
-changes. While it would only say "Walk to", the default, it is switched off
-(`setVerbOff()`), so it appears when a click will do something. Size the verb
-area to what it holds: Knock Knock's two rows take 24 rows of the screen.
-
-### Rooms and objects
-
-A room declares its background (`image`), z-planes (`zplane`), walkboxes
-(`boxd`), charsets (`chset`), costumes (`cost`), objects and scripts.
-
-```c
-object door {
-    x = DOOR_X; y = DOOR_Y; w = DOOR_W; h = DOOR_H;  // room coordinates, multiples of 8
-    hs_x = DOOR_HS_X; hs_y = DOOR_HS_Y;  // walk-to point, relative to x/y
-    dir = NORTH;                         // which way actors face on arrival
-    name = "the door";
-    states = { { DOOR_HS_X, DOOR_HS_Y, "door_open.bmp" } };
-    state = 0;
-    verb(int vrb, int objA, int objB) { case LookAt: ... case Use: ... }
-}
+street = game.room("Street", scene="street")       # street.scene.json, from assets.py
+door = street.object("door", "the door", states=["closed", "open"])
+door.on(LOOK_AT, say("A sturdy wooden door. The porch light is on."))
+door.on(USE, cutscene(say("Knock knock."), set_state(door, "open"), ...))
+game.start(street)
 ```
 
-(Knock Knock's numbers come from `scene.sch`, which its `assets.py` writes:
-see [Numbers for the scripts](#numbers-for-the-scripts).) State 0 shows the
-background as painted; state *n* draws the *n*-th image of `states`, each with
-its own walk-to point. Paint the default look into the background and give
-objects images only for the states that change it. An object without
-`states` (Knock Knock's street lamp) is just a clickable, named area of the
-background. Objects of class `ClassUntouchable` are ignored by `getObjectAt`;
-Knock Knock uses one to hold the cursor picture.
+### The game and its interface
 
-After changing an object's state that alters where actors can walk, update
-the boxes with `setBoxFlags` and call `createBoxMatrix()`.
+`Game(title, font, interface, cursor)`. `font` names a charset assets.py
+made (`"text"` for `text.char`); `cursor` is a picture assets.py drew, the
+point in it that clicks, and the palette index drawn transparent (255 by
+default).
 
-### Actors and walking
+The interface is what sits under the room view: a sentence line saying what
+a click will do ("Look at the door", "Use the key with"), verb buttons, the
+inventory and, during a dialogue, the lines to pick from. Two presets:
+
+* `VerbGrid(verbs=CLASSIC_VERBS)`: the sentence line, a grid of verbs (three
+  columns) and the inventory to its right with arrows to scroll it. The room
+  view is 144 rows high.
+* `VerbRow(verbs)`: one row of verbs under the sentence line, and a row of
+  inventory slots below it when the game has items. For few verbs; without
+  items the room view is 176 rows high.
+
+Their positions, spacing, slot sizes and `Colors` are parameters. The verbs
+are `Verb` objects; the standard ones are `WALK_TO LOOK_AT PICK_UP USE OPEN
+CLOSE PUSH PULL TALK_TO GIVE`, and `Verb("Smell", reply="Nothing.")` makes
+another. A verb has a key (by default its first letter), a reply the player
+says when nothing handles it, and, for `USE` ("with") and `GIVE` ("to"), a
+preposition that makes it take two objects. Walk to is always there, a
+button or not; clicking an empty spot walks there.
+
+### Actors
+
+`game.actor(name, label, costume=None, talk_color=15, walk_speed=None,
+anim_speed=None, ignore_boxes=False)`. The label is what the player sees
+("you", "the gardener"). An actor without a costume is never seen, only
+heard (Knock Knock's voice behind the door). `game.player` is the actor the
+player controls.
 
 Three settings decide how a walk looks, and they have to agree:
 
-* **Frame rate.** `VAR_TIMER_NEXT` is how many 60 Hz ticks each game frame
-  lasts: 2 gives 30 frames a second, 4 (the default) gives 15.
-* **Walk speed.** `setActorWalkSpeed(x, y)` is how many pixels the actor
-  moves per frame, horizontally and vertically.
-* **Animation speed.** `setActorAnimSpeed(n)` shows the next picture of the
-  current animation every *n* frames. The default, 0, advances it on every
-  frame: far too fast for a walk cycle, the legs blur while the actor moves
-  at a normal pace.
+* **Frame rate.** Stories run at 30 frames a second.
+* **Walk speed.** `walk_speed=(x, y)` is how many pixels the actor moves per
+  frame, horizontally and vertically.
+* **Animation speed.** `anim_speed=n` shows the next picture of the current
+  animation every *n* frames. Without it the animation advances on every
+  frame: far too fast for a walk cycle, the legs blur.
 
 Choose the animation speed so the feet keep pace with the ground. One cycle
 of the walk animation covers two steps; if the feet are *s* pixels apart in
 the stride pictures, a cycle should take `2s / x` frames, so
+`n = 2s / (x * pictures in the cycle)`. Knock Knock's hero has a
+four-picture cycle with feet 12 px apart and walks 2 px a frame: a new
+picture every 3 frames. Four pictures per cycle is the useful minimum.
 
-    n = 2s / (x * pictures in the cycle)
+### Rooms, objects and exits
 
-Knock Knock's hero has a four-picture cycle with feet 12 px apart and walks
-2 px a frame at 30 frames a second: a new picture every 3 frames (its
-`main` shows the arithmetic). Four pictures per cycle is the useful minimum;
-with two, the legs only snap between together and apart. The animation speed
-applies to every animation of that actor, talking included, and `initActor()`
-resets both speeds, so set them after it.
+`game.room(name, scene)` takes its picture, walkboxes and geometry from the
+scene `assets.py` wrote (`SCENE.scene.json`, see [Scenes](#scenes)). Each
+room's scene must be as high as the interface leaves for the room view.
 
-### Speech and printed text
+* `room.object(name, label, area=name, states=None, look=None)`: something
+  to click, at the scene's area of that name. `states` name its states, the
+  first being the initial one; a state the scene has a picture for shows
+  it, the others show the background as painted. Paint the default look
+  into the background and draw pictures only for the states that change it.
+  `look="..."` is shorthand for a Look at handler.
+* `room.exit(name, label, to=room, at=point)`: clicking it walks there and
+  enters the room `to`, arriving at its point `at`.
+* `room.on_enter(actions...)`: what happens each time the player enters:
+  placing actors, an intro (with `once`, see below).
+* Points are the scene's named spots: by name (`"arrive"`) in the room's
+  own handlers, as `room.at("arrive")` anywhere else.
 
-Speech (`egoSay`, `actorSay`) appears over the speaker, in its talk colour,
-and disappears after a delay; `waitForMessage()` waits for it. The engine
-wraps lines to the space between the speaker and the nearer screen edge, so
-speakers near an edge get narrow columns. An actor without a costume is an
-invisible speaker (Knock Knock's voice behind the door). Text that must stay
-on screen, like "THE END", is drawn with the `printText` opcodes, which
-ScummC names `cursorPrintBegin/At/Color/Center/End` and `cursorPrint("...")`.
+### Handlers: what a verb does
 
-### Idle: when the game waits for the player
+`thing.on(verb, actions...)` says what happens when the player uses `verb`
+on an object, an item or an actor. Before the actions run, the player walks
+to the object (its area's hotspot) or actor, unless they carry it. A verb
+nothing handles gets the verb's reply.
 
-`wait_idle`, `wait_until` and `expect idle` need to know when the game is
-ready for the next action. By default the harness goes by a convention:
-input is enabled, no cutscene runs, nobody talks, no sentence is pending and
-the player's actor stands still. A game that never calls `userPutOn()` never
-becomes idle by it.
+A thing between the verb and the actions makes a two-object sentence:
+`key.on(USE, door, ...)` is "Use the key with the door", `gloves.on(GIVE,
+gardener, ...)` "Give the gloves to the gardener". Two-object sentences start
+with something the player carries: clicking Use, then a carried item without
+a handler for Use alone, makes the sentence line wait for the second object.
+Either thing can hold the handler (`door.on(USE, key, ...)` means the same).
 
-A game that waits for the player in other ways (input left on during a
-dialogue, say) can decide itself: declare a variable or bit variable named
-`awaitingPlayer` and keep it nonzero exactly while the game waits for the
-player. The harness then goes by it alone (the `declared-idle` test fixture
-does this with input off for good). See
-[Idle](bridge-protocol.md#idle).
+Actions:
+
+| Action | Does |
+|---|---|
+| `say(text, by=None, wait=True)` | The player (or `by`) says it; waits until it is said. |
+| `walk_to(point_or_thing, actor=None)` | Walk there and wait. |
+| `place(actor, point)` / `hide(actor)` | Put an actor at a point of the room / out of every room. |
+| `face(direction, actor=None)` | north, south, east or west. |
+| `set_state(obj, state)` | Change an object's state (and picture). |
+| `set_flag(flag)`, `clear_flag(flag)` | Flags: `game.flag(name)`. |
+| `add(counter, n)`, `set_counter(counter, n)` | Counters: `game.counter(name)`. |
+| `give(item)` / `take(item)` | The player gets / loses an item. |
+| `go_to(room, point)` | Enter another room. Nothing can follow it: leaving a room ends its scripts. |
+| `cutscene(actions...)` | Run with the player's input off. |
+| `when(cond, actions..., otherwise=[...])` | Conditions: a flag, `has(item)`, `lacks(item)`, `is_state(obj, s)`, `counter.at_least(n)`, `not_`, `all_`, `any_`. |
+| `once(flag, actions...)` | The first time only (the flag remembers). |
+| `talk(dialogue)` | Run a dialogue until it ends. |
+| `pause(seconds)` | Wait. |
+| `end_game(text="THE END")` | Put the interface away, print the text, ignore clicks from then on. |
+
+### Items and the inventory
+
+`game.item(name, label, icon=None, carried=False)` is something the player
+can carry, shown in the inventory by its icon (`icon_NAME.bmp` unless
+`icon` says otherwise, drawn by `assets.py` to fit the inventory slots). It
+gets to the player in one of three ways, and the build fails on an item
+with none:
+
+* `carried=True`: from the start.
+* `room.item(item, area=None)`: it lies in a room, showing the scene area's
+  picture `"here"`; Pick up takes it.
+* `give(item)` in some action.
+
+Handlers given to an item work on it lying in a room and in the inventory.
+In playtests, the item's name means whichever the player can reach.
+
+### Dialogues
+
+A dialogue is a graph of nodes, each a set of lines the player picks from;
+it starts at the first node.
+
+```python
+chat = game.dialogue("chat")
+hello = chat.node("hello")
+hello.option("Who are you?", say("The gardener.", by=gardener), once=True)
+hello.option("Can I help?", to="help")
+hello.option("Bye.", end=True)
+help_ = chat.node("help")
+help_.option("I'll need the key.", give(key), set_flag(key_given), when=not_(key_given))
+help_.option("Back.", to="hello", say=False)
+gardener.on(TALK_TO, talk(chat))
+```
+
+The player says the line picked (unless `say=False`), its actions run, and
+the dialogue goes to the node `to`, ends (`end=True`) or offers the same
+node again. A `once` line isn't offered after it was picked (a flag
+`DIALOGUE_saidN` remembers); a `when` line only while its condition holds.
+The build checks that every node is reachable, every `to` exists, some line
+ends the dialogue and no node has more lines than the interface shows.
+
+### Game actions in ScummC
+
+For what the actions don't cover, a game defines its own, in ScummC:
+
+```python
+@action(changes=[waterings])
+def water(times):
+    return f"waterings += {times};\negoSay(\"Glug.\");\nwaitForMessage();"
+
+can.on(USE, flowerbed, water(1), ...)
+```
+
+The function's parameters are the action's; its result is ScummC code (see
+[Below the story](#6-below-the-story-scummc)). `needs=` and `changes=` list
+the flags, counters, items and objects the code reads and changes, so tools
+reading the story (the puzzle checks to come) know what the action does; the
+build rejects code that mentions one it doesn't list. `game.ref(thing)` gives
+a thing's compiled name to put in the code (`Hall::door`, `Items::key`).
+`scumm(code, needs=, changes=)` is the same, used once. An action that
+turns out generally useful belongs in `maniac.story`.
 
 ## 5. Assets from code
 
-`maniac.assets`, imported by `assets.py`, writes everything ScummC reads:
+`maniac.assets`, imported by `assets.py`, draws everything and describes the
+scenes:
 
 ```python
-from maniac.assets import (Box, Palette, Prop, check_size, coverage, layout_floor, make_charset,
-                           paste, save_bmp, save_zplane, shadow_table, sprite, write_boxes,
-                           write_defines, write_still_costume)
+from maniac.assets import (Box, Palette, Prop, Scene, layout_floor, make_charset, paste,
+                           save_bmp, sprite, write_still_costume)
 ```
 
 `maniac build` runs it as `assets.py OUT_DIR`; everything it writes goes in
 `OUT_DIR`.
+
+### Scenes
+
+A `Scene` is a room's picture with everything the story names in it:
+
+```python
+scene = Scene("street", background)            # a mode "P" image, the room's size
+for plane in floor.zplanes:                    # scenery actors walk behind (see Depth)
+    scene.zplane(plane)
+scene.walkboxes(floor.boxes)                   # where actors walk
+scene.area("door", (208, 80, 32, 56), hotspot=(230, 142), facing="north",
+           pictures={"open": door_open})       # something to click, its pictures by state
+scene.point("arrive", (120, 154))              # a spot to walk to or place actors at
+scene.light("light", cone, feet=(96, 175), scale=LIGHT, colors=lit)   # see Light
+scene.save(OUT, palette)                       # street.bmp, ..., street.scene.json
+```
+
+All coordinates are room coordinates. An area is the rectangle the pointer
+finds the object in; its hotspot is where actors stand to use it and
+`facing` the way they then face. An area with pictures must have its left
+edge, width and height on multiples of 8 (the engine draws objects in
+8-pixel columns), and each picture is the area's size. Knock Knock lays its
+scene out from a few lines (the top of the pavement, the wall, the lamp, the
+door), so moving one moves everything that depends on it.
 
 ### Palette
 
@@ -223,7 +315,7 @@ images, the cursor and text all index into it. A workable layout:
 
 | Indices | Use |
 |---|---|
-| 0–15 | The EGA colours (`Palette()` starts with them); text colours like 15 (white) and 14 (yellow) come from here. |
+| 0–15 | The EGA colours (`Palette()` starts with them); text colours like 15 (white) and 14 (yellow) come from here, and the interface uses 7, 8, 11 and 15 by default. |
 | 16– | Scene colours: `pal.add("brick", (122, 52, 44))`, `pal.ramp("sky", dark, light, 8)`. |
 | 224–239 | Costume colours (see below). |
 | 255 | The cursor's transparent colour. |
@@ -231,10 +323,10 @@ images, the cursor and text all index into it. A workable layout:
 ### Images
 
 Draw with Pillow on a mode `"P"` image whose pixel values are palette
-indices, then `save_bmp(img, OUT / "street.bmp", pal)`. Room and object
-images need widths and heights that are multiples of 8 (`check_size` tells
-you early). `sprite(rows, key, outline=None)` turns ASCII art into an image,
-handy for characters and small props, and `paste` composites with index 0 as
+indices, then `save_bmp(img, OUT / "cursor.bmp", pal)` (scenes save their
+own). Room and object images need widths and heights that are multiples of
+8. `sprite(rows, key, outline=None)` turns ASCII art into an image, handy
+for characters and small props, and `paste` composites with index 0 as
 transparent.
 
 ### Costumes
@@ -245,55 +337,50 @@ pixel value *i* is drawn with room colour `first + i`, where
 transparent. So: put the actor's colours in the room palette at 224 and up,
 and draw the frames with values 1, 2, 3, ... (`save_bmp(..., ncolors=16)`).
 
-`hero.scost` defines the animations the engine plays by itself (`init`,
-`walk`, `stand`, `talkStart`, `talkStop`) for directions `E W N S`;
-`flags = FLIP;` lets the engine mirror east-facing frames for west.
-
-For a picture that never moves (a prop, a light), `assets.py` can write the
-costume itself: `write_still_costume(OUT / "light.scost", "light_cone.bmp",
-position)` defines `init` and `stand` showing that picture, its top left
-corner at `position` from the actor's feet, in room colours 224–239 unless
-`colors=(first, last)` says otherwise.
+Knock Knock's `hero.scost` defines the animations the engine plays by itself
+(`init`, `walk`, `stand`, `talkStart`, `talkStop`) for directions `E W N S`;
+`flags = FLIP;` lets the engine mirror east-facing frames for west. For a
+picture that never moves, `write_still_costume(OUT / "NAME.scost",
+"picture.bmp", position, colors=(224, 239))` writes the costume (`init` and
+`stand` showing it, its top left corner at `position` from the actor's
+feet). Name an actor's costume in the story: `costume="hero"` for
+`hero.scost`.
 
 ### Walkboxes
 
-Actors walk inside boxes. `write_boxes(OUT / "street.box", [Box.rect(x1, y1,
-x2, y2)])` writes the file a room uses as `boxd = "street.box";`. Boxes
-connect when they share an edge segment (the same x for vertical edges, the
-same y for horizontal ones); the route matrix between them is computed for
-you. A named box (`Box.rect(..., name="porch")`) becomes a symbol scripts can
-use, e.g. with `setBoxFlags`.
+Actors walk inside boxes: `scene.walkboxes([Box.rect(x1, y1, x2, y2), ...])`.
+Boxes connect when they share an edge segment (the same x for vertical
+edges, the same y for horizontal ones); the route matrix between them is
+computed for you.
 
 ### Depth: walking behind scenery
 
 Actors are drawn over the room's background, so anything painted into it, a
-lamp post, a pillar, a table, is behind them unless the room says otherwise.
-For scenery standing on a rectangular floor, describe each piece as a `Prop`
-and let `layout_floor` produce the walkboxes and the z-planes together:
+lamp post, a pillar, a table, is behind them unless the scene says
+otherwise. For scenery standing on a rectangular floor, describe each piece
+as a `Prop` and let `layout_floor` produce the walkboxes and the z-planes
+together:
 
 ```python
 lamp = Image.new("P", (W, H), 0)
 street_lamp(ImageDraw.Draw(lamp), 1, 1)          # the same code as the background
 floor = layout_floor(FLOOR, [Prop(LAMP_BASE, lamp)])
-write_boxes(OUT / "street.box", floor.boxes)
-for n, plane in enumerate(floor.zplanes, 1):
-    save_zplane(plane, OUT / f"street_z{n}.bmp")
+for plane in floor.zplanes:
+    scene.zplane(plane)
+scene.walkboxes(floor.boxes)
 ```
 
-and list the planes in the room, plane 1 first:
-`zplane = { "street_z1.bmp" };`. `FLOOR` is the walkable area and a prop's
-footprint (`LAMP_BASE`) is where it stands on the floor, both as inclusive
-room coordinates. Actors walk around a prop, are hidden behind it while their
-feet are further back than its front edge, and are drawn over it from there
-on. The mask is a room-sized image, non-zero where the prop is drawn; drawing
-it with the same function as the background keeps the two from drifting
-apart.
+`FLOOR` is the walkable area and a prop's footprint (`LAMP_BASE`) is where
+it stands on the floor, both as inclusive room coordinates. Actors walk
+around a prop, are hidden behind it while their feet are further back than
+its front edge, and are drawn over it from there on. The mask is a
+room-sized image, non-zero where the prop is drawn; drawing it with the same
+function as the background keeps the two from drifting apart.
 
 How it works, for rooms that need something else:
 
-* **Z-planes** are masks the size of the room (the build fails on any other
-  size): every set pixel is scenery that can cover actors. `save_zplane`
-  writes one from a Pillow image (any non-zero pixel is set).
+* **Z-planes** are masks the size of the room: every set pixel is scenery
+  that can cover actors.
 * **Box masks** say which plane covers the actors standing in a box:
   `Box.rect(..., mask=n)` hides them behind plane *n*'s pixels; mask 0 (the
   default) keeps them in front of everything.
@@ -309,30 +396,19 @@ SCUMM v6 can't blend colours, but it can recolour: an actor in *shadow mode*
 doesn't paint its own pixels, it replaces each pixel under it with that
 pixel's entry in the room's *shadow table*. A table that darkens makes
 shadows; one that brightens makes light. Knock Knock's street lamp casts its
-light this way, and the hero is lit when he stands in it. From its
-`assets.py`:
+light this way, and the hero is lit when he stands in it:
 
 ```python
 LIGHT = (330, 300, 220)                      # red, green, blue scale; 256 = unchanged
 under = {colours of the background inside the cone} | {the hero's colours}
-first, last = pal.shade("lit", sorted(under), LIGHT)     # before saving the room image
-write_still_costume(OUT / "light.scost", "light_cone.bmp", (x0 - LIGHT_X, y0 - LIGHT_Y))
-write_defines(OUT / "scene.sch", {"LIGHT_FIRST": first, "LIGHT_LAST": last, ...})
+lit = pal.shade("lit", sorted(under), LIGHT) # before saving the scene
+scene.light("light", cone, feet=(96, H - 1), scale=LIGHT, colors=lit)
 ```
 
-and from its room's entry script:
-
-```c
-setRoomShadow(LIGHT_RED, LIGHT_GREEN, LIGHT_BLUE, LIGHT_FIRST, LIGHT_LAST);
-setCurrentActor(light);
-initActor();
-setActorCostume(lightCost);       // one picture: the cone; its colours don't matter
-setActorShadowMode(32);           // every pixel of the costume recolours
-setActorIgnoreBoxes();
-putActorAt(light, LIGHT_X, LIGHT_Y, Street);
-```
-
-How the engine builds the table decides what you have to provide:
+`scene.light` writes the light's costume (the picture, cropped) and the
+story compiler sets it up on entering the room: the shadow table, an actor
+named after the light, in shadow mode, that the pointer ignores. How the
+engine builds the table decides what you have to provide:
 
 * `setRoomShadow(r, g, b, first, last)` scales every palette colour by
   r/256, g/256, b/256 and picks the **nearest colour among entries
@@ -342,21 +418,18 @@ How the engine builds the table decides what you have to provide:
   `light` test fixture checks it against the engine.)
 * Scaling multiplies, so black stays black: light shows on lit surfaces, not
   on a night sky.
-* There is one table per room, rebuilt from the room's palette. Room changes
-  reset it, so call `setRoomShadow` in the room's entry script.
 * Actors are drawn in order of their y position, and a translucent actor
-  recolours only what is drawn before it. Stand it on the last row of the
-  room view to light everyone on the floor.
+  recolours only what is drawn before it. Put its feet on the last row of
+  the room view to light everyone on the floor.
 
 ### Text and fonts
 
-Text needs a charset. `make_charset` renders a TrueType font into one:
+Text needs a charset. `make_charset` renders a TrueType font into one, and
+the story names it (`Game(..., font="text")`):
 
 ```python
 make_charset(OUT / "text.char", "press-start-2p", 8, style="outline", line_gap=2)
 ```
-
-and the room declares it with `chset font @ 1 = "text.char";`.
 
 * Fonts are rendered without anti-aliasing, so use pixel fonts at their
   design size or a multiple of it. The toolchain ships **Press Start 2P**
@@ -364,23 +437,77 @@ and the room declares it with `chset font @ 1 = "text.char";`.
   build output. Any other `.ttf`/`.otf` works by path.
 * `style="outline"` (default) or `"shadow"` keeps text readable over busy
   backgrounds; the outline uses room colour `outline_color` (default 0).
+  Mind the width it adds when labels sit side by side: Greenhouse's verb grid
+  uses `"shadow"`.
 * A bitmap font in ScummC's BMP layout (`NAME.bmp`) is compiled automatically
-  when a script refers to `"NAME.char"` and nothing else made it.
+  when nothing else made `NAME.char`.
 
-### Numbers for the scripts
+## 6. Below the story: ScummC
 
-Positions and other numbers `assets.py` works out reach the scripts through a
-header: `write_defines(OUT / "scene.sch", {"DOOR_X": 208, ...})` writes
-`#define`s, and the script includes it. Knock Knock lays its scene out from a
-few lines in `assets.py` (the top of the pavement, the wall, the lamp, the
-door) and puts every position its script needs in `scene.sch`, so moving
-something is one edit. Object declarations take the defines as they take
-numbers; compute anything else in `assets.py`.
+Stories compile to ScummC, the C-like language of the
+[ScummC](https://github.com/AlbanBedel/scummc) compiler, and run on the
+standard library in `harness/maniac/lib/`. You meet it in three places:
+game actions, the generated code when you want to see what a story became
+(`build/games/NAME/*.scc`; comments name the `story.py` lines), and `.scc`
+files of your own. ScummC's function reference is in
+`build/src/scummc-*/man/functions/*.xml` (one file per function); the
+engine variables are declared in `toolchain/share/scummc/include/scummVars6.s`.
 
-## 6. Playtests
+**How the pieces fit.** SCUMM games bring their own user interface: the
+engine only reports clicks and keys to scripts. The library's
+(`lib/maniac.scc`) turn them into sentences, run them and keep the
+interface up to date; the generated `Story` room provides what differs per
+game (the interface's layout, default replies, actor handlers, dialogues and
+`main`). `lib/maniac.sch` declares the contract between the two. A game's
+own `.scc` files are compiled and linked with them. A game without a story
+gets the library too when a script includes `maniac.sch`; it must then
+provide what the story compiler otherwise writes: `story.sch` (the
+constants `maniac.sch` uses) and the `Story` room's scripts.
+
+**Scripts.** `main` is started by the engine. Global scripts live inside a
+`room` block (any room); a `local script` belongs to its room, and `local
+script entry()` runs each time the room is entered. A script must be
+declared before it is used. Calling a script runs it until it first waits
+(`breakScript`, `waitForMessage`, ...) and then returns: to wait for it to
+finish, loop with `do breakScript() while(isScriptRunning(script));`.
+
+**Objects** declare their rectangle, hotspot, facing, name, state pictures
+and a `verb(int vrb, int objA, int objB)` block, one `case` per verb. State 0
+shows the background as painted; state *n* draws the *n*-th picture. Objects
+of class `ClassUntouchable` are ignored by the pointer. After changing an
+object's state that alters where actors can walk, update the boxes with
+`setBoxFlags` and call `createBoxMatrix()`.
+
+**Verbs** are the engine's on-screen buttons: text (or an object's picture)
+at a position, with colours for normal, highlighted (under the pointer) and
+dimmed. The sentence line, inventory slots and dialogue lines are verbs too.
+A verb's text can show variables: the sentence line is named
+`"%v{sntcVerb} %n{sntcObjA}"` (the name of the verb, then of the object).
+
+**Speech** (`egoSay`, `actorSay`) appears over the speaker, in its talk
+colour, and disappears after a delay; `waitForMessage()` waits for it. The
+engine wraps lines to the space between the speaker and the nearer screen
+edge, so speakers near an edge get narrow columns. Text that must stay on
+screen, like "THE END", is drawn with the `printText` opcodes, which ScummC
+names `cursorPrintBegin/At/Color/Center/End` and `cursorPrint("...")`.
+
+### Idle: when the game waits for the player
+
+`wait_idle`, `wait_until` and `expect idle` need to know when the game is
+ready for the next action. By default the harness goes by a convention:
+input is enabled, no cutscene runs, nobody talks, no sentence is pending and
+the player's actor stands still. Stories follow it (also during dialogues
+and after the end).
+
+A game that waits for the player in other ways can decide itself: declare a
+variable or bit variable named `awaitingPlayer` and keep it nonzero exactly
+while the game waits for the player. The harness then goes by it alone (the
+`declared-idle` test fixture does this). See [Idle](bridge-protocol.md#idle).
+
+## 7. Playtests
 
 A playtest is a walkthrough with assertions; `maniac play` exits 0 when it
-passes. Knock Knock's `playtest.txt` is a complete one.
+passes. Knock Knock's and Greenhouse's `playtest.txt` are complete ones.
 
 ```
 wait_idle 3000                # the intro
@@ -391,27 +518,37 @@ click_verb Use
 click_object door
 wait_until 600 object door state 1
 expect object door drawn true
-wait_idle 5000
+click_verb Use
+click_object key              # an item: clicked in the inventory
+click_object cabinet          # "Use the key with the cabinet"
+choose "Who are you?"         # a dialogue line
+expect not_offered "Who are you?"
 expect printed "THE END"
 expect idle
 ```
 
-**Names.** Refer to things by the names of your scripts: the numbers are
-assigned by the linker. `maniac build` saves the mapping as `symbols.json`,
-and the harness looks names up there: rooms, objects, actors, verbs,
-variables, bit variables, scripts and named walkboxes. Objects, actors and
-verbs can also be given by the name the player sees (`click_object the door`).
+**Names.** Refer to things by the story's names: the numbers are assigned by
+the linker. `maniac build` saves the mapping as `symbols.json`, and the
+harness looks names up there: rooms, objects, items, actors, verbs (`LookAt`,
+`PickUp`: the label in CamelCase), flags, counters and the library's own
+(`theEnd`, `SentenceLine`). Objects, actors and verbs can also be given by
+the name the player sees (`click_object the door`).
 
 **Lines.** One bridge command or expectation per line. `#` starts a comment
 at the beginning of a word, outside quotes; quote arguments with spaces.
 
 **Expectations.**
 
-* `room`, `var`, `bitvar`, `state OBJ`, `has`, `lacks`, `idle`: the game's
-  state. `var` and `bitvar` compare for equality.
+* `room`, `var`, `bitvar`, `state OBJ STATE`, `has`, `lacks`, `idle`: the
+  game's state. `var` and `bitvar` compare for equality; a flag is a
+  `bitvar`, a counter a `var`. States go by the story's names (`expect state
+  door open`), and objects in the bridge's replies carry their `state_name`
+  (`wait_until 600 object door state_name open`).
 * `said TEXT` and `printed TEXT`: something said or printed so far in the
   playtest contains TEXT (case ignored). Anything earlier counts, so check a
   line soon after the step that causes it.
+* `offered TEXT`, `not_offered TEXT`: a dialogue line (any visible verb)
+  shows TEXT, or none does. `choose TEXT` clicks it.
 * `actor`, `verb`, `object REF FIELD [OP] VALUE`, `pixel X Y FIELD ...`,
   `text FIELD ...`, `game FIELD ...` (the whole state): any field of what the
   bridge reports, a dotted path reaching inside (`drawn.hidden`, `rect.1`),
@@ -431,9 +568,12 @@ in which colours (`expect text ...`). See
 The full command and expectation reference is in
 [bridge-protocol.md](bridge-protocol.md#playtest-scripts).
 
-## 7. Debugging
+## 8. Debugging
 
-* **Build errors** print the failing tool's command and output; `warnings`
+* **Story errors** list every mistake found, each with its `story.py` line.
+  An error in ScummC the story produced (a game action's code) names the
+  story line it was generated from and the generated file.
+* **Build errors** of the tools print their command and output; `warnings`
   in the build's JSON are things that compile but rarely do what was meant.
 * **The engine crashed or exited**: `tools/maniac log` shows its output.
   Script errors also come back as `{"event":"fatal",...}` and end the
@@ -446,15 +586,22 @@ The full command and expectation reference is in
   warnings; `do var NAME` reads any variable.
 * **The game never becomes idle**: see [Idle](#idle-when-the-game-waits-for-the-player).
 
-## 8. Pitfalls
+## 9. Pitfalls
 
-* `voice` is a ScummC keyword (it declares sounds); don't name an actor that.
-* Image sizes and object positions must be multiples of 8.
+* `go_to` must come last: leaving a room ends the scripts of the room left,
+  so nothing after it would run (the build says so). It can't be in a
+  cutscene or a dialogue line; put it after `talk(...)` instead.
+* An item taking itself (`take(key)` in the key's own handler) is moved to
+  the end of the handler: the engine ends an item's scripts when it leaves
+  the inventory.
+* `voice` is a ScummC keyword (it declares sounds); don't name anything that.
+* Image sizes, and the x and width of objects with pictures, must be
+  multiples of 8.
 * An actor walks over scenery it should pass behind: the scenery needs a
   z-plane and the boxes behind it a mask. See
   [Depth](#depth-walking-behind-scenery).
 * Legs a blur while the actor walks at a normal pace: no animation speed is
-  set. See [Actors and walking](#actors-and-walking).
+  set. See [Actors](#actors).
 * Part of an actor is invisible, or changes colour near a translucent actor:
   costume pixels that map to room colour 13 are drawn through the shadow
   table even without shadow mode (the engine's convention for costume
@@ -466,10 +613,13 @@ The full command and expectation reference is in
   the lit colour of something under it. Build the range with
   `Palette.shade` from everything the light can fall on, actors included.
 
-## 9. References
+## 10. References
 
 * [bridge-protocol.md](bridge-protocol.md): every bridge command, the state
   and what is on screen, the playtest reference.
+* `harness/maniac/story.py` (the story API, with docstrings),
+  `harness/maniac/scene.py` (scenes) and `harness/maniac/lib/` (the
+  standard library).
 * ScummC's function reference: `build/src/scummc-*/man/functions/*.xml`;
   engine variables: `toolchain/share/scummc/include/scummVars6.s`.
 * [development.md](development.md): working on the toolkit itself.

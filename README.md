@@ -8,11 +8,12 @@ games that run on the real SCUMM engine** — compiled to SCUMM v6 bytecode with
 [ScummC](https://github.com/AlbanBedel/scummc) and played, tested and inspected
 in a purpose-built [ScummVM](https://www.scummvm.org/).
 
-> **Status: early and experimental.** The toolchain, the asset pipeline and the
-> agent control loop work end to end: [Knock Knock](tests/fixtures/knock-knock), a tiny
-> original game whose art, walkboxes and font are all generated from code, is
-> built, played and verified by the harness. A higher-level game description
-> layer is the next milestone. Only macOS on Apple Silicon is supported so far.
+> **Status: early and experimental.** The toolchain, the asset pipeline, the
+> game description layer and the agent control loop work end to end:
+> [Knock Knock](tests/fixtures/knock-knock), a tiny original game described
+> in a few dozen lines of Python, with art, walkboxes and font all generated
+> from code, is built, played and verified by the harness. Sound and music
+> are next. Only macOS on Apple Silicon is supported so far.
 
 ## Why
 
@@ -32,7 +33,8 @@ headless).
                 │                                                      ▲
                 └── playtest scripts, screenshots, state summaries     │
                                                                        │
- game sources (.scc, .scost, assets.py) ──> maniac build ──> ScummC: scc, sld, cost, char
+ story.py + assets.py ──> maniac build ──> story compiler ──> ScummC: scc, sld, cost, char
+                                               (+ standard library, your own .scc)
 ```
 
 * **Toolchain** – `tools/bootstrap` builds everything from pinned, checksummed
@@ -47,10 +49,19 @@ headless).
   an observer watch it run (our bridge, `engine/agent_bridge/`), and it
   records what each actor, object and text draw puts on screen, so the bridge can
   report the picture as data.
+* **Story** – a game is described in Python (`maniac.story`): rooms,
+  objects, items, actors, dialogues and what each verb does. The build
+  checks it (every mistake with its line) and compiles it to readable ScummC
+  running on a standard library written once (`harness/maniac/lib/`): verbs
+  and the sentence line, two-object sentences, inventory, dialogue lines,
+  cutscenes. What actions can't say, a game writes as its own actions in
+  ScummC.
 * **Asset pipeline** – `maniac.assets` writes what ScummC reads (indexed
   images, costume frames, walkboxes, z-planes, charsets rendered from TrueType
   fonts, palettes for translucent light and shadow), so a game's art can be
-  produced by a script instead of GTK editors.
+  produced by a script instead of GTK editors. A `Scene` names a room's
+  areas, points and lights; the story refers to them by name and never holds
+  a coordinate.
 * **Harness** – `tools/maniac` builds games, starts sessions (headless or in a
   window) and sends bridge commands, naming things as the game's sources do;
   playtest scripts assert on rooms, object states, inventory, variables,
@@ -75,6 +86,7 @@ tools/test            # lint, unit tests, then build and replay the test games h
 Build and play Knock Knock the way an agent does:
 
 ```sh
+tools/maniac describe tests/fixtures/knock-knock  # the story: rooms, objects, what each verb does
 tools/maniac start tests/fixtures/knock-knock   # build, then launch headless; --window --realtime to watch
 tools/maniac look                            # state, what is drawn, new dialogue
 tools/maniac do "click_verb Use" "click_object door" "wait_idle 5000"
@@ -88,19 +100,18 @@ reporting what is drawn as well as the game state. For example, once Knock
 Knock's intro is over:
 
 ```
-frame 106  room 1 Street  ego #1 at (120,154)  idle=True (convention) userput=1 cutscene=0 talking=False
+frame 106  room 3 Street  ego #2 at (120,154)  idle=True (convention) userput=1 cutscene=0 talking=False
 screen 320x200, room view starts at y=0 height 176, scroll_x=0
 objects in room (id symbol "name" state screen[x,y,w,h]):
-    17 cursor                    st=0 [0, 0, 16, 16] untouchable
     18 lamp "the street lamp"    st=0 [88, 32, 16, 136]
     19 door "the door"           st=0 [208, 80, 32, 56]
 actors in room:
-     1 hero "you"                at (120,154) screen (120,154) moving=0
-       drawn [115, 121, 11, 34]: 300/300 px visible, 0 behind scenery, 0 off screen; pose 15:0
-     2 host                      at (224,126) screen (224,126) moving=0
-       not drawn
-     3 light                     at (96,175) screen (96,175) moving=0
+     1 light                     at (96,175) screen (96,175) moving=0
        drawn [64, 46, 65, 127]: 4885/4885 px visible, 0 behind scenery, 0 off screen; pose 15:0 (translucent)
+     2 hero "you"                at (120,154) screen (120,154) moving=0
+       drawn [115, 121, 11, 34]: 300/300 px visible, 0 behind scenery, 0 off screen; pose 15:0
+     3 host                      at (224,126) screen (224,126) moving=0
+       not drawn
 verbs (id symbol "text" screen[x,y,w,h]):
      1 WalkTo "Walk to" [24, 189, 57, 9]
      2 LookAt "Look at" [128, 189, 56, 9]
@@ -118,13 +129,13 @@ To make your own game, start with [docs/making-games.md](docs/making-games.md).
 |---|---|
 | `deps.lock` | Every third-party input, pinned by version, URL and sha256. |
 | `tools/bootstrap` | Builds the toolchain into `toolchain/`. |
-| `tools/maniac` | Harness CLI (`build`, `start`, `do`, `look`, `play`, `log`, `stop`). |
+| `tools/maniac` | Harness CLI (`build`, `describe`, `start`, `do`, `look`, `play`, `log`, `stop`). |
 | `tools/test` | Test suite entry point. |
 | `tools/export-patches` | Regenerates `patches/` after changing upstream code. |
 | `patches/` | Our changes to ScummVM and ScummC, as `git format-patch` files. |
 | `engine/agent_bridge/` | The bridge, compiled into ScummVM's SCUMM engine. |
-| `harness/maniac/` | Python harness behind `tools/maniac`, and the asset pipeline (`assets.py`, `charset.py`). |
-| `tests/` | Test suite: unit tests and fixture games with playtests (`knock-knock` is also the reference example). |
+| `harness/maniac/` | Python harness behind `tools/maniac`, the story layer (`story.py`, `storyc.py`, the ScummC standard library in `lib/`) and the asset pipeline (`assets.py`, `scene.py`, `charset.py`). |
+| `tests/` | Test suite: unit tests and fixture games with playtests (`knock-knock` and `greenhouse` are also the reference examples). |
 | `docs/` | Game-making guide, protocol reference and development guide. |
 
 Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),
@@ -134,8 +145,8 @@ Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),
 ## Documentation
 
 * [docs/making-games.md](docs/making-games.md) – how a game is put together:
-  scripts, generated assets (palettes, images, costumes, walkboxes, fonts),
-  playtests and pitfalls.
+  the story, generated assets (scenes, palettes, images, costumes, walkboxes,
+  fonts, light), ScummC below the story, playtests and pitfalls.
 * [docs/bridge-protocol.md](docs/bridge-protocol.md) – bridge commands, timing
   and input model, coordinates, playtest script syntax.
 * [docs/development.md](docs/development.md) – how the bootstrap works, bumping
@@ -148,8 +159,8 @@ Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),
 2. Asset pipeline: ~~palettes, room images, walk boxes, costumes, fonts,
    z-planes (actors walking behind scenery), translucent light and shadow~~;
    sounds and music still to come.
-3. A game description layer the agent edits, compiled to ScummC sources, with a
-   standard library for verbs, inventory and dialogue.
+3. ~~A game description layer the agent edits, compiled to ScummC sources, with a
+   standard library for verbs, inventory and dialogue~~ (`maniac.story`).
 4. Solvability checks on the puzzle graph and automated walkthroughs.
 5. Linux support.
 

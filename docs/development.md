@@ -15,14 +15,26 @@
 ## The harness's layers
 
 `harness/maniac/` is one package with layers, listed in its `__init__.py`:
-`base` (paths, the symbol table format), `authoring` (`assets`, `charset`:
-what games' asset scripts use), `build`, `runtime` (sessions, the bridge
-client, names, the driver, playtests, the `look` summary) and the `cli`. A
-module imports only from its own layer and the ones it builds on; authoring
-and runtime never import each other. Games depend only on `maniac.assets`,
-the playtest language and the `tools/maniac` command line, so everything else
-can change without breaking them. `tests/unit/test_repository.py` checks
-both; a new module needs a layer in `maniac.LAYERS`.
+`base` (paths, the symbol table format), `authoring` (`assets`, `charset`,
+`scene`: what games' asset scripts use; `story`: what their story.py uses),
+`build` (`build`, and `storyc`, the story compiler), `runtime` (sessions,
+the bridge client, names, the driver, playtests, the `look` summary) and the
+`cli`. A module imports only from its own layer and the ones it builds on;
+authoring and runtime never import each other. Games depend only on
+`maniac.assets`, `maniac.story`, the playtest language and the
+`tools/maniac` command line, so everything else can change without breaking
+them. `tests/unit/test_repository.py` checks both; a new module needs a
+layer in `maniac.LAYERS`.
+
+The story layer has three parts with one direction between them: the model
+(`story.py`, plain data; it knows nothing of ScummC beyond the names things
+compile to), the compiler (`storyc.py`, which reads the model and the
+scenes and writes ScummC) and the standard library (`lib/maniac.scc`, ScummC
+that runs in the game). The library never knows a game: what differs per
+game reaches it through `story.sch` constants and the `Story` room's hooks
+declared in `lib/maniac.sch`, which the compiler writes. Behaviour belongs
+in the library when every game shares it, in the compiler when it follows
+from the story.
 
 Checks follow the same split: checks on compiled data belong in ScummC (a
 patch, like the z-plane size check), checks on asset conventions in the

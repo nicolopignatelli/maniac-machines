@@ -196,10 +196,15 @@ name for any argument whose kind (in `help`) names a thing:
 | `verb` | verb symbols, else the verb's text (`click_verb LookAt`, `click_verb "Look at"`) |
 
 When two rooms declare the same name, the current room's wins; `Room::name`
-picks another. Replies are labelled too: `room_name`; a `symbol` on
+picks another. An object name shared by an item lying in a room and the
+same item in the inventory (as stories compile them) means the one the
+player can reach: the object in the room while it is touchable, else the
+one the player carries. Replies are labelled too: `room_name`; a `symbol` on
 objects, actors, verbs, inventory items and scripts; `walkbox_name` on
-actors standing in a named walkbox; and on `pixel` replies `actor_symbol`,
-`object_symbol`, `verb_symbol` and `tinted_by_symbols`.
+actors standing in a named walkbox; `state_name` on objects of a story
+(the build adds the story's state names to `symbols.json`); and on `pixel`
+replies `actor_symbol`, `object_symbol`, `verb_symbol` and
+`tinted_by_symbols`.
 
 ### Playtest scripts
 
@@ -213,7 +218,7 @@ wait_idle
 expect has key
 expect said "a rusty key"     # speech, case-insensitive substring
 expect printed "THE END"      # text drawn onto the screen
-expect state door 1           # object state, by id or name
+expect state door 1           # object state: a number, or a story's state name (open)
 expect room Hall              # rooms, variables, objects... by name or number
 expect var coins 3
 expect bitvar doorLocked 0
@@ -225,6 +230,8 @@ expect object door drawn true # ...or of an object
 expect pixel 40 120 layer background  # what is on screen at a point (screen coordinates)
 expect text colors.1 15       # text in the room view (colours ascending: 0, the outline, first)
 expect game flags.idle_source convention   # any field of the whole state
+choose "Who are you?"         # click the visible verb showing this text: a dialogue line
+expect offered "Bye."         # a visible verb shows this text (expect not_offered: none does)
 wait_until 600 object door state 1    # run frames until it holds (at most 600)
 expect warned "not in room"   # an engine warning; any other one fails the playtest
 expect idle
@@ -240,6 +247,9 @@ screenshot
   `object`, `pixel`, `text`, `game`) take an operator.
 * `wait_until` takes any expectation; it fails if the expectation still
   doesn't hold after MAX frames.
+* `choose`, `offered` and `not_offered` compare a verb's text as drawn,
+  ignoring case and surrounding spaces; hidden verbs never count (dialogue
+  lines put away keep their text).
 
 `maniac play` exits 0 if all expectations hold, 1 on failure, 2 if the engine
 crashed (`--keep-going` reports every failure instead of stopping at the
