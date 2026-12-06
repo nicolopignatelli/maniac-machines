@@ -9,7 +9,7 @@ agent bridge can report the plane the engine really draws an actor behind,
 instead of keeping its own copy of the rules.
 
 diff --git a/engines/scumm/actor.cpp b/engines/scumm/actor.cpp
-index 989532f71817365406bf49a9b72136ecb6660f31..3060c8b81013bb73da3991878edb023cebfa509c 100644
+index e92c53322a7a86cf2ed52c26c8c61a16b635b42a..6fa5d861814232448d221d37b5a1122ff4241444 100644
 --- a/engines/scumm/actor.cpp
 +++ b/engines/scumm/actor.cpp
 @@ -2572,33 +2572,40 @@ void Actor::prepareDrawActorCostume(BaseCostumeRenderer *bcr) {

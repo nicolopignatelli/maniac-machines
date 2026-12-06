@@ -20,12 +20,22 @@
 /* Agent bridge
  *
  * Lets an external agent drive a running SCUMM game over a Unix domain
- * socket: step the engine frame by frame, inject input, read game state,
- * take screenshots and collect dialogue/room events.
+ * socket: step the engine frame by frame, inject input, read game state and
+ * what is on screen, take screenshots and collect events.
  *
  * Enabled only when the SCUMM_AGENT_SOCKET environment variable is set.
  * Protocol: one text command per line in, one JSON object per line out.
  * See docs/bridge-protocol.md in the Maniac Machines repository.
+ *
+ * The engine sees it as an EngineObserver (engines/scumm/observer.h). Its
+ * code is split by job:
+ *   agent_bridge.cpp     lifetime, the frame loop, time control, idleness, events
+ *   bridge_transport.cpp the socket: clients, lines in, JSON out
+ *   bridge_commands.cpp  commands (declared in agent_bridge_commands.h)
+ *   bridge_state.cpp     game state: actors, objects, verbs, inventory, scripts
+ *   bridge_screen.cpp    what is on screen: layers, pixels, text, palette
+ *   bridge_input.cpp     input injected as a player's
+ *   bridge_png.cpp       screenshots
  */
 
 #ifndef SCUMM_AGENT_BRIDGE_H
@@ -36,10 +46,13 @@
 #include "common/str.h"
 #include "common/scummsys.h"
 
+#include "scumm/observer.h"
+
 namespace Scumm {
 
 class ScummEngine;
 class Actor;
+class JsonWriter;
 
 /** The arguments of one command, checked against its declaration. */
 struct BridgeArgs {
@@ -54,7 +67,7 @@ struct BridgeArgs {
 /** The protocol version, sent in `hello` and `help`; clients check it. */
 enum { kBridgeProtocol = 2 };
 
-class AgentBridge {
+class AgentBridge : public EngineObserver {
 public:
 	/** Returns nullptr unless SCUMM_AGENT_SOCKET is set. */
 	static AgentBridge *createFromEnvironment(ScummEngine *vm);
@@ -64,38 +77,46 @@ public:
 	 * and warnings are kept until a bridge can report them as events.
 	 */
 	static void installHandlersFromEnvironment();
-	~AgentBridge();
+	~AgentBridge() override;
 
-	/** Called by the main loop once per engine frame, before the frame wait. */
-	void frameBoundary();
-	/** In stepped mode the engine must not sleep between frames. */
-	bool skipFrameDelay() const { return _stepped; }
+	// EngineObserver
+	void frameBoundary() override;
+	bool skipFrameDelay() const override { return _stepped; }
+	void onTalk(int actor, const byte *text) override;
+	void onPrint(int slot, const byte *text) override;
+	void onRoomEntered(int room) override;
 
-	/** Hooks called by the engine. */
-	void onTalk(int actor, const byte *text);
-	void onPrint(int slot, const byte *text);
-	void onRoomEntered(int room);
-	void onFatalError(const char *msg);
 	void onWarning(const char *msg);
+	void onFatalError(const char *msg);
 
 private:
 	enum Pending { kPendingNone, kPendingStep, kPendingIdle };
 
 	AgentBridge(ScummEngine *vm, int listenFd, const Common::String &path, bool stepped);
 
+	// agent_bridge.cpp: time and idleness
+	/** Release the next queued input action and account for one engine frame. */
+	void letFrameRun();
+	void queueAction(const Common::Array<Common::Event> &events);
+	bool isIdle() const;
+	Actor *ego() const;
+
+	// bridge_transport.cpp
 	void acceptClient(int timeoutMs);
 	bool readCommands(int timeoutMs);
 	void dropClient();
-	void send(const Common::String &json);
-	void reply(const Common::String &body);
+	void send(const Common::String &line);
+	/** Reply to the current command: ok, the frame, and the fields of `fields` (an object). */
+	void reply(const JsonWriter &fields);
+	void reply();
 	void replyError(const Common::String &msg);
-	void pushEvent(const Common::String &json);
+	/** Add an event (an object) to the log the `events` command drains. */
+	void pushEvent(JsonWriter &event);
 
+	// bridge_commands.cpp
 	void execute(const Common::String &line);
-
-	// One handler per command of agent_bridge_commands.h.
 #define BRIDGE_COMMAND(name, handler, args, reply, about) void handler(const BridgeArgs &a);
-#include "scumm/agent_bridge_commands.h"
+#include "scumm/agent_bridge/agent_bridge_commands.h"
 #undef BRIDGE_COMMAND
 	struct CommandSpec {
 		const char *name;
@@ -103,27 +124,22 @@ private:
 		const char *args, *reply, *about;
 	};
 	static const CommandSpec *commands(uint &count);
-	Common::String helpJson() const;
+	void writeHelp(JsonWriter &w) const;
 	bool checkVar(int n);
 	bool checkBitVar(int n);
 	void replyVar(int n);
 	void replyBitVar(int n);
-	/** Release the next queued input action and account for one engine frame. */
-	void letFrameRun();
-	void queueAction(const Common::Array<Common::Event> &events);
-	bool isIdle() const;
-	Actor *ego() const;
 
-	// Command implementations; return a JSON fragment (without braces).
-	Common::String stateJson() const;
-	Common::String actorsJson() const;
-	Common::String objectsJson() const;
-	Common::String verbsJson() const;
-	Common::String inventoryJson() const;
-	Common::String scriptsJson() const;
+	// bridge_state.cpp: each writes one value (or, writeState, the fields of an object)
+	void writeState(JsonWriter &w) const;
+	void writeActors(JsonWriter &w) const;
+	void writeObjects(JsonWriter &w) const;
+	void writeVerbs(JsonWriter &w) const;
+	void writeInventory(JsonWriter &w) const;
+	void writeScripts(JsonWriter &w) const;
 	Common::String objectName(int obj) const;
 
-	// What is on screen, layer by layer (screen coordinates).
+	// bridge_screen.cpp: what is on screen, layer by layer (screen coordinates)
 	bool actorDrawn(const Actor *a) const;
 	bool actorCovers(const Actor *a, int sx, int sy) const;
 	/** The topmost opaque actor drawn after draw number `above`; translucent ones in `tints`. */
@@ -133,16 +149,19 @@ private:
 	bool textAt(int sx, int sy) const;
 	bool objectDrawn(int index) const;
 	int objectAt(int sx, int sy) const;
-	Common::String actorDrawJson(const Actor *a) const;
-	Common::String textJson() const;
-	Common::String pixelJson(int sx, int sy, Common::String &err) const;
-	Common::String paletteJson() const;
+	void writeActorDraw(JsonWriter &w, const Actor *a) const;
+	void writeText(JsonWriter &w) const;
+	bool writePixel(JsonWriter &w, int sx, int sy, Common::String &err) const;
+	void writePalette(JsonWriter &w) const;
 
-	bool screenshot(const Common::String &path, Common::String &err);
+	// bridge_input.cpp
 	void injectMouse(int x, int y);
 	void injectClick(int x, int y, bool right);
 	bool injectKey(const Common::String &name, Common::String &err);
 	bool objectScreenCenter(int obj, int &x, int &y, Common::String &err) const;
+
+	// bridge_png.cpp
+	bool screenshot(const Common::String &path, Common::String &err);
 
 	ScummEngine *_vm;
 	int _listenFd;
@@ -158,10 +177,10 @@ private:
 	int _idleNeeded;
 
 	Common::Array<Common::String> _events;
-	mutable Common::Array<int16> _textMask;
-	mutable uint32 _textMaskFrame = 0xFFFFFFFF;
 	/** Injected input, one action (e.g. move+press+release) released per frame. */
 	Common::Array<Common::Array<Common::Event> > _inputQueue;
+	mutable Common::Array<int16> _textMask;
+	mutable uint32 _textMaskFrame = 0xFFFFFFFF;
 };
 
 } // End of namespace Scumm

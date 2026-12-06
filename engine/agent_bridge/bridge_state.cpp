@@ -1,0 +1,176 @@
+/* Maniac Machines - Script Creation Utility for Maniac Machines
+ * Copyright (C) 2026 the Maniac Machines contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+// Game state as JSON: actors, objects, verbs, inventory, scripts, the whole.
+
+#include "scumm/actor.h"
+#include "scumm/agent_bridge/agent_bridge.h"
+#include "scumm/agent_bridge/bridge_json.h"
+#include "scumm/agent_bridge/bridge_util.h"
+#include "scumm/gfx.h"
+#include "scumm/object.h"
+#include "scumm/scumm.h"
+#include "scumm/script.h"
+#include "scumm/verbs.h"
+
+namespace Scumm {
+
+Common::String AgentBridge::objectName(int obj) const {
+	return scummTextToPlain(_vm->getObjOrActorName(obj));
+}
+
+void AgentBridge::writeActors(JsonWriter &w) const {
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+	w.beginArray();
+	for (int i = 1; i < _vm->_numActors; i++) {
+		Actor *a = _vm->_actors[i];
+		if (!a || (!a->_costume && !a->isInCurrentRoom()))
+			continue;
+		const Common::Point p = a->getRealPos();
+		const bool here = a->isInCurrentRoom();
+		w.beginObject()
+			.field("id", i).field("name", scummTextToPlain(a->getActorName())).field("room", a->getRoom())
+			.field("in_room", here).field("x", (int)p.x).field("y", (int)p.y)
+			.field("screen_x", p.x - vs.xstart).field("screen_y", p.y + vs.topline)
+			.field("facing", a->getFacing()).field("costume", (int)a->_costume).field("moving", (int)a->_moving)
+			.field("top", a->_top + vs.topline).field("bottom", a->_bottom + vs.topline)
+			.field("walkbox", (int)a->_walkbox).field("zplane", here ? (int)a->getClipZPlane() : 0)
+			.field("visible", a->_visible);
+		w.key("scale").beginArray().value((int)a->_scalex).value((int)a->_scaley).endArray();
+		w.field("elevation", a->getElevation()).field("shadow", (int)a->_shadowMode)
+			.field("anim_speed", a->getAnimSpeed()).key("drawn");
+		writeActorDraw(w, a);
+		w.endObject();
+	}
+	w.endArray();
+}
+
+void AgentBridge::writeObjects(JsonWriter &w) const {
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+	w.beginArray();
+	for (int i = 1; i < _vm->_numLocalObjects; i++) {
+		const ObjectData &od = _vm->_objs[i];
+		if (!od.obj_nr)
+			continue;
+		// Where actors walk to for this object. In v6 this comes from the
+		// current state's image hotspot, so ask the engine rather than
+		// reading walk_x/walk_y.
+		int wx, wy;
+		_vm->getObjectXYPos(od.obj_nr, wx, wy);
+		w.beginObject()
+			.field("id", (int)od.obj_nr).field("name", objectName(od.obj_nr)).field("state", (int)_vm->getState(od.obj_nr))
+			.field("x", (int)od.x_pos).field("y", (int)od.y_pos).field("w", (int)od.width).field("h", (int)od.height);
+		w.key("screen").beginArray().value(od.x_pos - vs.xstart).value(od.y_pos + vs.topline)
+			.value((int)od.width).value((int)od.height).endArray();
+		w.key("walk").beginArray().value(wx).value(wy).endArray();
+		w.field("untouchable", _vm->getClass(od.obj_nr, kObjectClassUntouchable))
+			.field("parent", (int)od.parent).field("drawn", objectDrawn(i))
+			.endObject();
+	}
+	w.endArray();
+}
+
+void AgentBridge::writeVerbs(JsonWriter &w) const {
+	w.beginArray();
+	for (int slot = 1; slot < _vm->_numVerbs; slot++) {
+		const VerbSlot &v = _vm->_verbs[slot];
+		if (!v.verbid)
+			continue;
+		// The text as drawn: the engine expands %v{} %n{} %s{} %i{} codes
+		// (sentence lines, dialogue choices) when it draws the verb.
+		Common::String name;
+		if (v.type == kTextVerbType) {
+			const byte *p = _vm->getResourceAddress(rtVerb, slot);
+			if (p) {
+				byte buf[512];
+				_vm->convertMessageToString(p, buf, sizeof(buf));
+				name = scummTextToPlain(buf);
+			}
+		}
+		// Verbs put away with saveVerbs keep their mode but are not drawn.
+		const char *mode = v.saveid ? "hidden" : v.curmode == 1 ? "visible" : (v.curmode == 2 ? "dimmed" : "hidden");
+		w.beginObject()
+			.field("id", (int)v.verbid).field("slot", slot).field("name", name).field("mode", mode)
+			.field("key", (int)v.key);
+		w.key("rect").beginArray().value((int)v.curRect.left).value((int)v.curRect.top)
+			.value((int)v.curRect.width()).value((int)v.curRect.height()).endArray();
+		w.field("image", v.type == kImageVerbType).field("highlighted", _vm->_verbMouseOver == slot)
+			.field("color", (int)v.color).field("hicolor", (int)v.hicolor).field("dimcolor", (int)v.dimcolor)
+			.field("bkcolor", (int)v.bkcolor).field("charset", (int)v.charset_nr).field("center", v.center)
+			.endObject();
+	}
+	w.endArray();
+}
+
+void AgentBridge::writeInventory(JsonWriter &w) const {
+	const int egoId = _vm->VAR_EGO != 0xFF ? _vm->_scummVars[_vm->VAR_EGO] : -1;
+	w.beginArray();
+	for (int i = 0; i < _vm->_numInventory; i++) {
+		const int obj = _vm->_inventory[i];
+		if (!obj)
+			continue;
+		const int owner = _vm->getOwner(obj);
+		w.beginObject().field("id", obj).field("name", objectName(obj)).field("owner", owner)
+			.field("ego", owner == egoId).endObject();
+	}
+	w.endArray();
+}
+
+void AgentBridge::writeScripts(JsonWriter &w) const {
+	w.beginArray();
+	for (int i = 0; i < NUM_SCRIPT_SLOT; i++) {
+		const ScriptSlot &s = _vm->vm.slot[i];
+		if (s.status == ssDead)
+			continue;
+		w.beginObject().field("slot", i).field("number", (int)s.number).field("status", (int)s.status)
+			.field("where", (int)s.where).field("freeze", (int)s.freezeCount)
+			.field("cutscene_override", (int)s.cutsceneOverride).endObject();
+	}
+	w.endArray();
+}
+
+void AgentBridge::writeState(JsonWriter &w) const {
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+	w.field("mode", _stepped ? "stepped" : "realtime").field("room", (int)_vm->_currentRoom).key("ego");
+	if (const Actor *a = ego())
+		w.beginObject().field("id", (int)a->_number).field("x", (int)a->getRealPos().x)
+			.field("y", (int)a->getRealPos().y).field("moving", (int)a->_moving).endObject();
+	else
+		w.null();
+	w.key("screen").beginObject().field("w", _vm->_screenWidth).field("h", _vm->_screenHeight)
+		.field("main_top", vs.topline).field("main_h", vs.h).field("scroll_x", vs.xstart).endObject();
+	w.key("camera").beginObject().field("x", (int)_vm->camera._cur.x).field("y", (int)_vm->camera._cur.y).endObject();
+	w.key("mouse").beginObject().field("x", (int)_vm->_mouse.x).field("y", (int)_vm->_mouse.y).endObject();
+	w.key("flags").beginObject().field("idle", isIdle()).field("userput", (int)_vm->_userPut)
+		.field("cursor", (int)_vm->_cursor.state).field("cutscene", (int)_vm->vm.cutSceneStackPointer)
+		.field("talking", (bool)_vm->_haveMsg).field("talk_actor", _vm->getTalkingActor())
+		.field("sentence", (int)_vm->_sentenceNum).endObject();
+	w.key("actors");
+	writeActors(w);
+	w.key("objects");
+	writeObjects(w);
+	w.key("verbs");
+	writeVerbs(w);
+	w.key("inventory");
+	writeInventory(w);
+	w.key("text");
+	writeText(w);
+}
+
+} // End of namespace Scumm

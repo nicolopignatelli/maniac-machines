@@ -102,27 +102,52 @@ Commit messages become the patch descriptions, so explain *why*.
 
 ## Working on the agent bridge
 
-`engine/agent_bridge/agent_bridge.{h,cpp}` are symlinked into
-`engines/scumm/` of the ScummVM tree, so after editing them:
+The engine knows the bridge only as an *observer*: our ScummVM patch adds
+`engines/scumm/observer.h`, an interface the engine calls at a few points
+(start of init, each frame, talk, printed text, room entered), and has its
+`module.mk` include the object list in `engine/agent_bridge/module.mk`.
+`tools/bootstrap` links `engine/agent_bridge/` into the tree as
+`engines/scumm/agent_bridge`, so after editing it:
 
 ```sh
 tools/bootstrap --rebuild scummvm   # recompiles the bridge and relinks (seconds)
 tools/test
 ```
 
+The bridge's files, by job:
+
+| File | Job |
+|---|---|
+| `agent_bridge.{h,cpp}` | Lifetime, the frame loop and time control, idleness, events, error and warning handling |
+| `agent_bridge_commands.h` | The command table: names, arguments with their kinds, reply fields |
+| `bridge_commands.cpp` | Argument checking, dispatch, `help`, one handler per command |
+| `bridge_transport.cpp` | The socket: clients, command lines in, JSON lines out |
+| `bridge_state.cpp` | Game state: actors, objects, verbs, inventory, scripts |
+| `bridge_screen.cpp` | What is on screen: layers, pixels, text, palette |
+| `bridge_input.cpp` | Input queued the way a player's arrives |
+| `bridge_png.cpp` | Screenshots |
+| `bridge_json.h` | `JsonWriter`: all JSON is built with it, never by hand |
+
 The bridge is a `friend` of `ScummEngine`, so it can read engine state
 directly. It is compiled with `FORBIDDEN_SYMBOL_ALLOW_ALL` because it uses
-POSIX sockets and stdio.
+POSIX sockets and stdio, and with `-Werror`: ScummVM's own code may warn,
+the bridge's may not.
 
 To add a command:
 
-1. Implement it in `AgentBridge::execute()` (reply with `reply()` /
-   `replyError()`; input must go through `queueAction()` so it is released one
-   action per frame).
-2. Add it to `kHelp` and document it in `docs/bridge-protocol.md`.
-3. If useful, add a harness convenience in `harness/maniac/` and an
-   assertion in playtest scripts.
-4. Cover it in a fixture playtest under `tests/fixtures/` (see `tests/README.md`).
+1. Declare it in `agent_bridge_commands.h`: its handler, its arguments
+   (`NAME:kind`, `[NAME:kind]`, `[word]`), its reply fields and what it does.
+   Arguments are checked before the handler runs.
+2. Write the handler in `bridge_commands.cpp` (reply with `reply()` /
+   `replyError()`; input must go through `queueAction()` so it is released
+   one action per frame).
+3. Add its row to the command table in `docs/bridge-protocol.md`;
+   `tests/unit/test_protocol.py` fails until the two agree. An argument of
+   kind `object`, `verb`, `var` or `bitvar` takes names in `tools/maniac`
+   with no harness change.
+4. Changing what a client must understand? Bump `kBridgeProtocol` and
+   `maniac.bridge.PROTOCOL` together.
+5. Cover it in a fixture playtest under `tests/fixtures/` (see `tests/README.md`).
 
 ## Testing
 

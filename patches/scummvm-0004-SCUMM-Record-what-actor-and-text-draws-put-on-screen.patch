@@ -18,7 +18,7 @@ otherwise):
   changed, until the next room is entered.
 
 diff --git a/engines/scumm/actor.cpp b/engines/scumm/actor.cpp
-index 3060c8b81013bb73da3991878edb023cebfa509c..657925702566962269266a601da9f162db74ce1d 100644
+index 6fa5d861814232448d221d37b5a1122ff4241444..f3fd089c4f43ccf01246fe3573b5c82d56cfe872 100644
 --- a/engines/scumm/actor.cpp
 +++ b/engines/scumm/actor.cpp
 @@ -2573,6 +2573,7 @@ void Actor::prepareDrawActorCostume(BaseCostumeRenderer *bcr) {
@@ -251,7 +251,7 @@ index aab00a030b9cf678cb87baacbe5136d6cd34746d..740a147fe01af7bda65bad0c1d812632
  			baseptr = frameptr + code * 2 + 2;
  		_srcPtr = baseptr + READ_LE_UINT16(frameptr + code * 2);
 diff --git a/engines/scumm/room.cpp b/engines/scumm/room.cpp
-index 9442ce3bce9b25e371a34d7364354d2289b5089b..21c55f9ac6e657f74156997d1f71eda2654b98e5 100644
+index e38226fc506c5f72d8de34477becf00e820a73d9..b9b55665e620532935667dd03b4798a7a66e393c 100644
 --- a/engines/scumm/room.cpp
 +++ b/engines/scumm/room.cpp
 @@ -43,6 +43,8 @@ namespace Scumm {
@@ -264,10 +264,10 @@ index 9442ce3bce9b25e371a34d7364354d2289b5089b..21c55f9ac6e657f74156997d1f71eda2
  
  #ifdef ENABLE_SCUMM_7_8
 diff --git a/engines/scumm/scumm.h b/engines/scumm/scumm.h
-index b8678bfb61f05bc2bd9e881e28ed256a6cc10d77..f9c4b6dcad619c505e5f6d5b5abd3358741d4324 100644
+index ca614fe12dc23e3235d46f8f7d5271eb0475b0a3..781cfb10557dabd1b7475123e949d1da9e99d01c 100644
 --- a/engines/scumm/scumm.h
 +++ b/engines/scumm/scumm.h
-@@ -954,6 +954,22 @@ public:
+@@ -955,6 +955,22 @@ public:
  
  	BaseCostumeLoader *_costumeLoader = nullptr;
  	BaseCostumeRenderer *_costumeRenderer = nullptr;

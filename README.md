@@ -41,9 +41,10 @@ headless).
   on macOS, to reject room z-planes whose size doesn't match the room, and to
   write a symbol table so the harness can use the names of a game's sources.
 * **Engine** – ScummVM with only the SCUMM engine, plus small patches
-  (`patches/`): ScummC games get their own `scummc6` game id, the engine gets
-  hooks for the bridge (`engine/agent_bridge/`), and it records what each actor
-  and text draw puts on screen, so the bridge can report the picture as data.
+  (`patches/`): ScummC games get their own `scummc6` game id, the engine lets
+  an observer watch it run (our bridge, `engine/agent_bridge/`), and it
+  records what each actor and text draw puts on screen, so the bridge can
+  report the picture as data.
 * **Asset pipeline** – `maniac.assets` writes what ScummC reads (indexed
   images, costume frames, walkboxes, z-planes, charsets rendered from TrueType
   fonts, palettes for translucent light and shadow), so a game's art can be

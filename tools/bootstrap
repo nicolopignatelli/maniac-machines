@@ -215,13 +215,11 @@ step_scummc() {
 step_scummvm() {
 	unpack scummvm 'scummvm-*.patch'
 	local dir; dir="$(srcdir scummvm)"
-	# Our engine-side code lives in this repo; link it into the source tree so
-	# edits are picked up by an incremental rebuild.
-	local f
-	for f in agent_bridge.h agent_bridge.cpp agent_bridge_commands.h; do
-		ln -sf "$ROOT/engine/agent_bridge/$f" "$dir/engines/scumm/$f"
-	done
-	exclude_from_git "$dir" engines/scumm/agent_bridge.h engines/scumm/agent_bridge.cpp engines/scumm/agent_bridge_commands.h .maniac-configure
+	# Our engine-side code lives in this repo; link its directory into the
+	# source tree (the patched module.mk includes its module.mk) so edits are
+	# picked up by an incremental rebuild.
+	ln -sfn "$ROOT/engine/agent_bridge" "$dir/engines/scumm/agent_bridge"
+	exclude_from_git "$dir" engines/scumm/agent_bridge .maniac-configure
 	say "building scummvm $(version_of scummvm) (SCUMM engine only)"
 	: > "$LOGS/scummvm.log"
 	# Only the SCUMM v0-v6 engine and the SDL3 backend; every optional

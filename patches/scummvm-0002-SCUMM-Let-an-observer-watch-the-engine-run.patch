@@ -1,0 +1,267 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maniac Machines <noreply@maniac-machines.invalid>
+Date: Sat, 5 Dec 2026 19:12:00 +0100
+Subject: [PATCH] SCUMM: Let an observer watch the engine run
+
+Tools that drive a game from outside (the Maniac Machines agent bridge)
+need to run the main loop at their own pace and hear what happens. The
+engine gets a small interface for them, observer.h, and calls it without
+knowing what is behind it:
+
+- at the start of init(), prepareEngineObserver(): an observer may take
+  over error and warning reporting while the game starts (the bridge makes
+  errors end the process instead of waiting in the interactive debugger)
+- when the main loop starts, createEngineObserver(); then at every frame
+  boundary, and the frame delay is skipped when the observer asks
+- when an actor talks (actorTalk), text is printed (drawString) and a
+  room is entered (startScene)
+
+The observer's code is not part of this patch: module.mk includes the
+object list of engines/scumm/agent_bridge, which Maniac Machines' bootstrap
+links in. Its AgentBridge is a friend of ScummEngine so it can read game
+state.
+
+diff --git a/engines/scumm/actor.cpp b/engines/scumm/actor.cpp
+index 7c48e4923aa7efb49d1095398beffe292bc87ffa..e92c53322a7a86cf2ed52c26c8c61a16b635b42a 100644
+--- a/engines/scumm/actor.cpp
++++ b/engines/scumm/actor.cpp
+@@ -23,6 +23,7 @@
+ #include "common/scummsys.h"
+ #include "scumm/scumm.h"
+ #include "scumm/actor.h"
++#include "scumm/observer.h"
+ #include "scumm/actor_he.h"
+ #include "scumm/akos.h"
+ #include "scumm/boxes.h"
+@@ -3408,6 +3409,8 @@ void ScummEngine_v7::actorTalk(const byte *msg) {
+ 	}
+ 
+ 	convertMessageToString(msg, _charsetBuffer, sizeof(_charsetBuffer));
++	if (_observer)
++		_observer->onTalk(_actorToPrintStrFor, _charsetBuffer);
+ 
+ 	// Play associated speech, if any
+ 	playSpeech((byte *)_lastStringTag);
+@@ -3467,6 +3470,8 @@ void ScummEngine::actorTalk(const byte *msg) {
+ 	Actor *a;
+ 
+ 	convertMessageToString(msg, _charsetBuffer, sizeof(_charsetBuffer));
++	if (_observer)
++		_observer->onTalk(_actorToPrintStrFor, _charsetBuffer);
+ 
+ 	// I have commented out this workaround, since it did cause another
+ 	// bug (#11480). It is not okay to skip the stopTalk() calls here.
+diff --git a/engines/scumm/module.mk b/engines/scumm/module.mk
+index b0f7e3eb3aa163dabe0866cf9d4aa029a8bf18cb..96e059f7b04f343ca48a6f61a9b15f73d4d13c5d 100644
+--- a/engines/scumm/module.mk
++++ b/engines/scumm/module.mk
+@@ -291,6 +291,10 @@ endif
+ endif
+ endif
+ 
++# The engine observer (observer.h): the Maniac Machines agent bridge, linked
++# in as engines/scumm/agent_bridge by its tools/bootstrap, lists its objects.
++include $(srcdir)/engines/scumm/agent_bridge/module.mk
++
+ # This module can be built as a plugin
+ ifeq ($(ENABLE_SCUMM), DYNAMIC_PLUGIN)
+ PLUGIN := 1
+diff --git a/engines/scumm/observer.h b/engines/scumm/observer.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..b25f588c8a865ec33787c3f7c99868ec149bce55
+--- /dev/null
++++ b/engines/scumm/observer.h
+@@ -0,0 +1,64 @@
++/* ScummVM - Graphic Adventure Engine
++ *
++ * ScummVM is the legal property of its developers, whose names
++ * are too numerous to list here. Please refer to the COPYRIGHT
++ * file distributed with this source distribution.
++ *
++ * This program is free software: you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published by
++ * the Free Software Foundation, either version 3 of the License, or
++ * (at your option) any later version.
++ *
++ * This program is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++ * GNU General Public License for more details.
++ *
++ * You should have received a copy of the GNU General Public License
++ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
++ *
++ */
++
++#ifndef SCUMM_OBSERVER_H
++#define SCUMM_OBSERVER_H
++
++#include "common/scummsys.h"
++
++namespace Scumm {
++
++class ScummEngine;
++
++/**
++ * Something that watches the engine run: a tool that drives a game from
++ * outside, such as the Maniac Machines agent bridge. The engine calls it at
++ * these points and knows nothing else about it.
++ */
++class EngineObserver {
++public:
++	virtual ~EngineObserver() {}
++
++	/** At the start of every main loop iteration, before the frame wait. */
++	virtual void frameBoundary() = 0;
++	/** Whether the main loop should skip its wait between frames. */
++	virtual bool skipFrameDelay() const = 0;
++
++	/** An actor starts saying text (already expanded). */
++	virtual void onTalk(int actor, const byte *text) = 0;
++	/** Text is printed straight onto the screen (printText). */
++	virtual void onPrint(int slot, const byte *text) = 0;
++	/** A room has been entered. */
++	virtual void onRoomEntered(int room) = 0;
++};
++
++/**
++ * Provided by the observer built into the engine (engines/scumm/agent_bridge,
++ * see its module.mk). prepareEngineObserver() runs at the start of
++ * ScummEngine::init(), before the game loads; createEngineObserver() when
++ * the main loop starts, and may return nullptr to not observe.
++ */
++void prepareEngineObserver();
++EngineObserver *createEngineObserver(ScummEngine *vm);
++
++} // End of namespace Scumm
++
++#endif
+diff --git a/engines/scumm/room.cpp b/engines/scumm/room.cpp
+index 9145b8960781fa07a3c2c3a3ad4ffb72b7d267b4..e38226fc506c5f72d8de34477becf00e820a73d9 100644
+--- a/engines/scumm/room.cpp
++++ b/engines/scumm/room.cpp
+@@ -22,6 +22,7 @@
+ 
+ #include "common/system.h"
+ #include "scumm/actor.h"
++#include "scumm/observer.h"
+ #include "scumm/boxes.h"
+ #ifdef ENABLE_HE
+ #include "scumm/he/intern_he.h"
+@@ -152,6 +153,8 @@ void ScummEngine::startScene(int room, Actor *a, int objectNr) {
+ 	_res->increaseResourceCounters();
+ 
+ 	_currentRoom = room;
++	if (_observer)
++		_observer->onRoomEntered(room);
+ 	VAR(VAR_ROOM) = room;
+ 
+ #ifdef USE_TTS
+diff --git a/engines/scumm/scumm.cpp b/engines/scumm/scumm.cpp
+index d1baa70b008c425f5b2b6693509e738d81e5af19..fb4759dec271468218950cd5603f91d8091a5fd5 100644
+--- a/engines/scumm/scumm.cpp
++++ b/engines/scumm/scumm.cpp
+@@ -118,6 +118,8 @@
+ 
+ #include "audio/mixer.h"
+ 
++#include "scumm/observer.h"
++
+ using Common::File;
+ 
+ namespace Scumm {
+@@ -486,6 +488,9 @@ ScummEngine::ScummEngine(OSystem *syst, const DetectorResult &dr)
+ 
+ 
+ ScummEngine::~ScummEngine() {
++	delete _observer;
++	_observer = nullptr;
++
+ 	delete _musicEngine;
+ 
+ 	// Delete the sound object earlier than the actors
+@@ -1012,6 +1017,9 @@ ScummEngine_v8::~ScummEngine_v8() {
+ #pragma mark -
+ 
+ Common::Error ScummEngine::init() {
++	// An observer may need to see the game start (e.g. to report errors
++	// while it loads); the observer itself is created in go().
++	prepareEngineObserver();
+ 
+ 	const Common::FSNode gameDataDir(ConfMan.getPath("path"));
+ 
+@@ -2855,7 +2863,12 @@ Common::Error ScummEngine::go() {
+ 	}
+ #endif
+ 
++	_observer = createEngineObserver(this);
++
+ 	while (!shouldQuit()) {
++		if (_observer)
++			_observer->frameBoundary();
++
+ 		// Determine how long to wait before the next loop iteration should start
+ 		int delta = (VAR_TIMER_NEXT != 0xFF) ? VAR(VAR_TIMER_NEXT) : 4;
+ #ifndef DISABLE_TOWNS_DUAL_LAYER_MODE
+@@ -2964,6 +2977,9 @@ void ScummEngine::waitForTimer(int quarterFrames, bool freezeMacGui) {
+ 	else if (_fastMode & 1)
+ 		msecDelay = 10;
+ 
++	if (_observer && _observer->skipFrameDelay())
++		msecDelay = 0;
++
+ 	cur = _system->getMillis();
+ 	uint32 diff = cur - _lastWaitTime;
+ 	msecDelay = (msecDelay > diff) ? msecDelay - diff : 0;
+diff --git a/engines/scumm/scumm.h b/engines/scumm/scumm.h
+index 356a360237453a1e9ce956ad9952a640f8477839..ca614fe12dc23e3235d46f8f7d5271eb0475b0a3 100644
+--- a/engines/scumm/scumm.h
++++ b/engines/scumm/scumm.h
+@@ -97,6 +97,8 @@ class MusicEngine;
+ class Player_Towns;
+ class ScummEngine;
+ class ScummDebugger;
++class AgentBridge;
++class EngineObserver;
+ class Sound;
+ class Localizer;
+ class GlyphRenderer_v7;
+@@ -535,6 +537,7 @@ extern const char *const insaneKeymapId;
+  */
+ class ScummEngine : public Engine, public Common::Serializable {
+ 	friend class ScummDebugger;
++	friend class AgentBridge;  // the Maniac Machines bridge reads game state (agent_bridge/)
+ 	friend class CharsetRenderer;
+ 	friend class CharsetRendererClassic;
+ 	friend class CharsetRendererTownsClassic;
+@@ -567,6 +570,9 @@ public:
+ 	/** Random number generator */
+ 	Common::RandomSource _rnd;
+ 
++	/** Watches the engine run, e.g. an external agent driving it (see observer.h). */
++	EngineObserver *_observer = nullptr;
++
+ 	/** Graphics manager */
+ 	Gdi *_gdi = nullptr;
+ 
+diff --git a/engines/scumm/string.cpp b/engines/scumm/string.cpp
+index ebb998ecca042d9122e065e053adde250b8bdcb1..b15e00777617238e15edf0910a18c74f1e9d8514 100644
+--- a/engines/scumm/string.cpp
++++ b/engines/scumm/string.cpp
+@@ -26,6 +26,7 @@
+ #include "audio/mixer.h"
+ 
+ #include "scumm/actor.h"
++#include "scumm/observer.h"
+ #include "scumm/charset.h"
+ #include "scumm/dialogs.h"
+ #include "scumm/file.h"
+@@ -1364,6 +1365,8 @@ void ScummEngine::drawString(int a, const byte *msg, Common::TextToSpeechManager
+ 	assert(_game.version < 7);
+ 
+ 	convertMessageToString(msg, buf, sizeof(buf));
++	if (_observer)
++		_observer->onPrint(a, buf);
+ 
+ 	if (_isRTL)
+ 		fakeBidiString(buf, false, sizeof(buf));
