@@ -1,0 +1,5 @@
+# Engine warnings reach playtests: an unexpected one fails it, so this
+# expects the one the game provokes.
+wait_idle 100
+expect room Empty
+expect warned "Code for object 999 not in room 1"

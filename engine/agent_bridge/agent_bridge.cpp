@@ -33,6 +33,7 @@
 
 #include "common/events.h"
 #include "common/keyboard.h"
+#include "common/log.h"
 #include "common/system.h"
 #include "common/textconsole.h"
 #include "graphics/paletteman.h"
@@ -55,6 +56,32 @@ static bool agentErrorHandler(const char *msg) {
 	if (s_activeBridge)
 		s_activeBridge->onFatalError(msg);
 	return false; // not handled: let error() terminate the process
+}
+
+// Engine warnings (a script did something the engine let pass) become
+// events, so an agent sees them without reading the engine log. Those from
+// before the bridge exists wait for it.
+static Common::Array<Common::String> *s_earlyWarnings = nullptr;
+
+static void agentLogWatcher(LogMessageType::Type type, int level, uint32 debugChannel, const char *message) {
+	if (type != LogMessageType::kWarning)
+		return;
+	if (s_activeBridge) {
+		s_activeBridge->onWarning(message);
+	} else {
+		if (!s_earlyWarnings)
+			s_earlyWarnings = new Common::Array<Common::String>();
+		if (s_earlyWarnings->size() < 100)
+			s_earlyWarnings->push_back(message);
+	}
+}
+
+void AgentBridge::installHandlersFromEnvironment() {
+	const char *path = getenv("SCUMM_AGENT_SOCKET");
+	if (!path || !*path)
+		return;
+	Common::setErrorHandler(agentErrorHandler);
+	Common::setLogWatcher(agentLogWatcher);
 }
 
 // ---------------------------------------------------------------------------
@@ -293,14 +320,23 @@ AgentBridge::AgentBridge(ScummEngine *vm, int listenFd, const Common::String &pa
 	  _pending(kPendingNone), _budget(0), _idleStreak(0), _idleNeeded(2) {
 	s_activeBridge = this;
 	Common::setErrorHandler(agentErrorHandler);
+	Common::setLogWatcher(agentLogWatcher);
+	if (s_earlyWarnings) {
+		for (uint i = 0; i < s_earlyWarnings->size(); i++)
+			onWarning((*s_earlyWarnings)[i].c_str());
+		delete s_earlyWarnings;
+		s_earlyWarnings = nullptr;
+	}
 	// Record what each actor draw puts on screen (Actor::_drawTrace), so the
 	// bridge can tell what is visible where.
 	_vm->_traceDraws = true;
 }
 
 AgentBridge::~AgentBridge() {
-	if (s_activeBridge == this)
+	if (s_activeBridge == this) {
 		s_activeBridge = nullptr;
+		Common::setLogWatcher(nullptr);
+	}
 	if (_clientFd >= 0)
 		close(_clientFd);
 	if (_listenFd >= 0)
@@ -526,6 +562,10 @@ void AgentBridge::onPrint(int slot, const byte *text) {
 
 void AgentBridge::onRoomEntered(int room) {
 	pushEvent(Common::String::format("{\"type\":\"room\",\"frame\":%u,\"room\":%d}", _frame, room));
+}
+
+void AgentBridge::onWarning(const char *msg) {
+	pushEvent(Common::String::format("{\"type\":\"warning\",\"frame\":%u,\"text\":%s}", _frame, jstr(msg).c_str()));
 }
 
 void AgentBridge::onFatalError(const char *msg) {

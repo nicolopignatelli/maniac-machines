@@ -118,6 +118,8 @@ def summarize(state: dict, events: list[dict]) -> str:
                 lines.append(f"  [{e['frame']}] (printed on screen) {e['text']}")
             elif e["type"] == "room":
                 lines.append(f"  [{e['frame']}] entered room {e['room']}")
+            elif e["type"] == "warning":
+                lines.append(f"  [{e['frame']}] ENGINE WARNING: {e['text']}")
             else:
                 lines.append(f"  {json.dumps(e)}")
     return "\n".join(lines)

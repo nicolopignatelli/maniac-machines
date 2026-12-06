@@ -347,6 +347,10 @@ expect idle
 screenshot
 ```
 
+Engine warnings (a script did something wrong that the engine let pass) show
+up in `look` and fail a playtest unless an `expect warned "..."` line
+accounts for them, so a mistake doesn't go unnoticed in the engine log.
+
 Rendering can be asserted too, from what the engine drew rather than from a
 screenshot: whether an actor is behind scenery (`expect actor hero
 drawn.hidden > 0`), which pose it shows (`drawn.limbs`), what is on screen at

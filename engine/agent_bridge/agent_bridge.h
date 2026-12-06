@@ -45,6 +45,12 @@ class AgentBridge {
 public:
 	/** Returns nullptr unless SCUMM_AGENT_SOCKET is set. */
 	static AgentBridge *createFromEnvironment(ScummEngine *vm);
+	/**
+	 * If SCUMM_AGENT_SOCKET is set, take over error and warning reporting
+	 * from here on: errors end the process instead of opening the debugger,
+	 * and warnings are kept until a bridge can report them as events.
+	 */
+	static void installHandlersFromEnvironment();
 	~AgentBridge();
 
 	/** Called by the main loop once per engine frame, before the frame wait. */
@@ -57,6 +63,7 @@ public:
 	void onPrint(int slot, const byte *text);
 	void onRoomEntered(int room);
 	void onFatalError(const char *msg);
+	void onWarning(const char *msg);
 
 private:
 	enum Pending { kPendingNone, kPendingStep, kPendingIdle };

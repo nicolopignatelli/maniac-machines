@@ -15,6 +15,9 @@ as text, ignoring case, unless an operator comes first:
 `wait_until MAX_FRAMES EXPECTATION` runs the game a frame at a time until the
 expectation holds (`wait_until 600 object door state 1`), and fails if it
 still doesn't after MAX_FRAMES.
+
+Engine warnings (a script did something the engine let pass) fail the
+playtest unless an `expect warned TEXT` line accounts for them.
 """
 
 from __future__ import annotations
@@ -153,12 +156,15 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
 
 
 class Transcript:
-    """What has been said and printed so far, from the bridge's event log."""
+    """What has been said, printed and warned so far, from the bridge's event log."""
 
     def __init__(self, g: Game):
         self.g = g
         self.said: list[str] = []
         self.printed: list[str] = []
+        # Engine warnings: [text, script line, expected by an `expect warned`]
+        self.warnings: list[list] = []
+        self.line = 0
 
     def update(self) -> None:
         for e in self.g.command("events")["events"]:
@@ -166,10 +172,24 @@ class Transcript:
                 self.said.append(e["text"])
             elif e["type"] == "print":
                 self.printed.append(e["text"])
+            elif e["type"] == "warning":
+                self.warnings.append([e["text"], self.line, False])
 
     def expect(self, args: list[str]) -> str:
         self.update()
+        if args[:1] == ["warned"]:
+            want = " ".join(args[1:]).lower()
+            hits = [w for w in self.warnings if want in w[0].lower()]
+            if not hits:
+                raise ExpectationFailed(f"the engine didn't warn {want!r}; warnings: "
+                                        f"{[w[0] for w in self.warnings] or 'none'}")
+            for w in hits:
+                w[2] = True
+            return f"warned {want!r}"
         return check_expect(self.g, args, self.said, self.printed)
+
+    def unexpected_warnings(self) -> list[str]:
+        return [f"line {line}: {text}" for text, line, expected in self.warnings if not expected]
 
 
 def wait_until(t: Transcript, max_frames: int, args: list[str]) -> str:
@@ -193,6 +213,7 @@ def play(g: Game, script: Path, run: Callable[[str], dict], keep_going: bool = F
         line = raw.split(" #", 1)[0].strip()
         if not line or line.startswith("#"):
             continue
+        t.line = n
         try:
             if line.startswith("expect "):
                 msg = t.expect(shlex.split(line)[1:])
@@ -205,6 +226,7 @@ def play(g: Game, script: Path, run: Callable[[str], dict], keep_going: bool = F
                 print(f"{script.name}:{n}: ok   wait_until {msg}")
             else:
                 reply = run(line)
+                t.update()  # so warnings are tied to the line that caused them
                 extra = f" -> {reply['path']}" if "path" in reply else ""
                 if line.startswith("wait_idle") and not reply.get("idle"):
                     extra = " (gave up: game never became idle)"
@@ -222,5 +244,15 @@ def play(g: Game, script: Path, run: Callable[[str], dict], keep_going: bool = F
             print(f"{script.name}:{n}: ERROR {line}\n    {e}")
             if not keep_going:
                 break
+    try:
+        t.update()
+    except BridgeError:
+        pass
+    unexpected = t.unexpected_warnings()
+    if unexpected:
+        failures += 1
+        print(f"{script.name}: FAIL the engine warned, and no `expect warned` accounts for it:")
+        for w in unexpected:
+            print(f"    {w}")
     print(f"{'PASS' if not failures else 'FAIL'}: {script} ({failures} failure(s))")
     return 0 if not failures else 1

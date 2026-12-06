@@ -24,7 +24,9 @@ and writes `gfx_mode=surfacesdl` and `vsync=false` to the session's ScummVM conf
 * Unsolicited notifications carry an `"event"` key:
   * `{"event":"hello","protocol":1,"game":"scummc6","mode":"stepped","frame":0}` on connect
   * `{"event":"fatal","error":"..."}` when the engine hits a script/engine error
-    (the process then exits).
+    (the process then exits). Errors while the game starts, before the
+    bridge is up, end the process too (instead of opening ScummVM's
+    debugger), and `maniac start` reports them.
 * One client at a time. Disconnecting is fine; the engine waits for the next
   client (in stepped mode the game is frozen meanwhile).
 
@@ -62,7 +64,7 @@ still queued; `step` delivers queued input as it runs.
 | `wait_idle [MAX=600]` | `idle` | Runs frames until the player has control (no cutscene, input enabled, nobody talking, no pending sentence, ego not walking) for 2 consecutive frames, or MAX frames pass (`idle:false`). |
 | `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text` | Full snapshot. |
 | `actors` / `objects` / `verbs` / `inventory` / `scripts` | same-named array | Subsets of `state`; `scripts` lists live script slots. |
-| `events` | `events` | Drains the event log: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`. |
+| `events` | `events` | Drains the event log: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`, `{"type":"warning","text"}` (the engine let a script do something wrong, e.g. start the code of an object that isn't there; warnings from before the client connected are kept for it). |
 | `pixel X Y` | `x y index rgb layer ...` | What is on screen at a point (screen coordinates): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). |
 | `text` | `text` | Text in the room view, as in `state`. |
 | `palette` | `palette shadow` | The 256 colours in use, and the shadow table translucent actors map colours through. |
@@ -190,6 +192,7 @@ expect object door drawn true # ...or of an object
 expect pixel 96 170 layer background  # what is on screen at a point
 expect text colors.0 15       # text in the room view
 wait_until 600 object door state 1    # run frames until it holds (at most 600)
+expect warned "not in room"   # an engine warning; any other one fails the playtest
 expect idle
 screenshot
 ```

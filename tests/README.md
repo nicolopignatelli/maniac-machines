@@ -41,6 +41,7 @@ Each directory in `fixtures/` with a `playtest.txt` is a test:
 | Fixture | Covers |
 |---|---|
 | `knock-knock` | The toolkit's own pipeline: `maniac build`, generated art, costumes, walkboxes, z-planes and charsets, symbol names, verbs and a sentence line, a translucent actor (light), object states, speech and printed text, and what is on screen (actor draws and poses, pixels, text). Also the worked example in `docs/making-games.md`. |
+| `engine-warnings` | Engine warnings reaching playtests: a game that provokes one, and a playtest that expects it. |
 | `openquest` | ScummC's OpenQuest example (downloaded with ScummC, not stored here), built with ScummC's own Makefile: verbs and the sentence line, inventory, cutscenes and a larger game. |
 
 To add one, create `fixtures/NAME/` with the game's sources (or a `build.sh`)

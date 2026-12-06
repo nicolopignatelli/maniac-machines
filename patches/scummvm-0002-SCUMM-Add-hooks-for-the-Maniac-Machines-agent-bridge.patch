@@ -6,6 +6,9 @@ Subject: [PATCH] SCUMM: Add hooks for the Maniac Machines agent bridge
 Wire engine/agent_bridge (from the Maniac Machines repository, linked into
 engines/scumm by tools/bootstrap) into the engine:
 
+- at the start of init(), when SCUMM_AGENT_SOCKET is set, let the bridge
+  take over error and warning reporting, so an error while the game starts
+  ends the process instead of waiting in the interactive debugger
 - create the bridge in go() when SCUMM_AGENT_SOCKET is set
 - call it at every main loop frame boundary, and skip the frame delay
   while it runs the game in stepped mode
@@ -77,7 +80,7 @@ index 9145b8960781fa07a3c2c3a3ad4ffb72b7d267b4..9442ce3bce9b25e371a34d7364354d22
  
  #ifdef USE_TTS
 diff --git a/engines/scumm/scumm.cpp b/engines/scumm/scumm.cpp
-index d1baa70b008c425f5b2b6693509e738d81e5af19..2626eb05974199485f760e9f268a9409f4d69685 100644
+index d1baa70b008c425f5b2b6693509e738d81e5af19..4b51befac6e85458b0a33ea629add7ecacb5c864 100644
 --- a/engines/scumm/scumm.cpp
 +++ b/engines/scumm/scumm.cpp
 @@ -118,6 +118,8 @@
@@ -99,7 +102,17 @@ index d1baa70b008c425f5b2b6693509e738d81e5af19..2626eb05974199485f760e9f268a9409
  	delete _musicEngine;
  
  	// Delete the sound object earlier than the actors
-@@ -2855,7 +2860,12 @@ Common::Error ScummEngine::go() {
+@@ -1012,6 +1017,9 @@ ScummEngine_v8::~ScummEngine_v8() {
+ #pragma mark -
+ 
+ Common::Error ScummEngine::init() {
++	// Under the agent bridge, errors while the game starts are reported,
++	// not handed to the interactive debugger (the bridge itself starts in go()).
++	AgentBridge::installHandlersFromEnvironment();
+ 
+ 	const Common::FSNode gameDataDir(ConfMan.getPath("path"));
+ 
+@@ -2855,7 +2863,12 @@ Common::Error ScummEngine::go() {
  	}
  #endif
  
@@ -112,7 +125,7 @@ index d1baa70b008c425f5b2b6693509e738d81e5af19..2626eb05974199485f760e9f268a9409
  		// Determine how long to wait before the next loop iteration should start
  		int delta = (VAR_TIMER_NEXT != 0xFF) ? VAR(VAR_TIMER_NEXT) : 4;
  #ifndef DISABLE_TOWNS_DUAL_LAYER_MODE
-@@ -2964,6 +2974,9 @@ void ScummEngine::waitForTimer(int quarterFrames, bool freezeMacGui) {
+@@ -2964,6 +2977,9 @@ void ScummEngine::waitForTimer(int quarterFrames, bool freezeMacGui) {
  	else if (_fastMode & 1)
  		msecDelay = 10;
  

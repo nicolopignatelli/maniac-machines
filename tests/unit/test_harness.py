@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from maniac.playtest import ExpectationFailed, check_expect, field_value
+from maniac.playtest import ExpectationFailed, Transcript, check_expect, field_value
 from maniac.assets import Box, Palette, save_bmp, write_boxes
 from maniac.bridge import BridgeError
 from maniac.build import BuildError, build, charset_command, costume_warnings
@@ -216,6 +216,32 @@ class FieldChecksTest(unittest.TestCase):
         check_expect(g, shlex.split("text pixels == 0"), [], [])
         with self.assertRaisesRegex(ExpectationFailed, "usage: expect pixel"):
             check_expect(g, shlex.split("pixel 96 layer"), [], [])
+
+
+class WarningsTest(unittest.TestCase):
+    class Events(FakeBridge):
+        def __init__(self, events):
+            super().__init__()
+            self.pending = events
+
+        def command(self, line):
+            if line == "events":
+                out, self.pending = self.pending, []
+                return {"events": out}
+            return super().command(line)
+
+    def test_expected_and_unexpected_warnings(self):
+        t = Transcript(Game(self.Events([
+            {"type": "warning", "text": "Code for object 999 not in room 1"},
+            {"type": "warning", "text": "Something else"},
+            {"type": "talk", "text": "hello"},
+        ])))
+        t.line = 7
+        self.assertEqual(t.expect(shlex.split('warned "object 999"')), "warned 'object 999'")
+        self.assertEqual(t.unexpected_warnings(), ["line 7: Something else"])
+        self.assertEqual(t.said, ["hello"])
+        with self.assertRaisesRegex(ExpectationFailed, "didn't warn 'sound'"):
+            t.expect(["warned", "sound"])
 
 
 class ExpectVerbTest(unittest.TestCase):
