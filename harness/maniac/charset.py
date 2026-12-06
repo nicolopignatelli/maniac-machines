@@ -20,9 +20,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
 
-from .session import TOOLCHAIN
+from .toolchain import FONTS
 
-FONTS = TOOLCHAIN / "share" / "maniac" / "fonts"
 STYLES = ("plain", "outline", "shadow")
 
 

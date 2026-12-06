@@ -11,6 +11,13 @@ existing games, their characters, art or music.
 Knock Knock is also a fixture of the test suite (`tools/test knock-knock`),
 so it is guaranteed to build and play with the current toolkit.
 
+## What a game depends on
+
+A game uses three things from the toolkit, which stay stable: `maniac.assets`
+(the only module its `assets.py` imports), the playtest language, and the
+`tools/maniac` command line. Everything else in `harness/maniac/` is the
+toolkit's own business and may change.
+
 ## Where games live
 
 Anywhere: every command takes the game's directory. Keep your games in their
@@ -22,7 +29,7 @@ Build output goes to `build/games/NAME/` unless you pass `-o DIR`.
 ```sh
 tools/maniac build path/to/my-game            # compile sources into build/games/my-game
 tools/maniac start path/to/my-game            # (re)build and launch headless, frame-stepped
-tools/maniac look                             # screenshot + state + new dialogue
+tools/maniac look                             # state, what is drawn, new events (--shot: + screenshot)
 tools/maniac do "click_verb Use" "click_object door" "wait_idle 5000" screenshot
 tools/maniac play path/to/my-game/playtest.txt
 tools/maniac stop
@@ -34,8 +41,9 @@ already holds compiled game data (`scummc6.000`) is launched as is. Add
 
 `look` reports what is drawn as well as the game state: each actor's visible
 and hidden pixels and pose, which objects are drawn, where text is. Turn what
-you check into playtest expectations (see Playtests). Screenshots remain the
-way to judge how the art looks.
+you check into playtest expectations (see Playtests). Screenshots
+(`look --shot`, or `screenshot` in `do` and playtests) remain the way to
+judge how the art looks.
 
 ## Anatomy of a game directory
 

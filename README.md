@@ -73,7 +73,7 @@ Build and play Knock Knock the way an agent does:
 
 ```sh
 tools/maniac start tests/fixtures/knock-knock   # build, then launch headless; --window --realtime to watch
-tools/maniac look                            # screenshot + state + new dialogue
+tools/maniac look                            # state, what is drawn, new dialogue
 tools/maniac do "click_verb Use" "click_object door" "wait_idle 5000"
 tools/maniac look
 tools/maniac play tests/fixtures/knock-knock/playtest.txt   # the scripted walkthrough
@@ -104,7 +104,6 @@ verbs (id symbol "text" screen[x,y,w,h]):
 inventory: (empty)
 events since last check:
   [47] you: This is the place.
-screenshot: runs/<session>/shots/0001.png
 ```
 
 To make your own game, start with [docs/making-games.md](docs/making-games.md).

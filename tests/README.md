@@ -15,8 +15,9 @@ session. It needs a bootstrapped toolchain.
 | Path | What |
 |---|---|
 | `run.py` | The runner behind `tools/test`. |
-| `unit/` | `unittest` modules (`test_*.py`) for logic and file formats that don't need a running engine. |
-| `unit/test_repository.py` | Repository conventions: the SPDX header on every source file. |
+| `unit/` | `unittest` modules for logic and file formats that don't need a running engine: one `test_MODULE.py` per harness module. |
+| `unit/test_repository.py` | Repository conventions: the SPDX header on every source file, the harness layers and what games may import (see `harness/maniac/__init__.py`). |
+| `unit/fakes.py` | Stand-ins for a running game (a symbol table, a fake bridge) shared by the harness tests. |
 | `unit/scumm_formats.py` | Independent decoders for charset, walkbox and indexed BMP files, used to compare our output with ScummC's. |
 | `fixtures/NAME/` | A game the suite builds, starts headless and replays with `playtest.txt`. |
 

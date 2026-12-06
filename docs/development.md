@@ -12,6 +12,23 @@
 * **Upstream changes live in `patches/`, our own engine code in `engine/`.**
   Keep patches small and focused; put logic in `engine/agent_bridge/`.
 
+## The harness's layers
+
+`harness/maniac/` is one package with layers, listed in its `__init__.py`:
+`base` (paths, the symbol table format), `authoring` (`assets`, `charset`:
+what games' asset scripts use), `build`, `runtime` (sessions, the bridge
+client, names, the driver, playtests, the `look` summary) and the `cli`. A
+module imports only from its own layer and the ones it builds on; authoring
+and runtime never import each other. Games depend only on `maniac.assets`,
+the playtest language and the `tools/maniac` command line, so everything else
+can change without breaking them. `tests/unit/test_repository.py` checks
+both; a new module needs a layer in `maniac.LAYERS`.
+
+Checks follow the same split: checks on compiled data belong in ScummC (a
+patch, like the z-plane size check), checks on asset conventions in the
+authoring layer (`maniac.assets.check_costume`), which `maniac build` reports
+as warnings.
+
 ## Bootstrap
 
 `tools/bootstrap` builds these steps in order, each once:

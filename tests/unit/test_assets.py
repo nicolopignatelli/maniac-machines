@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""maniac.assets: palettes, indexed BMPs and sprites."""
+"""maniac.assets: palettes, indexed BMPs, sprites, translucency, checks."""
 
 import struct
 import tempfile
@@ -8,7 +8,18 @@ from pathlib import Path
 
 from PIL import Image
 
-from maniac.assets import EGA, Palette, check_size, paste, save_bmp, save_zplane, shadow_table, sprite, write_defines
+from maniac.assets import (
+    EGA,
+    Palette,
+    check_costume,
+    check_size,
+    paste,
+    save_bmp,
+    save_zplane,
+    shadow_table,
+    sprite,
+    write_defines,
+)
 from scumm_formats import read_indexed_bmp
 
 
@@ -62,6 +73,21 @@ class ShadeTest(unittest.TestCase):
         table = shadow_table(colors, (256, 256, 256), 1, 3)
         self.assertEqual(table[:4], [1, 1, 2, 2])
         self.assertEqual(len(table), 256)
+
+
+class CostumeCheckTest(unittest.TestCase):
+    def test_costume_palette_over_the_shadow_colour(self):
+        with tempfile.TemporaryDirectory() as d:
+            scost = Path(d) / "c.scost"
+            scost.write_text("palette([224-239]);\n")
+            self.assertEqual(check_costume(scost), [])
+            scost.write_text("palette([0-15]);\n")
+            self.assertIn("room colour 13", check_costume(scost)[0])
+            scost.write_text("palette([1, 5, 13, 20]);\n")
+            self.assertEqual(len(check_costume(scost)), 1)
+            scost.write_text("//palette([0-31]);\n/* palette([0-15]); */\npalette([144-175]);\n")
+            self.assertEqual(check_costume(scost), [])  # comments don't count
+
 
 
 class DefinesTest(unittest.TestCase):

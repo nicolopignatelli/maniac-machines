@@ -141,7 +141,7 @@ doesn't need a screenshot:
 tools/maniac build path/to/game        # compile sources into build/games/NAME
 tools/maniac start path/to/game        # headless, stepped; source dirs are built first
 tools/maniac do "wait_idle" "click_object 12" "wait_idle" screenshot
-tools/maniac look                      # screenshot + readable summary + new dialogue
+tools/maniac look                      # readable summary of the state, what is drawn, new events
 tools/maniac play path/to/game/playtest.txt
 tools/maniac stop
 ```

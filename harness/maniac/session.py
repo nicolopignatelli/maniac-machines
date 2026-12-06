@@ -13,18 +13,10 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from .bridge import Bridge, BridgeError
+from .toolchain import ROOT, tool
 
-ROOT = Path(__file__).resolve().parents[2]
-TOOLCHAIN = ROOT / "toolchain"
 RUNS = ROOT / "runs"
 CURRENT = RUNS / "current"
-
-
-def tool(name: str) -> Path:
-    p = TOOLCHAIN / "bin" / name
-    if not p.exists():
-        raise SystemExit(f"{p} is missing: run tools/bootstrap first")
-    return p
 
 
 @dataclass

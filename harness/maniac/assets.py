@@ -27,6 +27,7 @@ SCUMM v6 conventions worth knowing:
 
 from __future__ import annotations
 
+import re
 import struct
 from dataclasses import dataclass
 from itertools import pairwise
@@ -435,3 +436,26 @@ def layout_floor(area: tuple[int, int, int, int], props: list[Prop]) -> Floor:
         if x <= ax2:
             boxes.append(Box.rect(x, top, ax2, bottom, mask=mask))
     return Floor(boxes, zplanes)
+
+
+# -- checks ---------------------------------------------------------------------
+
+# Room colour 13: the classic costume renderer draws costume pixels of that
+# colour through the shadow table (see docs/making-games.md, Pitfalls).
+SHADOW_COLOR = 13
+
+
+def check_costume(scost: str | Path) -> list[str]:
+    """Things in a .scost that compile but rarely do what was meant
+    (`maniac build` reports them as warnings)."""
+    scost = Path(scost)
+    out = []
+    text = re.sub(r"/\*.*?\*/|//[^\n]*", "", scost.read_text(), flags=re.S)
+    for m in re.finditer(r"palette\(\s*\[([^\]]*)\]\s*\)", text):
+        for part in m.group(1).split(","):
+            lo, _, hi = part.strip().partition("-")
+            if lo.strip().isdigit() and int(lo) <= SHADOW_COLOR <= int(hi or lo):
+                out.append(f"{scost.name}: its palette includes room colour {SHADOW_COLOR}, which the engine "
+                           "draws through the shadow table: those pixels show what is behind the actor "
+                           "(or its tint). Use other palette entries unless that is the intent.")
+    return out

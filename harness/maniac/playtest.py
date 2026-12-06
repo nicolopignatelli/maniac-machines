@@ -25,10 +25,10 @@ from __future__ import annotations
 import json
 import operator
 import shlex
-from collections.abc import Callable
 from pathlib import Path
 
 from .bridge import BridgeError, EngineFatal
+from .driver import Driver
 from .game import Game
 
 OPS = {"==": operator.eq, "!=": operator.ne, "<": operator.lt, "<=": operator.le,
@@ -206,11 +206,11 @@ def wait_until(t: Transcript, max_frames: int, args: list[str]) -> str:
     raise ExpectationFailed(f"still not true after {max_frames} frames: {last}")
 
 
-def play(g: Game, script: Path, run: Callable[[str], dict], keep_going: bool = False) -> int:
-    """Replay a playtest script; `run` executes a command line. Returns 0 if
-    every expectation holds, 1 on failures, 2 if the engine crashed."""
+def play(d: Driver, script: Path, keep_going: bool = False) -> int:
+    """Replay a playtest script on a running game. Returns 0 if every
+    expectation holds, 1 on failures, 2 if the engine crashed."""
     failures = 0
-    t = Transcript(g)
+    t = Transcript(d.game)
     for n, raw in enumerate(script.read_text().splitlines(), 1):
         line = raw.split(" #", 1)[0].strip()
         if not line or line.startswith("#"):
@@ -227,7 +227,7 @@ def play(g: Game, script: Path, run: Callable[[str], dict], keep_going: bool = F
                 msg = wait_until(t, int(args[0]), args[1:])
                 print(f"{script.name}:{n}: ok   wait_until {msg}")
             else:
-                reply = run(line)
+                reply = d.run(line)
                 t.update()  # so warnings are tied to the line that caused them
                 extra = f" -> {reply['path']}" if "path" in reply else ""
                 if line.startswith("wait_idle") and not reply.get("idle"):

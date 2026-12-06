@@ -10,7 +10,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from maniac.assets import Box, Prop, box_matrix, layout_floor, write_boxes
-from maniac.session import ROOT
+from maniac.toolchain import ROOT
 from scumm_formats import read_box_file
 
 

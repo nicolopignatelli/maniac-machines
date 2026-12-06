@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from maniac.charset import FONTS, cmap_codepoints, font_path, make_charset
-from maniac.session import TOOLCHAIN
+from maniac.toolchain import TOOLCHAIN
 from scumm_formats import read_charset
 
 FONT = "press-start-2p"  # installed by tools/bootstrap; designed at 8 px

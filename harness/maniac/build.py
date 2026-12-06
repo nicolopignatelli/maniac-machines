@@ -26,11 +26,11 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .session import ROOT, TOOLCHAIN
+from .assets import check_costume
 from .symbols import FILE as SYMBOLS_FILE
+from .toolchain import BIN, HARNESS, ROOT, SCUMMC_INCLUDE
 
-BIN = TOOLCHAIN / "bin"
-INCLUDE = TOOLCHAIN / "share" / "scummc" / "include"
+INCLUDE = SCUMMC_INCLUDE
 ASSET_SUFFIXES = {".bmp", ".gif", ".box", ".voc", ".mid", ".char", ".cost"}
 
 
@@ -85,25 +85,6 @@ def charset_command(name: str, dirs: list[Path]) -> list[str]:
     return [str(BIN / "char"), "-ochar", str(dirs[0] / f"{name}.char"), "-ibmp", str(bmp)]
 
 
-# Room colour 13: the classic costume renderer draws costume pixels of that
-# colour through the shadow table (see docs/making-games.md, Pitfalls).
-SHADOW_COLOR = 13
-
-
-def costume_warnings(scost: Path) -> list[str]:
-    """Things in a .scost that compile but rarely do what was meant."""
-    out = []
-    text = re.sub(r"/\*.*?\*/|//[^\n]*", "", scost.read_text(), flags=re.S)
-    for m in re.finditer(r"palette\(\s*\[([^\]]*)\]\s*\)", text):
-        for part in m.group(1).split(","):
-            lo, _, hi = part.strip().partition("-")
-            if lo.strip().isdigit() and int(lo) <= SHADOW_COLOR <= int(hi or lo):
-                out.append(f"{scost.name}: its palette includes room colour {SHADOW_COLOR}, which the engine "
-                           "draws through the shadow table: those pixels show what is behind the actor "
-                           "(or its tint). Use other palette entries unless that is the intent.")
-    return out
-
-
 def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> BuildResult:
     game_dir = game_dir.resolve()
     sources = sorted(game_dir.glob("*.scc"))
@@ -114,7 +95,7 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     res = BuildResult(game_dir, out_dir)
-    env = dict(os.environ, PYTHONPATH=str(ROOT / "harness"))
+    env = dict(os.environ, PYTHONPATH=str(HARNESS))
 
     # Hand-made assets go next to the generated ones, keeping subdirectories.
     for f in sorted(game_dir.rglob("*")):
@@ -142,7 +123,7 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
     # Costumes: pictures are looked up in the output dir.
     for scost in sorted(game_dir.glob("*.scost")):
         name = scost.stem
-        res.warnings += costume_warnings(scost)
+        res.warnings += check_costume(scost)
         _run("cost", [str(BIN / "cost"), "-o", str(out_dir / f"{name}.cost"),
                       "-I", str(out_dir), "-header", str(out_dir / f"{name}_anim.sch"),
                       "-prefix", f"{name}_anim_", str(scost)], out_dir)
