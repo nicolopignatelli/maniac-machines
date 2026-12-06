@@ -7,7 +7,7 @@ import unittest
 from fakes import SYMBOLS, ActorBridge, FakeBridge
 
 from maniac.game import Game
-from maniac.playtest import ExpectationFailed, Transcript, check_expect, field_value
+from maniac.playtest import ExpectationFailed, Transcript, check_expect, field_value, strip_comment
 
 
 class ExpectActorTest(unittest.TestCase):
@@ -116,6 +116,18 @@ class ExpectVerbTest(unittest.TestCase):
         with self.assertRaisesRegex(ExpectationFailed, "got Look at the door"):
             self.expect('verb 9 name "Open the door"')
 
+
+
+class CommentTest(unittest.TestCase):
+    def test_hash_starts_a_comment_only_outside_quotes(self):
+        self.assertEqual(strip_comment('expect said "Item #3"   # the third'), "expect said 'Item #3'")
+        self.assertEqual(strip_comment("wait_idle 3000      # intro"), "wait_idle 3000")
+        self.assertEqual(strip_comment("# a whole-line comment"), "")
+        self.assertEqual(strip_comment("click_object door"), "click_object door")
+
+    def test_an_unclosed_quote_is_an_error(self):
+        with self.assertRaisesRegex(ExpectationFailed, "cannot read the line"):
+            strip_comment('expect said "oops')
 
 
 if __name__ == "__main__":

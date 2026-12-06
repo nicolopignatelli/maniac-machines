@@ -210,14 +210,30 @@ def wait_until(t: Transcript, max_frames: int, args: list[str]) -> str:
     raise ExpectationFailed(f"still not true after {max_frames} frames: {last}")
 
 
+def strip_comment(raw: str) -> str:
+    """A playtest line without its comment: `#` starts one at the beginning of
+    a word, outside quotes (`expect said "Item #3"  # a comment`)."""
+    try:
+        return shlex.join(shlex.split(raw, comments=True))
+    except ValueError as e:  # an unclosed quote: keep the line, so it fails visibly
+        raise ExpectationFailed(f"cannot read the line: {e}") from None
+
+
 def play(d: Driver, script: Path, keep_going: bool = False) -> int:
     """Replay a playtest script on a running game. Returns 0 if every
     expectation holds, 1 on failures, 2 if the engine crashed."""
     failures = 0
     t = Transcript(d.game)
     for n, raw in enumerate(script.read_text().splitlines(), 1):
-        line = raw.split(" #", 1)[0].strip()
-        if not line or line.startswith("#"):
+        try:
+            line = strip_comment(raw)
+        except ExpectationFailed as e:
+            failures += 1
+            print(f"{script.name}:{n}: FAIL {raw.strip()}\n    {e}")
+            if not keep_going:
+                break
+            continue
+        if not line:
             continue
         t.line = n
         try:

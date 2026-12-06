@@ -44,6 +44,7 @@ as warnings.
 | `fonts` | fonts games render charsets from, with their licenses | files from google/fonts at a pinned commit |
 | `scummc` | `scc sld cost char soun midi` + headers | ScummC's configure/make |
 | `scummvm` | `scummvm` (SCUMM engine only) + data files | ScummVM's configure/make |
+| `scummvm_asan` | `scummvm-asan`: the same engine with AddressSanitizer (optional, only with `--rebuild scummvm_asan`) | a git worktree of the scummvm tree, configured `--enable-asan` |
 
 The script resets `PATH` to `toolchain/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
 clears compiler/linker environment variables, and points `PKG_CONFIG_LIBDIR`
@@ -128,6 +129,7 @@ The bridge's files, by job:
 | `bridge_input.cpp` | Input queued the way a player's arrives |
 | `bridge_png.cpp` | Screenshots |
 | `bridge_json.h` | `JsonWriter`: all JSON is built with it, never by hand |
+| `bridge_util.{h,cpp}` | Shared helpers: command-line tokens, numbers, SCUMM text as plain text |
 
 The bridge is a `friend` of `ScummEngine`, so it can read engine state
 directly. It is compiled with `FORBIDDEN_SYMBOL_ALLOW_ALL` because it uses

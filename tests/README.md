@@ -16,10 +16,11 @@ session. It needs a bootstrapped toolchain.
 | Path | What |
 |---|---|
 | `run.py` | The runner behind `tools/test`. |
-| `unit/` | `unittest` modules for logic and file formats that don't need a running engine: one `test_MODULE.py` per harness module. |
+| `unit/` | `unittest` modules for logic and file formats that don't need a running engine, mostly named after the harness module they test (`test_game.py`, `test_playtest.py`, ...). |
 | `unit/test_repository.py` | Repository conventions: the SPDX header on every source file, the harness layers and what games may import (see `harness/maniac/__init__.py`). |
 | `unit/fakes.py` | Stand-ins for a running game (a symbol table, a fake bridge) shared by the harness tests. |
-| `unit/scumm_formats.py` | Independent decoders for charset, walkbox and indexed BMP files, used to compare our output with ScummC's. |
+| `unit/protocol_spec.py` | The bridge's command table, read from `agent_bridge_commands.h` as `help` reports it, for tests that don't run the engine. |
+| `unit/scumm_formats.py` | Independent decoders for charset, walkbox, indexed BMP and index files, used to compare our output with ScummC's. |
 | `fixtures/NAME/` | A game the suite builds, starts headless and replays with `playtest.txt`. |
 
 ## Unit tests
@@ -55,6 +56,9 @@ Each directory in `fixtures/` with a `playtest.txt` is a test:
 | `openquest` | ScummC's OpenQuest example (downloaded with ScummC, not stored here), built with ScummC's own Makefile: verbs and the sentence line, inventory, cutscenes and a larger game. |
 
 To add one, create `fixtures/NAME/` with the game's sources (or a `build.sh`)
-and a `playtest.txt`; the playtest syntax is in
+and a `playtest.txt`, and a `check.py` if a playtest can't express the check;
+the playtest syntax is in
 [docs/bridge-protocol.md](../docs/bridge-protocol.md#playtest-scripts). Keep
 fixtures small and original, and assert on what the change is meant to do.
+A fixture that checks a rule `maniac.assets` copies from the engine (like
+`depth` and `light`) should test it on its own, not through an example game.

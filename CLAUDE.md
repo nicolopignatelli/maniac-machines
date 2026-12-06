@@ -11,6 +11,8 @@ toolkit) and docs/bridge-protocol.md.
 tools/bootstrap                     # build toolchain/ from deps.lock (idempotent)
 tools/bootstrap --rebuild scummvm   # after editing engine/agent_bridge/
 tools/test [lint|unit|FIXTURE...]   # Ruff, unit tests, build and replay tests/fixtures/*
+tools/test --asan [FIXTURE...]      # fixtures on the engine built with AddressSanitizer
+                                    # (tools/bootstrap --rebuild scummvm_asan first)
 tools/maniac build PATH             # compile a game (assets.py, char, cost, scc, sld)
 tools/maniac start|do|look|play|log|stop
 tools/export-patches scummvm|scummc # after committing changes in build/src/<name>-<ver>/

@@ -38,8 +38,10 @@ headless).
 * **Toolchain** – `tools/bootstrap` builds everything from pinned, checksummed
   sources (`deps.lock`) into `toolchain/`, with `PATH` reset so nothing leaks in
   from the host (no Homebrew, no system Python). ScummC is patched to build
-  on macOS, to reject room z-planes whose size doesn't match the room, and to
-  write a symbol table so the harness can use the names of a game's sources.
+  on macOS, to reject room z-planes whose size doesn't match the room, to
+  write a symbol table so the harness can use the names of a game's sources,
+  and to fix game data it got wrong for small games (object and verb counts,
+  scale slots, empty scripts, failing on a bad index instead of writing one).
 * **Engine** – ScummVM with only the SCUMM engine, plus small patches
   (`patches/`): ScummC games get their own `scummc6` game id, the engine lets
   an observer watch it run (our bridge, `engine/agent_bridge/`), and it
@@ -67,7 +69,7 @@ Everything else is downloaded and built by `tools/bootstrap`.
 
 ```sh
 tools/bootstrap       # build the toolchain (first run takes a few minutes)
-tools/test            # unit tests, then build and replay the test games headless
+tools/test            # lint, unit tests, then build and replay the test games headless
 ```
 
 Build and play Knock Knock the way an agent does:
@@ -82,10 +84,11 @@ tools/maniac stop
 ```
 
 `look` prints a compact summary, using the names of the game's sources and
-reporting what is drawn as well as the game state:
+reporting what is drawn as well as the game state. For example, once Knock
+Knock's intro is over:
 
 ```
-frame 106  room 1 Street  ego #1 at (120,154)  idle=True userput=1 cutscene=0 talking=False
+frame 106  room 1 Street  ego #1 at (120,154)  idle=True (convention) userput=1 cutscene=0 talking=False
 screen 320x200, room view starts at y=0 height 176, scroll_x=0
 objects in room (id symbol "name" state screen[x,y,w,h]):
     17 cursor                    st=0 [0, 0, 16, 16] untouchable

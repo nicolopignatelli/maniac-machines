@@ -7,7 +7,7 @@ assigns them, and `maniac build` asks it to write the mapping next to the game
 data (`sld -symbols symbols.json`):
 
     {"version": 6, "symbols": [
-      {"type": "bitvar", "name": "doorOpen", "id": 32768},
+      {"type": "bitvar", "name": "doorOpen", "id": 0},
       {"type": "object", "name": "door", "id": 18, "room": "Street"}, ...]}
 
 Types are var, array, bitvar, room, script, local_script, object, actor, verb,

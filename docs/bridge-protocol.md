@@ -24,8 +24,9 @@ and writes `gfx_mode=surfacesdl` and `vsync=false` to the session's ScummVM conf
 * Unsolicited notifications carry an `"event"` key:
   * `{"event":"hello","protocol":2,"game":"scummc6","mode":"stepped","frame":0}` on connect.
     The harness refuses an engine that speaks another protocol version.
-  * `{"event":"fatal","error":"..."}` when the engine hits a script/engine error
-    (the process then exits). Errors while the game starts, before the
+  * `{"event":"fatal","frame":N,"error":"..."}` when the engine hits a
+    script/engine error (the process then exits); a command that was waiting
+    for frames gets `{"ok":false,...,"fatal":true}` first. Errors while the game starts, before the
     bridge is up, end the process too (instead of opening ScummVM's
     debugger), and `maniac start` reports them.
 * One client at a time. Disconnecting is fine; the engine waits for the next
@@ -79,7 +80,7 @@ arguments before running a command, and a reply's error says what was wrong.
 | `verbs` | `verbs` | Subset of `state`. |
 | `inventory` | `inventory` | Subset of `state`. |
 | `scripts` | `scripts` | Live script slots. |
-| `events` | `events` | Drains the event log: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`, `{"type":"warning","text"}` (the engine let a script do something wrong, e.g. start the code of an object that isn't there; warnings from before the client connected are kept for it). |
+| `events` | `events` | Drains the event log; every event has a `frame`: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`, `{"type":"warning","text"}` (the engine let a script do something wrong, e.g. start the code of an object that isn't there; warnings from before the client connected are kept for it). |
 | `text` | `text` | Text in the room view, as in `state`. |
 | `pixel X Y` | `x y index rgb layer` | What is on screen at a point (screen coordinates): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). |
 | `palette` | `palette shadow` | The 256 colours in use, and the shadow table translucent actors map colours through. |
@@ -158,26 +159,22 @@ doesn't need a screenshot:
   wrote). An object whose state shows the background as painted, or whose
   parent hides it, is not drawn.
 * `text` is the text in the room view: speech, and text printed onto the
-  room: `pixels`, its bounding `rect` and the palette `colors` it uses.
+  room: `pixels`, its bounding `rect` and the palette `colors` it uses, in
+  ascending order (an outlined font's outline colour, often 0, comes first).
   Verb text is in `verbs`.
 * `pixel X Y` names the topmost layer at a point: `text`; `actor` (with
-  `actor`, and `tinted_by` listing translucent actors over it); `object` (with
-  `object`: a pixel the object's draw changed and which still holds what it
-  wrote; transparent parts of its image are background); `background`; or
-  `verbs` below the room view (with `verb` if it is inside one).
+  `actor`); `object` (with `object`: a pixel the object's draw changed and
+  which still holds what it wrote; transparent parts of its image are
+  background); `background`; or `verbs` below the room view (with `verb` if
+  it is inside one). In the room view, `tinted_by` lists the translucent
+  actors recolouring the point, whatever the layer.
 
 ## Harness CLI
 
-`tools/maniac` wraps the protocol:
-
-```
-tools/maniac build path/to/game        # compile sources into build/games/NAME
-tools/maniac start path/to/game        # headless, stepped; source dirs are built first
-tools/maniac do "wait_idle" "click_object 12" "wait_idle" screenshot
-tools/maniac look                      # readable summary of the state, what is drawn, new events
-tools/maniac play path/to/game/playtest.txt
-tools/maniac stop
-```
+`tools/maniac` wraps the protocol: `do` sends commands, `look` summarises
+the state, `play` replays a playtest. Its commands and options are described
+in [making-games.md](making-games.md#3-the-loop) (and by `tools/maniac
+--help`).
 
 `screenshot` without a path saves to `runs/current/shots/NNNN.png`, upscaled 3x
 for easier viewing (`NNNN@1x.png` is the native frame).
@@ -186,9 +183,9 @@ for easier viewing (`NNNN@1x.png` is the native frame).
 
 The bridge speaks numbers; the harness translates the names of the game's
 sources. `maniac build` has ScummC's linker write `symbols.json` next to the
-game data (`sld -symbols`): every room, object, actor, verb, variable, bit
-variable, array, script, local script, costume, charset, sound and named
-walkbox with its number. With it, `tools/maniac do` and playtests accept a
+game data (`sld -symbols`): every room, object, actor, verb, class,
+variable, bit variable, array, script, local script, costume, charset,
+sound, colour cycle, voice and named walkbox with its number. With it, `tools/maniac do` and playtests accept a
 name for any argument whose kind (in `help`) names a thing:
 
 | Kind | Names |
@@ -198,9 +195,10 @@ name for any argument whose kind (in `help`) names a thing:
 | `verb` | verb symbols, else the verb's text (`click_verb LookAt`, `click_verb "Look at"`) |
 
 When two rooms declare the same name, the current room's wins; `Room::name`
-picks another. Replies are labelled too: `room_name`, and a `symbol` on
-objects, actors, verbs, inventory items and scripts; actors standing in a
-named walkbox get `walkbox_name`.
+picks another. Replies are labelled too: `room_name`; a `symbol` on
+objects, actors, verbs, inventory items and scripts; `walkbox_name` on
+actors standing in a named walkbox; and on `pixel` replies `actor_symbol`,
+`object_symbol`, `verb_symbol` and `tinted_by_symbols`.
 
 ### Playtest scripts
 
@@ -223,8 +221,8 @@ expect actor you zplane 1     # any field of an actor's state
 expect actor you drawn.hidden > 0     # dotted paths reach inside; == != < <= > >=
 expect verb 16 name "Examine plant"   # ...of a verb: here, a sentence line
 expect object door drawn true # ...or of an object
-expect pixel 96 146 layer background  # what is on screen at a point
-expect text colors.0 15       # text in the room view
+expect pixel 40 120 layer background  # what is on screen at a point (screen coordinates)
+expect text colors.1 15       # text in the room view (colours ascending: 0, the outline, first)
 expect game flags.idle_source convention   # any field of the whole state
 wait_until 600 object door state 1    # run frames until it holds (at most 600)
 expect warned "not in room"   # an engine warning; any other one fails the playtest
@@ -232,5 +230,16 @@ expect idle
 screenshot
 ```
 
+* `#` starts a comment at the beginning of a word, outside quotes, so
+  `expect said "Item #3"` works.
+* `said` and `printed` look at everything said or printed since the playtest
+  began, so an earlier line can satisfy a later expectation; check soon after
+  the step that causes it.
+* `var` and `bitvar` compare for equality; the field checks (`actor`, `verb`,
+  `object`, `pixel`, `text`, `game`) take an operator.
+* `wait_until` takes any expectation; it fails if the expectation still
+  doesn't hold after MAX frames.
+
 `maniac play` exits 0 if all expectations hold, 1 on failure, 2 if the engine
-crashed.
+crashed (`--keep-going` reports every failure instead of stopping at the
+first).

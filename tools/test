@@ -1,13 +1,15 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Run the test suite (see tests/README.md): unit tests, then every fixture
-# game under tests/fixtures/ built and replayed headless through the agent
-# bridge. Stops any running `maniac` session.
+# Run the test suite (see tests/README.md): lint, unit tests, then every
+# fixture game under tests/fixtures/ built and replayed headless through the
+# agent bridge. Stops any running `maniac` session.
 #
 #   tools/test                all tests
+#   tools/test lint           Ruff only
 #   tools/test unit           unit tests only
 #   tools/test knock-knock    one fixture (several names may be given)
+#   tools/test --asan [...]   fixtures on the AddressSanitizer engine
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PY="$ROOT/toolchain/bin/python3"
 [ -x "$ROOT/toolchain/bin/scummvm" ] || { echo "toolchain missing: run tools/bootstrap" >&2; exit 1; }
