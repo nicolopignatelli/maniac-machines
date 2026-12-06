@@ -17,8 +17,8 @@ expect actor hero drawn.limbs.0.1 1
 wait_until 100 actor hero x >= 97
 expect actor hero zplane 1
 expect actor hero drawn.hidden > 0
-expect pixel 96 114 layer background    # the pole, in front of him
-expect pixel 99 114 layer actor         # him, next to it
+expect pixel 96 146 layer background    # the pole, in front of him
+expect pixel 99 146 layer actor         # him, next to it
 
 wait_idle 3000
 expect room Street
@@ -33,23 +33,26 @@ expect text pixels 0                    # his line is gone
 
 # The lamp's light: a translucent actor that relights what is under it.
 expect actor light drawn.translucent true
-expect pixel 80 120 tinted_by_symbols.0 light
-expect pixel 80 120 rgb.0 80            # the pavement's dark lines (66,66,76),
-expect pixel 80 120 rgb.1 72            # scaled by (330,300,220)/256 in 6-bit steps
-expect pixel 80 120 rgb.2 64
-expect pixel 30 120 rgb.0 88            # out of the light: the pavement as painted
-expect pixel 30 120 rgb.2 98
+expect pixel 80 152 tinted_by_symbols.0 light
+expect pixel 80 152 rgb.0 112           # the pavement (88,88,98), scaled by
+expect pixel 80 152 rgb.1 100           # (330,300,220)/256 in 6-bit steps
+expect pixel 80 152 rgb.2 80
+expect pixel 30 152 rgb.0 88            # out of the light: the pavement as painted
+expect pixel 30 152 rgb.2 98
 
 # The verbs, under the room, and the sentence line above them.
 expect verb WalkTo mode visible
-expect verb LookAt rect.1 >= 144        # below the room view
-expect verb SentenceLine name "Walk to"
-mouse 224 76                            # over the door
+expect verb LookAt rect.1 >= 176        # below the room view
+expect verb SentenceLine mode hidden    # blank: "Walk to" alone says nothing
+mouse 224 108                           # over the door
 wait_until 10 verb SentenceLine name "Walk to the door"
-mouse 150 170                           # over "Look at"
+expect verb SentenceLine mode visible
+mouse 300 120                           # over nothing again
+wait_until 10 verb SentenceLine mode hidden
+mouse 150 193                           # over "Look at"
 wait_until 10 verb LookAt highlighted true
-expect pixel 130 170 index 15           # drawn in its highlight colour
-expect pixel 130 170 layer verbs
+expect pixel 130 193 index 15           # drawn in its highlight colour
+expect pixel 130 193 layer verbs
 click_verb LookAt
 wait_idle 100
 expect verb SentenceLine name "Look at"
@@ -62,12 +65,12 @@ click_object lamp
 wait_idle 2000
 expect said "bolted to the pavement"
 
-click_room 96 138                       # in front of the lamp
+click_room 96 170                       # in front of the lamp
 wait_idle 3000
 expect actor hero zplane 0
 expect actor hero drawn.hidden 0
-expect pixel 96 114 layer actor         # now he covers the pole
-expect pixel 96 114 tinted_by_symbols.0 light   # standing in the light, he is lit
+expect pixel 96 146 layer actor         # now he covers the pole
+expect pixel 96 146 tinted_by_symbols.0 light   # standing in the light, he is lit
 expect actor hero drawn.visible 300     # light doesn't hide him
 
 click_verb Use

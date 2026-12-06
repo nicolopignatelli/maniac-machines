@@ -21,6 +21,7 @@ for name, rgb in {
     "star": (230, 230, 200), "moon": (240, 236, 200),
     "far": (22, 20, 44), "hedge": (20, 52, 36), "hedge_hi": (34, 76, 50),
     "brick": (122, 52, 44), "mortar": (70, 40, 40),
+    "roof": (44, 46, 62), "roof_dk": (30, 32, 44),
     "stone": (150, 140, 128), "stone_dk": (104, 96, 90),
     "wood": (104, 64, 34), "wood_dk": (74, 44, 24), "brass": (220, 180, 70),
     "glow": (255, 214, 120), "glow_dk": (210, 150, 70), "frame": (60, 44, 36),
@@ -42,17 +43,17 @@ for i, rgb in enumerate(HERO):
 pal.add("cursor_bg", (255, 0, 255), index=255)
 
 # -- background: a street at night --------------------------------------------
-# The room is the top 144 rows of the screen; the verbs are below it.
-W, H = 320, 144
-LAMP_BASE = (90, 128, 101, 133)  # where the street lamp stands on the pavement
+# The room is the top 176 rows of the screen; the verbs are below it.
+W, H = 320, 176
+LAMP_BASE = (90, 160, 101, 165)  # where the street lamp stands on the pavement
 
 
 def street_lamp(draw: ImageDraw.ImageDraw, pole: int, light: int) -> None:
     """The street lamp, drawn into the background and into its z-plane."""
-    draw.rectangle([94, 14, 97, 130], fill=pole)
+    draw.rectangle([94, 46, 97, 162], fill=pole)
     draw.rectangle(LAMP_BASE, fill=pole)
-    draw.polygon([(86, 14), (105, 14), (100, 2), (91, 2)], fill=pole)
-    draw.rectangle([90, 4, 101, 13], fill=light)
+    draw.polygon([(86, 46), (105, 46), (100, 34), (91, 34)], fill=pole)
+    draw.rectangle([90, 36, 101, 45], fill=light)
 
 
 bg = Image.new("P", (W, H), 0)
@@ -62,7 +63,7 @@ for i, c in enumerate(SKY):  # sky in bands, darkest on top
     d.rectangle([0, i * 18, W, i * 18 + 17], fill=c)
 rng = random.Random(7)
 for _ in range(60):
-    x, y = rng.randrange(0, 170), rng.randrange(0, 70)
+    x, y = rng.randrange(0, 170), rng.randrange(0, 86)
     bg.putpixel((x, y), P["star"])
 d.ellipse([46, 18, 74, 46], fill=P["moon"])
 for y in range(14, 43):  # bite out a crescent, restoring the sky band
@@ -71,41 +72,44 @@ for y in range(14, 43):  # bite out a crescent, restoring the sky band
             bg.putpixel((x, y), SKY[y // 18])
 
 for x0, w, h in [(0, 40, 34), (36, 30, 46), (62, 44, 28), (100, 34, 52), (130, 40, 38)]:
-    d.rectangle([x0, 104 - h - 16, x0 + w, 104], fill=P["far"])  # far rooftops
+    d.rectangle([x0, 136 - h - 16, x0 + w, 136], fill=P["far"])  # far rooftops
 for x in range(-8, 170, 14):  # hedge
-    d.ellipse([x, 74, x + 22, 110], fill=P["hedge"])
-    d.ellipse([x + 4, 78, x + 14, 88], fill=P["hedge_hi"])
+    d.ellipse([x, 106, x + 22, 142], fill=P["hedge"])
+    d.ellipse([x + 4, 110, x + 14, 120], fill=P["hedge_hi"])
 
-d.rectangle([160, 0, 319, 103], fill=P["brick"])  # house wall, up out of view
-for y in range(0, 104, 6):
+d.rectangle([160, 32, 319, 135], fill=P["brick"])  # house wall
+for y in range(32, 136, 6):
     d.line([160, y, 319, y], fill=P["mortar"])
     off = 0 if (y // 6) % 2 else 6
     for x in range(160 + off, 320, 12):
         d.line([x, y, x, y + 5], fill=P["mortar"])
+d.polygon([(148, 36), (240, -10), (332, 36)], fill=P["roof"])  # its peak is out of view
+for y in range(-2, 36, 6):  # shingle rows, inside the roof triangle only
+    d.line([148 + (36 - y) * 2, y, 332 - (36 - y) * 2, y], fill=P["roof_dk"])
 
-d.rectangle([262, 26, 306, 66], fill=P["frame"])  # lit window
-d.rectangle([266, 30, 302, 62], fill=P["glow"])
-d.line([284, 30, 284, 62], fill=P["frame"], width=2)
-d.line([266, 46, 302, 46], fill=P["frame"], width=2)
-d.rectangle([260, 66, 308, 69], fill=P["stone"])
+d.rectangle([262, 58, 306, 98], fill=P["frame"])  # lit window
+d.rectangle([266, 62, 302, 94], fill=P["glow"])
+d.line([284, 62, 284, 94], fill=P["frame"], width=2)
+d.line([266, 78, 302, 78], fill=P["frame"], width=2)
+d.rectangle([260, 98, 308, 101], fill=P["stone"])
 
-d.rectangle([202, 42, 245, 103], fill=P["stone_dk"])  # door frame
-d.rectangle([204, 44, 243, 103], fill=P["stone"])
-d.rectangle([208, 48, 239, 103], fill=P["wood"])  # the closed door
+d.rectangle([202, 74, 245, 135], fill=P["stone_dk"])  # door frame
+d.rectangle([204, 76, 243, 135], fill=P["stone"])
+d.rectangle([208, 80, 239, 135], fill=P["wood"])  # the closed door
 for x in range(208, 240, 8):
-    d.line([x, 48, x, 103], fill=P["wood_dk"])
-d.rectangle([233, 72, 235, 75], fill=P["brass"])
-d.ellipse([218, 28, 230, 40], fill=P["glow_dk"])  # porch light
-d.ellipse([221, 31, 227, 37], fill=P["lamp"])
+    d.line([x, 80, x, 135], fill=P["wood_dk"])
+d.rectangle([233, 104, 235, 107], fill=P["brass"])
+d.ellipse([218, 60, 230, 72], fill=P["glow_dk"])  # porch light
+d.ellipse([221, 63, 227, 69], fill=P["lamp"])
 
-d.rectangle([0, 104, W, 143], fill=P["pave"])  # pavement
-for y in (116, 128):
+d.rectangle([0, 136, W, 175], fill=P["pave"])  # pavement
+for y in (148, 160):
     d.line([0, y, W, y], fill=P["pave_dk"])
-for y0 in (104, 116, 128):
+for y0 in (136, 148, 160):
     for x in range((y0 // 12) % 2 * 16, W, 32):
         d.line([x, y0, x, y0 + 11], fill=P["pave_dk"])
-d.rectangle([0, 138, W, 143], fill=P["curb"])
-d.rectangle([200, 104, 247, 108], fill=P["stone"])  # doorstep
+d.rectangle([0, 170, W, 175], fill=P["curb"])
+d.rectangle([200, 136, 247, 140], fill=P["stone"])  # doorstep
 
 street_lamp(d, P["pole"], P["lamp"])
 
@@ -116,7 +120,7 @@ street_lamp(d, P["pole"], P["lamp"])
 # the nearest among the colours Palette.shade adds for everything the cone
 # can fall on: the scene under it and the hero.
 LIGHT = (330, 300, 220)  # warm: more red, less blue
-CONE = [(90, 14), (101, 14), (128, 140), (64, 140)]
+CONE = [(90, 46), (101, 46), (128, 172), (64, 172)]
 cone = Image.new("P", (W, H), 0)
 ImageDraw.Draw(cone).polygon(CONE, fill=1)
 under = {bg.getpixel((x, y)) for y in range(H) for x in range(W) if cone.getpixel((x, y))}
@@ -297,7 +301,7 @@ for name, rows in frames.items():
 # -- walkboxes and z-planes -------------------------------------------------------
 # The pavement, with the lamp standing on it: the hero walks around its base,
 # behind it when further back and in front of it when nearer.
-floor = layout_floor((8, 110, 312, 140), [Prop(LAMP_BASE, lamp)])
+floor = layout_floor((8, 142, 312, 172), [Prop(LAMP_BASE, lamp)])
 write_boxes(OUT / "street.box", floor.boxes)
 for n, plane in enumerate(floor.zplanes, 1):  # the room lists them in this order
     save_zplane(plane, OUT / f"street_z{n}.bmp")

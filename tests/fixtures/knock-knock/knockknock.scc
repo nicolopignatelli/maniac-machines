@@ -30,9 +30,14 @@ room Street {
     cost lightCost = "light.cost";
 
     // Redraw the sentence line: the engine expands its %v{} and %n{} codes
-    // with the current values of currentVerb and hoverObj.
+    // with the current values of currentVerb and hoverObj. "Walk to" alone
+    // says nothing a click on the street doesn't, so then it stays blank.
     script showSentence() {
         setCurrentVerb(SentenceLine);
+        if(hoverObj || currentVerb != WalkTo)
+            setVerbOn();
+        else
+            setVerbOff();
         redrawVerb();
     }
 
@@ -51,7 +56,7 @@ room Street {
 
     script setupVerb(int vrb, int x, int key) {
         setCurrentVerb(vrb);
-        setVerbXY(x, 166);
+        setVerbXY(x, 189);
         setVerbColor(7);
         setVerbHiColor(15);   // under the pointer
         setVerbDimColor(8);
@@ -75,7 +80,7 @@ room Street {
         setCurrentVerb(SentenceLine);
         initVerb();
         setVerbName("%v{currentVerb} %n{hoverObj}");
-        setVerbXY(24, 148);
+        setVerbXY(24, 178);
         setVerbColor(11);
         setVerbHiColor(11);   // it is not a button: no highlight
         currentVerb = WalkTo;
@@ -84,11 +89,18 @@ room Street {
     script showVerbs(int show) {
         int* vrb;
         int i;
-        vrb = [ WalkTo, LookAt, Use, SentenceLine ];
-        for(i = 0 ; i < 4 ; i++) {
+        vrb = [ WalkTo, LookAt, Use ];
+        for(i = 0 ; i < 3 ; i++) {
             setCurrentVerb(vrb[i]);
             if(show) setVerbOn();
             else setVerbOff();
+            redrawVerb();
+        }
+        if(show) {
+            showSentence();
+        } else {
+            setCurrentVerb(SentenceLine);
+            setVerbOff();
             redrawVerb();
         }
     }
@@ -104,7 +116,7 @@ room Street {
 
     // Painted into the background; the object only makes it clickable.
     object lamp {
-        x = 88; y = 0; w = 16; h = 136;
+        x = 88; y = 32; w = 16; h = 136;
         hs_x = 8; hs_y = 138;   // in front of its base
         dir = NORTH;
         name = "the street lamp";
@@ -120,7 +132,7 @@ room Street {
     }
 
     object door {
-        x = 208; y = 48; w = 32; h = 56;
+        x = 208; y = 80; w = 32; h = 56;
         hs_x = 22; hs_y = 62;   // where the hero stands to knock
         dir = NORTH;
         name = "the door";
@@ -144,7 +156,7 @@ room Street {
                 setObjectState(door, 1);
                 actorSay(host, "Then come in and remember it over soup.");
                 waitForMessage();
-                walkActorTo(VAR_EGO, 224, 110);
+                walkActorTo(VAR_EGO, 224, 142);
                 waitForActor(VAR_EGO);
                 putActorAt(VAR_EGO, 0, 0, 0);
                 setObjectState(door, 0);
@@ -168,7 +180,7 @@ room Street {
         setActorName("host");
         setActorTalkColor(14);
         setActorIgnoreBoxes();
-        putActorAt(host, 224, 94, Street);
+        putActorAt(host, 224, 126, Street);
 
         // The lamp's light: an actor in shadow mode (32: every pixel of its
         // costume recolours what is under it through the shadow table). The
@@ -182,11 +194,11 @@ room Street {
         putActorAt(light, LIGHT_X, LIGHT_Y, Street);
 
         // The intro walk passes behind the street lamp.
-        putActorAt(VAR_EGO, 30, 122, Street);
+        putActorAt(VAR_EGO, 30, 154, Street);
         unless(introDone) {
             introDone = 1;
             cutscene() {
-                walkActorTo(VAR_EGO, 120, 122);
+                walkActorTo(VAR_EGO, 120, 154);
                 waitForActor(VAR_EGO);
                 egoSay("This is the place.");
                 waitForMessage();
@@ -248,7 +260,7 @@ room Street {
         VAR_CUTSCENE_START_SCRIPT = cutsceneStart;
         VAR_CUTSCENE_END_SCRIPT = cutsceneEnd;
 
-        setScreen(0, 144);   // the room view; the verbs go below it
+        setScreen(0, 176);   // the room view; the verbs go below it
         initCharset(font);
 
         setCurrentActor(hero);

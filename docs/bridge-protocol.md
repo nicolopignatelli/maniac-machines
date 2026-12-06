@@ -189,7 +189,7 @@ expect actor you zplane 1     # any field of an actor's state
 expect actor you drawn.hidden > 0     # dotted paths reach inside; == != < <= > >=
 expect verb 16 name "Examine plant"   # ...of a verb: here, a sentence line
 expect object door drawn true # ...or of an object
-expect pixel 96 170 layer background  # what is on screen at a point
+expect pixel 96 146 layer background  # what is on screen at a point
 expect text colors.0 15       # text in the room view
 wait_until 600 object door state 1    # run frames until it holds (at most 600)
 expect warned "not in room"   # an engine warning; any other one fails the playtest

@@ -84,22 +84,23 @@ tools/maniac stop
 reporting what is drawn as well as the game state:
 
 ```
-frame 106  room 1 Street  ego #1 at (120,122)  idle=True userput=1 cutscene=0 talking=False
-screen 320x200, room view starts at y=0 height 144, scroll_x=0
+frame 106  room 1 Street  ego #1 at (120,154)  idle=True userput=1 cutscene=0 talking=False
+screen 320x200, room view starts at y=0 height 176, scroll_x=0
 objects in room (id symbol "name" state screen[x,y,w,h]):
     17 cursor                    st=0 [0, 0, 16, 16] untouchable
-    18 lamp "the street lamp"    st=0 [88, 0, 16, 136]
-    19 door "the door"           st=0 [208, 48, 32, 56]
+    18 lamp "the street lamp"    st=0 [88, 32, 16, 136]
+    19 door "the door"           st=0 [208, 80, 32, 56]
 actors in room:
-     1 hero "you"                at (120,122) screen (120,122) moving=0
-       drawn [115, 89, 11, 34]: 300/300 px visible, 0 behind scenery, 0 off screen; pose 15:0
-     2 host                      at (224,94) screen (224,94) moving=0
+     1 hero "you"                at (120,154) screen (120,154) moving=0
+       drawn [115, 121, 11, 34]: 300/300 px visible, 0 behind scenery, 0 off screen; pose 15:0
+     2 host                      at (224,126) screen (224,126) moving=0
        not drawn
+     3 light                     at (96,175) screen (96,175) moving=0
+       drawn [64, 46, 65, 127]: 4885/4885 px visible, 0 behind scenery, 0 off screen; pose 15:0 (translucent)
 verbs (id symbol "text" screen[x,y,w,h]):
-     1 WalkTo "Walk to" [24, 166, 57, 9]
-     2 LookAt "Look at" [128, 166, 56, 9]
-     3 Use "Use" [240, 166, 25, 9]
-     4 SentenceLine "Walk to " [24, 148, 57, 9]
+     1 WalkTo "Walk to" [24, 189, 57, 9]
+     2 LookAt "Look at" [128, 189, 56, 9]
+     3 Use "Use" [240, 189, 25, 9]
 inventory: (empty)
 events since last check:
   [47] you: This is the place.

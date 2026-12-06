@@ -3,7 +3,7 @@
 This guide walks through building a SCUMM v6 game with Maniac Machines, using
 [Knock Knock](../tests/fixtures/knock-knock) — the smallest complete game: one
 room, one hero, one door, one joke — as the running example. Read its three
-source files alongside this page; together they are about 600 lines.
+source files alongside this page; together they are about 650 lines.
 
 Games made with the toolkit must be original works: no recreations of
 existing games, their characters, art or music.
@@ -61,7 +61,7 @@ and keys to scripts. `knockknock.scc` shows the smallest working set:
 * **`main`** is started by the engine. It points the engine at the game's
   scripts (`VAR_VERB_SCRIPT`, `VAR_SENTENCE_SCRIPT`, `VAR_CUTSCENE_START_SCRIPT`,
   `VAR_CUTSCENE_END_SCRIPT`), sets the height of the room view
-  (`setScreen(0, 144)`: rows 144-199 are left for the verbs; `setScreen(0,
+  (`setScreen(0, 176)`: rows 176-199 are left for the verbs; `setScreen(0,
   200)` gives the room the whole screen), selects a charset, creates the
   player's actor and sets `VAR_EGO`, sets up the verbs and the cursor,
   enables input (`cursorOn(); userPutOn();`) and starts the first room.
@@ -80,8 +80,11 @@ and keys to scripts. `knockknock.scc` shows the smallest working set:
   is a verb named `"%v{currentVerb} %n{hoverObj}"` (the name of the verb in
   `currentVerb`, then of the object in `hoverObj`), kept up to date by a
   script that watches the pointer with `getObjectAt` and calls `redrawVerb()`
-  when the object under it changes. Inventory and dialogue choices are verbs
-  too.
+  when the object under it changes; while it would only say "Walk to", the
+  default, it is switched off (`setVerbOff()`), so it appears when a click
+  will do something. Inventory and dialogue choices are verbs too. Size the
+  verb area to what it holds: Knock Knock's two rows (sentence line, three
+  verbs) take 24 rows of the screen.
 * **Cutscene start/end scripts** hide the cursor and block input while a
   `cutscene() { ... }` block runs, and restore them afterwards.
 * **Rooms** declare their background (`image`), walkboxes (`boxd`), charsets
@@ -195,7 +198,7 @@ speed to 0), so set them after it.
 
 ### Walkboxes
 
-Actors walk inside boxes. `write_boxes(OUT / "street.box", [Box.rect(8, 110, 312, 140)])`
+Actors walk inside boxes. `write_boxes(OUT / "street.box", [Box.rect(8, 142, 312, 172)])`
 writes the file a room uses as `boxd = "street.box";`. Boxes connect when
 they share an edge segment (the same x for vertical edges, the same y for
 horizontal ones); the route matrix between them is computed for you. A named
@@ -212,7 +215,7 @@ and let `layout_floor` produce the walkboxes and the z-planes together:
 ```python
 lamp = Image.new("P", (W, H), 0)
 street_lamp(ImageDraw.Draw(lamp), 1, 1)          # same code as the background
-floor = layout_floor((8, 110, 312, 140), [Prop((90, 128, 101, 133), lamp)])
+floor = layout_floor((8, 142, 312, 172), [Prop((90, 160, 101, 165), lamp)])
 write_boxes(OUT / "street.box", floor.boxes)
 for n, plane in enumerate(floor.zplanes, 1):
     save_zplane(plane, OUT / f"street_z{n}.bmp")
@@ -241,7 +244,7 @@ How it works, for rooms that need something else:
   at most 7.
 
 Check the result in playtests from what the engine drew: `expect actor hero
-drawn.hidden > 0` (scenery hides part of him) and `expect pixel 96 114 layer
+drawn.hidden > 0` (scenery hides part of him) and `expect pixel 96 146 layer
 background` (at that point the lamp is in front). The bridge also reports each
 actor's `walkbox` and the `zplane` the engine clips it against.
 
@@ -255,7 +258,7 @@ light this way, and the hero is lit when he stands in it:
 
 ```python
 LIGHT = (330, 300, 220)                      # red, green, blue scale; 256 = unchanged
-CONE = [(90, 14), (101, 14), (128, 140), (64, 140)]
+CONE = [(90, 46), (101, 46), (128, 172), (64, 172)]
 under = {colours of the background inside CONE} | {the hero's colours}
 first, last = pal.shade("lit", sorted(under), LIGHT)     # before saving the room image
 write_defines(OUT / "light.sch", {"LIGHT_FIRST": first, "LIGHT_LAST": last, ...})
@@ -287,13 +290,13 @@ How the engine builds the table decides what you have to provide:
   reset it, so call `setRoomShadow` in the room's entry script.
 * Actors are drawn in order of their y position, and a translucent actor
   recolours only what is drawn before it. Put it at the bottom of the room
-  view (Knock Knock's stands at y = 143, below the floor) to light everyone
+  view (Knock Knock's stands at y = 175, below the floor) to light everyone
   on the floor.
 * Generated numbers reach the scripts through a header: `write_defines`
   writes `#define`s that the `.scc` includes.
 
 Playtests see it: the translucent actor's `drawn.translucent` is true, and
-`pixel` lists it in `tinted_by` (`expect pixel 80 120 tinted_by_symbols.0
+`pixel` lists it in `tinted_by` (`expect pixel 80 152 tinted_by_symbols.0
 light`) and gives the colour shown (`rgb`).
 
 ### Text and fonts
@@ -354,7 +357,7 @@ accounts for them, so a mistake doesn't go unnoticed in the engine log.
 Rendering can be asserted too, from what the engine drew rather than from a
 screenshot: whether an actor is behind scenery (`expect actor hero
 drawn.hidden > 0`), which pose it shows (`drawn.limbs`), what is on screen at
-a point (`expect pixel 96 170 layer background`), where text is and in which
+a point (`expect pixel 96 146 layer background`), where text is and in which
 colour (`expect text ...`). `wait_until MAX EXPECTATION` runs the game until
 something happens, instead of guessing a number of frames. Knock Knock's
 playtest uses all of these.
