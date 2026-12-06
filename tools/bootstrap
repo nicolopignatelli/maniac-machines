@@ -13,6 +13,8 @@
 #   tools/bootstrap --rebuild NAME  re-run the build step of NAME (incremental make)
 #   tools/bootstrap --reset NAME    wipe NAME's sources and build it from scratch
 #   tools/bootstrap --print-hashes  download everything and print sha256s
+#   tools/bootstrap --rebuild scummvm_asan  also build the engine with
+#                                   AddressSanitizer (for tools/test --asan)
 #
 # Steps: m4 bison pkgconf cmake sdl3 freetype python fonts scummc scummvm
 
@@ -73,9 +75,12 @@ git_bot() { git -c user.name="Maniac Machines" -c user.email=noreply@maniac-mach
 
 exclude_from_git() { # dir pattern... : keep build outputs out of `git status`
 	local dir="$1"; shift
-	local pat
+	local pat exclude
+	# Ask git: in a worktree, .git is a file and the excludes live elsewhere.
+	exclude="$(git -C "$dir" rev-parse --path-format=absolute --git-path info/exclude)"
+	mkdir -p "$(dirname "$exclude")"
 	for pat in "$@"; do
-		grep -qxF "$pat" "$dir/.git/info/exclude" 2>/dev/null || echo "$pat" >> "$dir/.git/info/exclude"
+		grep -qxF "$pat" "$exclude" 2>/dev/null || echo "$pat" >> "$exclude"
 	done
 }
 
@@ -224,17 +229,10 @@ link_agent_bridge() { # dest: one symlink per file of engine/agent_bridge, stale
 	done
 }
 
-step_scummvm() {
-	unpack scummvm 'scummvm-*.patch'
-	local dir; dir="$(srcdir scummvm)"
-	# Our engine-side code lives in this repo; link each of its files into
-	# engines/scumm/agent_bridge (the patched module.mk includes its
-	# module.mk) so edits are picked up by an incremental rebuild. The
-	# directory itself is real, so build output stays in the ScummVM tree.
-	link_agent_bridge "$dir/engines/scumm/agent_bridge"
-	exclude_from_git "$dir" engines/scumm/agent_bridge .maniac-configure
-	say "building scummvm $(version_of scummvm) (SCUMM engine only)"
-	: > "$LOGS/scummvm.log"
+# Configure (only when its inputs change, so make stays incremental) and build
+# ScummVM in a source tree: build_scummvm DIR LOG REVISION [extra configure args]
+build_scummvm() {
+	local dir="$1" log="$2" rev="$3"; shift 3
 	# Only the SCUMM v0-v6 engine and the SDL3 backend; every optional
 	# library is off so nothing is picked up from the host.
 	local args=(--prefix="$PREFIX"
@@ -247,22 +245,55 @@ step_scummvm() {
 		--disable-freetype2 --disable-readline --disable-libunity --disable-gtk --disable-sndio
 		--disable-sdlnet --disable-libcurl --disable-enet --disable-discord
 		--disable-cloud --disable-taskbar --disable-tts --disable-system-dialogs --disable-updates
-		--disable-translation --disable-lua)
+		--disable-translation --disable-lua "$@")
 	local ldflags="-Wl,-rpath,$PREFIX/lib"
-	# Re-run configure only when its inputs change; otherwise make stays incremental.
 	local fingerprint="$ldflags ${args[*]}"
+	# Our engine-side code lives in this repo; link each of its files into
+	# engines/scumm/agent_bridge (the patched module.mk includes its
+	# module.mk) so edits are picked up by an incremental rebuild. The
+	# directory itself is real, so build output stays in the ScummVM tree.
+	link_agent_bridge "$dir/engines/scumm/agent_bridge"
+	exclude_from_git "$dir" engines/scumm/agent_bridge .maniac-configure
 	( cd "$dir" &&
 	  if [ ! -f config.mk ] || [ "$(cat .maniac-configure 2>/dev/null)" != "$fingerprint" ]; then
-		run_logged scummvm env LDFLAGS="$ldflags" ./configure "${args[@]}" &&
+		run_logged "$log" env LDFLAGS="$ldflags" ./configure "${args[@]}" &&
 		printf '%s' "$fingerprint" > .maniac-configure
 	  fi &&
 	  # The source tree is a git repo with our patches applied: without an
 	  # explicit revision ScummVM would call itself "<version>dirty".
-	  run_logged scummvm make -j"$JOBS" VER_REV=+maniac )
+	  run_logged "$log" make -j"$JOBS" VER_REV="$rev" )
+}
+
+step_scummvm() {
+	unpack scummvm 'scummvm-*.patch'
+	local dir; dir="$(srcdir scummvm)"
+	say "building scummvm $(version_of scummvm) (SCUMM engine only)"
+	: > "$LOGS/scummvm.log"
+	build_scummvm "$dir" scummvm +maniac
 	install -m 755 "$dir/scummvm" "$PREFIX/bin/scummvm"
 	# Themes, GUI icons, shaders and engine data, looked up in $PREFIX/share/scummvm.
 	( cd "$dir" && run_logged scummvm make install-data VER_REV=+maniac )
 }
+
+# Optional, not part of a plain `tools/bootstrap`: the same engine built with
+# AddressSanitizer, as toolchain/bin/scummvm-asan, for `tools/test --asan`.
+# Its tree is a git worktree of the scummvm tree at the same commit (our
+# patches applied), recreated when that commit changes.
+step_scummvm_asan() {
+	[ -f "$STAMPS/scummvm.built" ] || run_step scummvm
+	local src dir; src="$(srcdir scummvm)"; dir="$ROOT/build/src/scummvm-asan"
+	local head; head="$(git -C "$src" rev-parse HEAD)"
+	if [ ! -d "$dir" ] || [ "$(git -C "$dir" rev-parse HEAD 2>/dev/null)" != "$head" ]; then
+		git -C "$src" worktree remove --force "$dir" 2>/dev/null || rm -rf "$dir"
+		git -C "$src" worktree prune
+		git -C "$src" worktree add -q --detach "$dir" "$head"
+	fi
+	say "building scummvm-asan (AddressSanitizer)"
+	: > "$LOGS/scummvm_asan.log"
+	build_scummvm "$dir" scummvm_asan +asan --enable-asan
+	install -m 755 "$dir/scummvm" "$PREFIX/bin/scummvm-asan"
+}
+
 
 ALL_STEPS=(m4 bison pkgconf cmake sdl3 freetype python fonts scummc scummvm)
 

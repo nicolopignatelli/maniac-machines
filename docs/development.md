@@ -159,6 +159,22 @@ tools/test unit            # unit tests only (well under a second)
 tools/test knock-knock     # one fixture game
 ```
 
+Memory errors in the engine (an overflow corrupting the heap) show up as
+crashes now and then, far from their cause. To find them, build the engine a
+second time with AddressSanitizer and run the fixtures on it:
+
+```sh
+tools/bootstrap --rebuild scummvm_asan   # toolchain/bin/scummvm-asan (a few minutes)
+tools/test --asan                        # every fixture on it; or name some
+```
+
+A fixture fails when its engine log has an AddressSanitizer report, which
+names the faulty access and where the memory came from. Do this after
+changing the engine patches or the bridge, and when a test fails only now and
+then. (Its first run found three overflows, all from game data ScummC wrote
+for small games; see `patches/scummc-*`.) `MANIAC_ENGINE=scummvm-asan` makes
+any `tools/maniac start` use it.
+
 Ruff (pinned in `deps.lock`, installed into the toolchain's Python) lints
 every Python file with the rules in `ruff.toml`; `toolchain/bin/ruff check
 --fix .` applies its safe fixes. Repository conventions no tool checks by

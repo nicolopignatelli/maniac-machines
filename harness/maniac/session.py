@@ -71,6 +71,12 @@ class Session:
 GAME_FILES = {"scummc6.000": "scummc6", "tentacle.000": "tentacle"}
 
 
+def engine() -> str:
+    """The engine program to run: scummvm, or another build of it named by
+    MANIAC_ENGINE (tools/test --asan uses scummvm-asan)."""
+    return os.environ.get("MANIAC_ENGINE", "scummvm")
+
+
 def has_game_data(game_dir: Path) -> bool:
     return any((game_dir / f).exists() for f in GAME_FILES)
 
@@ -134,7 +140,7 @@ def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid:
 
     log = open(run / "engine.log", "wb")
     proc = subprocess.Popen(
-        [str(tool("scummvm")), f"--config={ini}", "maniac"],
+        [str(tool(engine())), f"--config={ini}", "maniac"],
         env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
         start_new_session=True,
     )

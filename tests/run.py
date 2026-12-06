@@ -5,10 +5,14 @@
   tools/test lint            Ruff on all Python (configured in ruff.toml)
   tools/test unit            unit tests only
   tools/test knock-knock     one fixture (several names may be given)
+  tools/test --asan ...      fixtures on the engine built with AddressSanitizer
+                             (tools/bootstrap --rebuild scummvm_asan); a memory
+                             error the engine makes fails its fixture
 """
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import time
@@ -21,6 +25,14 @@ FIXTURES = TESTS / "fixtures"
 OUT = ROOT / "build" / "tests"
 MANIAC = str(ROOT / "tools" / "maniac")
 RUFF = str(ROOT / "toolchain" / "bin" / "ruff")
+CURRENT_LOG = ROOT / "runs" / "current" / "engine.log"
+
+
+def asan_report() -> str | None:
+    """The AddressSanitizer report in the last session's engine log, if any."""
+    log = CURRENT_LOG.read_text(errors="replace") if CURRENT_LOG.is_file() else ""
+    i = log.find("ERROR: AddressSanitizer")
+    return log[i:i + 3000] if i >= 0 else None
 
 
 def run_lint() -> bool:
@@ -56,24 +68,41 @@ def run_fixture(fixture: Path) -> bool:
     if not _step([MANIAC, "start", str(out)], "maniac start"):
         return False
     try:
-        proc = subprocess.run([MANIAC, "play", str(fixture / "playtest.txt")],
-                              capture_output=True, text=True)
-        if proc.returncode != 0:
-            print("  FAIL playtest")
-            for line in (proc.stdout + proc.stderr).rstrip().splitlines():
-                print(f"    {line}")
-            return False
-        # A fixture may check more than a playtest can, on the same session:
-        # check.py is test code and may use the harness's internals.
-        check = fixture / "check.py"
-        if check.is_file():
-            return _step([sys.executable, "-s", str(check)], "check.py")
-        return True
+        ok = _play(fixture)
     finally:
         subprocess.run([MANIAC, "stop"], capture_output=True)
+    if os.environ.get("MANIAC_ENGINE") and (report := asan_report()):
+        print("  FAIL the engine made a memory error (AddressSanitizer):")
+        for line in report.splitlines()[:40]:
+            print(f"    {line}")
+        return False
+    return ok
+
+
+def _play(fixture: Path) -> bool:
+    """Replay the fixture's playtest, then its check.py if it has one."""
+    proc = subprocess.run([MANIAC, "play", str(fixture / "playtest.txt")], capture_output=True, text=True)
+    if proc.returncode != 0:
+        print("  FAIL playtest")
+        for line in (proc.stdout + proc.stderr).rstrip().splitlines():
+            print(f"    {line}")
+        return False
+    # A fixture may check more than a playtest can, on the same session:
+    # check.py is test code and may use the harness's internals.
+    check = fixture / "check.py"
+    if check.is_file():
+        return _step([sys.executable, "-s", str(check)], "check.py")
+    return True
 
 
 def main(argv: list[str]) -> int:
+    if "--asan" in argv:
+        argv = [a for a in argv if a != "--asan"]
+        if not (ROOT / "toolchain" / "bin" / "scummvm-asan").is_file():
+            print("no AddressSanitizer engine: run tools/bootstrap --rebuild scummvm_asan")
+            return 2
+        os.environ["MANIAC_ENGINE"] = "scummvm-asan"
+        argv = argv or [f.name for f in sorted(FIXTURES.iterdir()) if (f / "playtest.txt").is_file()]
     fixtures = sorted(p for p in FIXTURES.iterdir() if (p / "playtest.txt").is_file())
     names = {f.name for f in fixtures} | {"lint", "unit"}
     wanted = argv or ["lint", "unit"] + [f.name for f in fixtures]

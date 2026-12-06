@@ -5,6 +5,7 @@ tools/test                 # lint, unit tests, then every fixture
 tools/test lint            # Ruff on all Python (rules in ruff.toml)
 tools/test unit            # unit tests only
 tools/test knock-knock     # one fixture (several names may be given)
+tools/test --asan          # fixtures on the AddressSanitizer engine (see docs/development.md)
 ```
 
 `tools/test` exits 0 when everything passes and stops any running `maniac`
