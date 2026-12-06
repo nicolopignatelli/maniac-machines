@@ -130,6 +130,14 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
         if got != int(args[-1]):
             raise ExpectationFailed(f"expected object {ref} in state {args[-1]}, got {got}")
         return f"state {ref} == {got}"
+    if kind in ("offered", "not_offered"):
+        # expect offered TEXT: a visible verb shows TEXT (a dialogue line)
+        want = " ".join(args[1:])
+        if bool(g.shown_verbs(want)) != (kind == "offered"):
+            shown = [v["name"] for v in g.state()["verbs"] if v["mode"] == "visible" and v["name"]]
+            raise ExpectationFailed(f"expected {want!r} {'' if kind == 'offered' else 'not '}to be offered; "
+                                    f"on screen: {shown}")
+        return f"{kind} {want!r}"
     if kind == "idle":
         if not g.state()["flags"]["idle"]:
             raise ExpectationFailed("expected the game to be idle (player in control)")
@@ -158,7 +166,7 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
         _, field, op, want = _condition(args[1:], "text FIELD [OP] VALUE", ref_needed=False)
         return _check_field("text", g.state()["text"], field, op, want)
     raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, printed, "
-                            "state, actor, verb, object, pixel, text, game, idle, warned)")
+                            "state, offered, not_offered, actor, verb, object, pixel, text, game, idle, warned)")
 
 
 class Transcript:

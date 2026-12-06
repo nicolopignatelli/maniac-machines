@@ -88,7 +88,7 @@ arguments before running a command, and a reply's error says what was wrong.
 | `mouse X Y` | `x y` | Queues a pointer move (screen coordinates). |
 | `click X Y [right]` | `x y` | Queues a move, then a press + release on the following frame. |
 | `click_room X Y [right]` | `x y` | Same, in room coordinates (accounts for scrolling and the verb bar offset). |
-| `click_object ID [right]` | `x y` | Clicks the centre of an object's hotspot or an actor's body. Errors if not in the room or off screen. |
+| `click_object ID [right]` | `x y` | Clicks the centre of an object or an actor's body; an object not in the room (an inventory item) where a visible verb shows its picture. Errors if neither, or off screen. |
 | `click_verb ID` | `x y` | Clicks the centre of a visible verb. |
 | `key KEY` |  | Single character, or `esc enter space tab backspace f1..f12`. |
 | `var N` | `var value` | Global SCUMM variables. |
@@ -117,8 +117,9 @@ arguments before running a command, and a reply's error says what was wrong.
   Also `mode` (`visible`, `dimmed`, or `hidden`, which includes verbs put
   away with `saveVerbs`), `rect` in screen coordinates, `highlighted` (the
   pointer is on it, so it is drawn in `hicolor`), the colours `color`,
-  `hicolor`, `dimcolor`, `bkcolor`, its `charset`, `key` and `image` (an
-  image verb rather than text).
+  `hicolor`, `dimcolor`, `bkcolor`, its `charset`, `key`, `image` (an
+  image verb rather than text) and `object`: the object whose picture an
+  image verb shows (an inventory slot's item; 0 for other verbs).
 
 ### Idle
 

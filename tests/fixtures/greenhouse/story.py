@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Greenhouse: water the roses before the gardener's tea break ends.
+
+A test fixture for what the story layer offers beyond Knock Knock: the
+classic verb grid, an inventory (an item carried from the start, one lying
+in a room, ones given by actions), two-object verbs (Use ... with,
+Give ... to), a dialogue graph, two rooms with exits, a condition and a
+game action written in ScummC."""
+
+from maniac.story import (
+    GIVE,
+    LOOK_AT,
+    OPEN,
+    TALK_TO,
+    USE,
+    Cursor,
+    Game,
+    VerbGrid,
+    action,
+    end_game,
+    give,
+    is_state,
+    not_,
+    place,
+    say,
+    set_flag,
+    set_state,
+    take,
+    talk,
+    when,
+)
+
+game = Game("Greenhouse", font="text", interface=VerbGrid(), cursor=Cursor("cursor.bmp", hotspot=(7, 7)))
+
+hero = game.actor("hero", "you", costume="hero", walk_speed=(4, 2))
+gardener = game.actor("gardener", "the gardener", costume="gardener", talk_color=10)
+game.player = hero
+
+note = game.item("note", "the note", carried=True)
+key = game.item("key", "the key")
+gloves = game.item("gloves", "the gloves")
+can = game.item("can", "the watering can")
+glad = game.flag("gardenerHasGloves")
+key_given = game.flag("keyGiven")
+waterings = game.counter("waterings")
+
+note.look("Water the roses. The key is with me. - G.")
+key.look("A small brass key.")
+gloves.look("Gardening gloves, a bit muddy.")
+can.look("Full of water.")
+
+# -- the shed --------------------------------------------------------------------------
+shed = game.room("Shed", scene="shed")
+garden = game.room("Garden", scene="garden")
+
+cabinet = shed.object("cabinet", "the cabinet", states=["locked", "open"])
+cabinet.on(LOOK_AT, when(is_state(cabinet, "open"), say("Empty now."), otherwise=say("Locked.")))
+cabinet.on(OPEN, when(is_state(cabinet, "open"), say("It is open."), otherwise=say("It's locked.")))
+key.on(USE, cabinet,
+       set_state(cabinet, "open"), take(key), give(gloves), say("The gloves were inside."))
+shed.exit("door", "the door", to=garden, at="from_shed")
+
+# -- the garden -------------------------------------------------------------------------
+garden.on_enter(place(gardener, "gardener"))
+garden.exit("shed_door", "the shed", to=shed, at="from_garden")
+garden.item(can)
+flowerbed = garden.object("flowerbed", "the roses", look="Thirsty roses.")
+
+
+@action(changes=[waterings])
+def water(times):
+    """Pour: written in ScummC, counted in `waterings`."""
+    return "\n".join([f"waterings += {times};", "egoSay(\"Glug.\");", "waitForMessage();"])
+
+
+can.on(USE, flowerbed, water(1),
+       when(glad, say("That's them done."), end_game("THE END"),
+            otherwise=say("The gardener should see this.")))
+
+chat = game.dialogue("chat")
+hello = chat.node("hello")
+hello.option("Who are you?", say("The gardener. On my tea break.", by=gardener), once=True)
+hello.option("Can I help?", to="help")
+hello.option("Bye.", end=True)
+help_ = chat.node("help")
+help_.option("What needs doing?", say("Water the roses. My gloves are in the shed cabinet.", by=gardener))
+help_.option("I'll need the key.", say("Here.", by=gardener), give(key), set_flag(key_given),
+             when=not_(key_given))
+help_.option("Back.", to="hello", say=False)
+gardener.on(TALK_TO, talk(chat))
+gloves.on(GIVE, gardener, take(gloves), set_flag(glad), say("Thank you!", by=gardener))
+
+game.start(shed, at="start")

@@ -19,6 +19,8 @@ from maniac.story import (
     StoryError,
     VerbGrid,
     VerbRow,
+    cutscene,
+    describe,
     end_game,
     give,
     go_to,
@@ -26,6 +28,7 @@ from maniac.story import (
     say,
     set_flag,
     set_state,
+    take,
     talk,
     when,
 )
@@ -93,6 +96,18 @@ class ModelTest(unittest.TestCase):
     def test_game_text_is_checked(self):
         with self.assertRaisesRegex(StoryError, "not allowed"):
             say('He said "hi"')
+
+    def test_describe(self):
+        game, hero, hall = small_game()
+        garden = game.room("Garden")
+        hall.exit("door", "the door", to=garden, at="start")
+        key = game.item("key", "the key")
+        hall.item(key)
+        key.on(LOOK_AT, say("Brass."))
+        text = describe(game)
+        self.assertIn("Test: starts in Hall at start, player hero", text)
+        self.assertIn('exit door "the door" at door -> Garden.start', text)
+        self.assertIn('item key "the key" (in Hall)\n    Look at: player says "Brass."', text)
 
     def test_presets_fit_the_screen(self):
         row = VerbRow([WALK_TO, LOOK_AT, USE]).layout(has_items=False)
@@ -166,7 +181,7 @@ class CompilerTest(unittest.TestCase):
     def test_custom_actions_declare_what_they_touch(self):
         from maniac.story import action
         game, _, hall = small_game()
-        rung = game.flag("rung")
+        game.flag("rung")
         lamp = hall.object("window", "the window")
 
         @action()
@@ -206,6 +221,21 @@ class CompilerTest(unittest.TestCase):
         story = (self.out / "story.scc").read_text()
         self.assertIn("if(vrb == Use) libResult = Prep", story)
         self.assertNotIn("if(obj == Items::key && vrb == Use) libResult = 0;", story)
+
+    def test_an_item_takes_itself_last(self):
+        # The engine stops an item's scripts when it leaves the inventory.
+        game, hero, hall = small_game()
+        key = game.item("key", "the key", carried=True)
+        door = hall.object("door", "the door", states=["closed", "open"])
+        key.on(USE, door, take(key), set_state(door, "open"))
+        compile_story(game, self.out)
+        items = (self.out / "items.scc").read_text()
+        self.assertLess(items.index("setObjectState(Hall::door, 1);"), items.index("setObjectOwner(Items::key, 0);"))
+        game2, _, hall2 = small_game()
+        key2 = game2.item("key", "the key", carried=True)
+        door2 = hall2.object("door", "the door", states=["closed", "open"])
+        key2.on(USE, door2, cutscene(take(key2), say("Gone.")))
+        self.assertIn("would stop the handler there", self.errors(game2))
 
     def test_dialogue_code(self):
         game, hero, hall = small_game()

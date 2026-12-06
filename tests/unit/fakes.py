@@ -24,15 +24,16 @@ SYMBOLS = Symbols([
 class FakeBridge:
     """Answers state() like the bridge would in room 1."""
 
-    def __init__(self, objects=None, actors=None, verbs=None):
-        self.objs = [{"id": i, "name": n} for i, n in (objects or {}).items()]
+    def __init__(self, objects=None, actors=None, verbs=None, inventory=None, untouchable=()):
+        self.objs = [{"id": i, "name": n, "untouchable": i in untouchable} for i, n in (objects or {}).items()]
         self.actors = actors or []
         self.verbs = verbs or []
+        self.inventory = [{"id": i, "name": n, "ego": True} for i, n in (inventory or {}).items()]
         self.sent = []
 
     def state(self):
         return {"room": 1, "objects": self.objs, "actors": self.actors, "verbs": self.verbs,
-                "inventory": []}
+                "inventory": self.inventory}
 
     def command(self, line):
         self.sent.append(line)

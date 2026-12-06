@@ -205,11 +205,11 @@ class VerbGrid(Interface):
     and the inventory on the right, with arrows to scroll it."""
     verbs: list[Verb] = field(default_factory=lambda: list(CLASSIC_VERBS))
     columns: int = 3
-    column_width: int = 64
+    column_width: int = 72
     line_height: int = 13
     inv_columns: int = 2
     inv_rows: int = 2
-    slot_size: tuple[int, int] = (48, 20)
+    slot_size: tuple[int, int] = (40, 20)
     colors: Colors = field(default_factory=Colors)
 
     def layout(self, has_items: bool) -> Layout:
@@ -968,3 +968,103 @@ def load(path: str | Path) -> Game:
     if not isinstance(game, Game):
         raise StoryError(f"{path.name} must define `game = Game(...)`")
     return game
+
+
+def _act(a: Action) -> str:
+    """One line for an action, for `describe`."""
+    def name(x) -> str:
+        if isinstance(x, Point):
+            return f"{x.room.name}.{x.name}"
+        return getattr(x, "name", None) or str(x)
+    if isinstance(a, Say):
+        return f'{a.by.name if a.by else "player"} says "{a.text}"'
+    if isinstance(a, WalkTo):
+        return f"{a.actor.name if a.actor else 'player'} walks to {name(a.to)}"
+    if isinstance(a, Place):
+        return f"{a.actor.name} {'to ' + name(a.at) if a.at else 'leaves'}"
+    if isinstance(a, SetState):
+        return f"{a.obj.name} -> {a.state}"
+    if isinstance(a, SetFlag):
+        return f"{a.flag.name} = {a.value}"
+    if isinstance(a, SetCounter):
+        return f"{a.counter.name} {'+=' if a.relative else '='} {a.value}"
+    if isinstance(a, Give):
+        return f"player gets {a.item.name}"
+    if isinstance(a, Take):
+        return f"player loses {a.item.name}"
+    if isinstance(a, GoTo):
+        return f"go to {a.room.name}.{a.at}"
+    if isinstance(a, Cutscene):
+        return "cutscene: " + "; ".join(_act(x) for x in a.actions)
+    if isinstance(a, When):
+        out = f"if {_cond_text(a.cond)}: " + "; ".join(_act(x) for x in a.then)
+        return out + (" else: " + "; ".join(_act(x) for x in a.otherwise) if a.otherwise else "")
+    if isinstance(a, Talk):
+        return f"dialogue {a.dialogue.name}"
+    if isinstance(a, EndGame):
+        return f'the end ("{a.text}")'
+    if isinstance(a, Custom):
+        return f"{a.name}() [changes: {', '.join(name(x) for x in a.changes) or '-'}]"
+    return type(a).__name__.lower()
+
+
+def _cond_text(c: Condition) -> str:
+    if isinstance(c, FlagIs):
+        return c.flag.name
+    if isinstance(c, Has):
+        return f"has {c.item.name}"
+    if isinstance(c, InState):
+        return f"{c.obj.name} is {c.state}"
+    if isinstance(c, CounterIs):
+        return f"{c.counter.name} {c.op} {c.value}"
+    if isinstance(c, Not):
+        return f"not {_cond_text(c.cond)}"
+    joiner = " and " if isinstance(c, All) else " or "
+    return "(" + joiner.join(_cond_text(x) for x in c.conds) + ")"  # type: ignore[attr-defined]
+
+
+def describe(game: Game) -> str:
+    """The story at a glance: what `maniac describe` prints."""
+    out = [f"{game.title}: starts in {game.start_room.name if game.start_room else '?'}"
+           + (f" at {game.start_at}" if game.start_at else "")
+           + f", player {game.player.name if game.player else '?'}",
+           f"verbs: {', '.join(v.label for v in game.verbs)}"]
+    if game.flags or game.counters:
+        out.append("flags: " + ", ".join(f.name for f in game.flags)
+                   + ("; counters: " + ", ".join(c.name for c in game.counters) if game.counters else ""))
+
+    def handlers(thing: Thing, ind: str) -> list[str]:
+        lines = []
+        for h in thing.handlers:
+            what = h.verb.label + (f" {h.verb.prep} {h.target.name}" if h.target else "")
+            lines.append(f"{ind}{what}: " + "; ".join(_act(a) for a in h.actions))
+        return lines
+
+    for room in game.rooms:
+        out.append(f"room {room.name} (scene {room.scene})")
+        if room.entry:
+            out.append("    on enter: " + "; ".join(_act(a) for a in room.entry))
+        for obj in room.objects:
+            kind = "item" if obj.item else ("exit" if obj.exit_to else "object")
+            states = f" states {'/'.join(obj.states)}" if obj.item is None and obj.states != ["default"] else ""
+            goes = f" -> {obj.exit_to[0].name}.{obj.exit_to[1]}" if obj.exit_to else ""
+            out.append(f"    {kind} {obj.name} \"{obj.label}\" at {obj.area}{states}{goes}")
+            if obj.item is None and not obj.exit_to:
+                out += handlers(obj, "        ")
+    for item in game.items:
+        where = "carried" if item.carried else (f"in {item.lying.room.name}" if item.lying else "given by an action")
+        out.append(f"item {item.name} \"{item.label}\" ({where})")
+        out += handlers(item, "    ")
+    for actor in game.actors:
+        out.append(f"actor {actor.name} \"{actor.label}\"" + (f" costume {actor.costume}" if actor.costume else ""))
+        out += handlers(actor, "    ")
+    for d in game.dialogues:
+        out.append(f"dialogue {d.name}")
+        for n in d.nodes:
+            out.append(f"    node {n.name}")
+            for o in n.options:
+                flags = ("once " if o.once else "") + (f"when {_cond_text(o.when)} " if o.when else "")
+                goes = " -> end" if o.to == "" else (f" -> {o.to}" if o.to else "")
+                acts = "; ".join(_act(a) for a in o.actions)
+                out.append(f"        {flags}\"{o.text}\"{goes}" + (f": {acts}" if acts else ""))
+    return "\n".join(out)

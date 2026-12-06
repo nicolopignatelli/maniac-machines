@@ -50,6 +50,14 @@ class Symbols:
     def __bool__(self) -> bool:
         return bool(self.entries)
 
+    def every(self, kinds: str | tuple[str, ...], ref: str) -> list[dict]:
+        """Every symbol called `ref` (or `Room::ref`) of one of `kinds`."""
+        if isinstance(kinds, str):
+            kinds = (kinds,)
+        want_room, _, name = ref.rpartition("::")
+        hits = [e for k in kinds for e in self._by_name.get((k, name), [])]
+        return [e for e in hits if e.get("room") == want_room] if want_room else hits
+
     def lookup(self, kinds: str | tuple[str, ...], ref: str, room: str | None = None) -> dict | None:
         """The symbol called `ref` (or `Room::ref`) of one of `kinds`, or None.
 

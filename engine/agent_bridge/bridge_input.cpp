@@ -29,6 +29,7 @@
 #include "scumm/gfx.h"
 #include "scumm/object.h"
 #include "scumm/scumm.h"
+#include "scumm/verbs.h"
 
 namespace Scumm {
 
@@ -116,7 +117,17 @@ bool AgentBridge::objectScreenCenter(int obj, int &x, int &y, Common::String &er
 			if (_vm->_objs[i].obj_nr == obj)
 				break;
 		if (i >= _vm->_numLocalObjects) {
-			err = Common::String::format("object %d is not in the current room", obj);
+			// Not in the room: an inventory item, clicked where a verb shows
+			// its picture (setVerbObject records the object in imgindex).
+			for (int slot = 1; slot < _vm->_numVerbs; slot++) {
+				const VerbSlot &v = _vm->_verbs[slot];
+				if (v.type == kImageVerbType && v.imgindex == obj && v.curmode == 1 && !v.saveid) {
+					x = (v.curRect.left + v.curRect.right) / 2;
+					y = (v.curRect.top + v.curRect.bottom) / 2;
+					return true;
+				}
+			}
+			err = Common::String::format("object %d is not in the current room nor shown by a verb", obj);
 			return false;
 		}
 		const ObjectData &od = _vm->_objs[i];

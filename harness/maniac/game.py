@@ -103,10 +103,21 @@ class Game:
         return hit["id"] if hit else None
 
     def object_id(self, ref: str) -> int:
-        """An object or actor of the current room: number, symbol or display name."""
+        """An object or actor of the current room: number, symbol or display name.
+
+        When several objects share the symbol (an item lying in a room and
+        the same item in the inventory), the one the player can reach wins:
+        a touchable object in the room, else one the player carries."""
         if ref.lstrip("-").isdigit():
             return int(ref)
         st = self.state()
+        hits = self.symbols.every(("object", "actor"), ref)
+        if len(hits) > 1:
+            ids = {h["id"] for h in hits}
+            reachable = [o["id"] for o in st["objects"] if o["id"] in ids and not o["untouchable"]]
+            reachable += [i["id"] for i in st["inventory"] if i["id"] in ids and i["ego"]]
+            if reachable:
+                return reachable[0]
         sym = self._symbol(("object", "actor"), ref, self.room_name(st))
         if sym is not None:
             return sym
@@ -141,6 +152,13 @@ class Game:
         if sym is not None:
             return sym
         return _by_display_name(self.state()["verbs"], ref, "verb")["id"]
+
+    def shown_verbs(self, text: str) -> list[dict]:
+        """The visible verbs showing `text` (ignoring case and surrounding
+        spaces): a dialogue line on offer, a verb button."""
+        want = text.strip().lower()
+        return [v for v in self.state()["verbs"]
+                if v["mode"] == "visible" and v["name"].strip().lower() == want]
 
     def number(self, kinds, ref: str) -> int:
         """A variable, bit variable, room, script... given by number or symbol."""

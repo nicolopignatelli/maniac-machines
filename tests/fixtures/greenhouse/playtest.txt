@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Greenhouse walkthrough: inventory, two-object verbs, a dialogue, two rooms.
+# Run alone: tools/test greenhouse
+
+wait_idle 300
+expect room Shed
+expect has note
+expect verb Give mode visible               # the classic grid
+expect verb InvSlot0 mode visible           # the note's icon
+
+# An item in the inventory: Look at, then the note.
+click_verb LookAt
+click_object note
+wait_idle 500
+expect said "The key is with me"
+
+# Using the carried note waits for a second object: "Use note with".
+click_verb Use
+click_object note
+wait_until 10 verb SentenceLine name "Use the note with"
+click_object cabinet
+wait_idle 1000
+expect said "That doesn't do anything."
+expect verb SentenceLine name "Walk to the cabinet"  # back to Walk to; the pointer is on the cabinet
+
+# The cabinet is locked.
+click_verb Open
+click_object cabinet
+wait_idle 1000
+expect said "It's locked."
+
+# Through the door to the garden.
+click_object door
+wait_idle 1000
+expect room Garden
+expect actor gardener in_room true
+
+# The watering can lies on the grass.
+click_verb PickUp
+click_object can
+wait_idle 1000
+expect has can
+expect state Garden::can 0
+
+# Talk to the gardener: a dialogue of lines to pick from.
+click_verb TalkTo
+click_object gardener
+wait_idle 1000
+expect verb Give mode hidden                # the verbs make way for the lines
+choose "Who are you?"
+wait_idle 1000
+expect said "On my tea break"
+expect bitvar chat_said1 1
+expect not_offered "Who are you?"     # said once, not offered again
+choose "Can I help?"
+wait_idle 1000
+choose "I'll need the key."
+wait_idle 1000
+expect has key
+expect not_offered "I'll need the key."
+choose "Back."
+wait_idle 1000
+choose "Bye."
+wait_idle 1000
+expect verb Give mode visible               # the verbs are back
+
+# The key opens the cabinet in the shed, with the gloves inside.
+click_object shed_door
+wait_idle 1000
+expect room Shed
+click_verb Use
+click_object key
+click_object cabinet
+wait_idle 2000
+expect state cabinet 1
+expect lacks key
+expect has gloves
+
+# Give the gloves to the gardener, then water the roses.
+click_object door
+wait_idle 1000
+click_verb Give
+click_object gloves
+wait_until 10 verb SentenceLine name "Give the gloves to"
+click_object gardener
+wait_idle 1000
+expect said "Thank you!"
+expect bitvar gardenerHasGloves 1
+click_verb Use
+click_object can
+click_object flowerbed
+wait_idle 2000
+expect said "Glug."
+expect var waterings 1
+expect printed "THE END"
+expect bitvar theEnd 1
+expect idle

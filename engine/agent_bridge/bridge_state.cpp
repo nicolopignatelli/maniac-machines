@@ -110,7 +110,11 @@ void AgentBridge::writeVerbs(JsonWriter &w) const {
 			.field("key", (int)v.key);
 		w.key("rect").beginArray().value((int)v.curRect.left).value((int)v.curRect.top)
 			.value((int)v.curRect.width()).value((int)v.curRect.height()).endArray();
-		w.field("image", v.type == kImageVerbType).field("highlighted", _vm->_verbMouseOver == slot)
+		// An image verb set with setVerbObject shows that object (an inventory
+		// item, usually): the engine keeps its number in imgindex.
+		w.field("image", v.type == kImageVerbType)
+			.field("object", v.type == kImageVerbType ? (int)v.imgindex : 0)
+			.field("highlighted", _vm->_verbMouseOver == slot)
 			.field("color", (int)v.color).field("hicolor", (int)v.hicolor).field("dimcolor", (int)v.dimcolor)
 			.field("bkcolor", (int)v.bkcolor).field("charset", (int)v.charset_nr).field("center", v.center)
 			.endObject();

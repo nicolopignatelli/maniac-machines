@@ -8,7 +8,7 @@ from fakes import SYMBOLS, FakeBridge
 
 from maniac.bridge import BridgeError
 from maniac.game import Game, declare_idle, translate
-from maniac.playtest import check_expect
+from maniac.playtest import ExpectationFailed, check_expect
 from maniac.symbols import Symbols
 
 
@@ -77,6 +77,37 @@ class GameNamesTest(unittest.TestCase):
         self.assertEqual(check_expect(self.g, ["bitvar", "introDone", "1"], [], []), "bitvar introDone == 1")
         self.assertIn("bitvar 0", self.b.sent)
 
+
+class SharedNamesTest(unittest.TestCase):
+    """An item lying in a room and the same item carried share a name; the
+    one the player can reach is meant."""
+    SYMBOLS = Symbols(SYMBOLS.entries + [
+        {"type": "object", "name": "key", "id": 21, "room": "Street"},
+        {"type": "object", "name": "key", "id": 40, "room": "Items"},
+    ])
+
+    def test_the_key_on_the_floor_until_it_is_picked_up(self):
+        lying = Game(FakeBridge({21: "the key"}), self.SYMBOLS)
+        self.assertEqual(lying.object_id("key"), 21)
+        carried = Game(FakeBridge({21: "the key"}, inventory={40: "the key"}, untouchable={21}), self.SYMBOLS)
+        self.assertEqual(carried.object_id("key"), 40)
+        self.assertEqual(carried.object_id("Street::key"), 21)
+
+
+class DialogueLinesTest(unittest.TestCase):
+    def setUp(self):
+        self.g = Game(FakeBridge(verbs=[
+            {"id": 64, "name": "Who are you? ", "mode": "visible"},
+            {"id": 65, "name": "Bye.", "mode": "hidden"},       # an old line, put away
+        ]))
+
+    def test_lines_on_offer(self):
+        self.assertEqual([v["id"] for v in self.g.shown_verbs("who are you?")], [64])
+        self.assertEqual(self.g.shown_verbs("Bye."), [])
+        self.assertEqual(check_expect(self.g, ["offered", "Who", "are", "you?"], [], []), "offered 'Who are you?'")
+        check_expect(self.g, ["not_offered", "Bye."], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "on screen: \\['Who are you\\? '\\]"):
+            check_expect(self.g, ["offered", "Bye."], [], [])
 
 
 class DeclareIdleTest(unittest.TestCase):

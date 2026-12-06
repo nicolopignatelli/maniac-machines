@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from .bridge import Bridge
+from .bridge import Bridge, BridgeError
 from .game import Game, declare_idle, translate
 from .session import Session
 from .symbols import Symbols
@@ -41,11 +41,22 @@ class Driver:
 
     def run(self, line: str) -> dict:
         """Execute one command line: names become numbers (maniac.game), and
-        `screenshot [PATH]` also writes an upscaled copy."""
-        toks = translate(self.game, shlex.split(line))
+        `screenshot [PATH]` also writes an upscaled copy; `choose TEXT`
+        clicks the dialogue line (any visible verb) showing TEXT."""
+        toks = shlex.split(line)
+        if toks and toks[0] == "choose":
+            return self.choose(" ".join(toks[1:]))
+        toks = translate(self.game, toks)
         if toks and toks[0] == "screenshot":
             return self.screenshot(Path(toks[1]) if len(toks) > 1 else None)
         return self.game.command(shlex.join(toks))
+
+    def choose(self, text: str) -> dict:
+        shown = self.game.shown_verbs(text)
+        if not shown:
+            offered = [v["name"] for v in self.game.state()["verbs"] if v["mode"] == "visible" and v["name"]]
+            raise BridgeError(f"no visible line {text!r}; on screen: {offered}")
+        return self.game.command(f"click_verb {shown[0]['id']}")
 
     def screenshot(self, path: Path | None = None) -> dict:
         """PATH.png upscaled for viewing, PATH@1x.png at native resolution;

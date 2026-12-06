@@ -137,6 +137,17 @@ class Compiler:
             self.error(str(e), g.where)
             return
         lay = self.layout
+        w, h = st.SCREEN
+        spots = [("the sentence line", lay.sentence)] + [(f"the verb {b.verb.label!r}", (b.x, b.y))
+                                                         for b in lay.buttons]
+        spots += [("an inventory slot", (x + lay.slot_size[0] - 1, y + lay.slot_size[1] - 1))
+                  for x, y in lay.slots]
+        spots += [("an inventory arrow", xy) for xy in (lay.arrows or ())] if lay.slots else []
+        spots += [("a dialogue line", xy) for xy in lay.lines]
+        for what, (x, y) in spots:
+            if not (0 <= x < w and lay.view_height <= y < h):
+                self.error(f"the interface puts {what} at ({x}, {y}), outside the panel under the room "
+                           f"(rows {lay.view_height}-{h - 1})", g.where)
         if len(lay.slots) > 16:
             self.error(f"the interface has {len(lay.slots)} inventory slots; the library has 16", g.where)
         for room in g.rooms:
@@ -169,8 +180,9 @@ class Compiler:
                 self.error(f"item {item.name} lies in {item.lying.room.name} and is taken with Pick up, "
                            f"which the interface doesn't have", item.where)
             room = item.lying.room if item.lying else None
-            for h in item.handlers:
+            for h in self.handlers_of(item):
                 self.check_actions(h.actions, room, "handler")
+                self.check_own_take(item, h.actions)
         for actor in g.actors:
             for h in actor.handlers:
                 self.check_actions(h.actions, None, "handler")
@@ -258,6 +270,39 @@ class Compiler:
                 self.error("talk can't start a dialogue from inside one; use the node's lines", a.where)
             elif isinstance(a, st.Custom):
                 self.check_custom(a)
+
+    def check_own_take(self, item: st.Item, actions: list[st.Action]) -> None:
+        """take(item) in the item's own handler stops that handler (the
+        engine ends an object's scripts when it leaves the inventory), so it
+        is moved to the end; inside a cutscene or a condition it can't be."""
+        def nested(acts):
+            for a in acts:
+                if isinstance(a, st.Take) and a.item is item:
+                    return a
+                if isinstance(a, st.Cutscene):
+                    found = nested(a.actions)
+                elif isinstance(a, st.When):
+                    found = nested(a.then) or nested(a.otherwise)
+                else:
+                    continue
+                if found:
+                    return found
+            return None
+        for a in actions:
+            inner = nested(a.actions) if isinstance(a, st.Cutscene) else (
+                nested(a.then) or nested(a.otherwise) if isinstance(a, st.When) else None)
+            if inner:
+                self.error(f"take({item.name}) in a cutscene or condition of {item.name}'s own handler "
+                           f"would stop the handler there (the engine ends an item's scripts when it "
+                           f"leaves the inventory); put take({item.name}) at the handler's top level", inner.where)
+
+    @staticmethod
+    def take_last(thing: st.Thing, actions: list[st.Action]) -> list[st.Action]:
+        """An item's own handler takes the item last: see check_own_take."""
+        if not isinstance(thing, st.Item):
+            return actions
+        own = [a for a in actions if isinstance(a, st.Take) and a.item is thing]
+        return [a for a in actions if a not in own] + own
 
     def check_custom(self, a: st.Custom) -> None:
         declared = {id(x) for x in a.needs + a.changes}
@@ -432,10 +477,10 @@ class Compiler:
             pairs = [h for h in hs if h.target is not None]
             for h in pairs:
                 out.append(f"{ind}    if(objB == {self.ref(h.target)}) {{" + (f"  // {h.where}" if h.where else ""))
-                out += self.emit(h.actions, room, ind + "        ")
+                out += self.emit(self.take_last(thing, h.actions), room, ind + "        ")
                 out += [f"{ind}        return;", f"{ind}    }}"]
             if single:
-                actions = [a for h in single for a in h.actions]
+                actions = self.take_last(thing, [a for h in single for a in h.actions])
                 where = next((h.where for h in single if h.where), None)
                 if pairs:
                     out.append(f"{ind}    unless(objB) {{" + (f"  // {where}" if where else ""))

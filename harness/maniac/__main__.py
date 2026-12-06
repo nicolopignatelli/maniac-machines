@@ -2,6 +2,7 @@
 """maniac: command-line harness for agents building SCUMM games.
 
   maniac build GAME_DIR [-o OUT]                  compile a game's sources to SCUMM data
+  maniac describe GAME_DIR                        the game's story.py at a glance
   maniac start GAME_DIR [--window] [--realtime]   launch a game session (builds sources first)
   maniac do CMD [CMD ...]                         send bridge commands (one per arg)
   maniac look [--shot]                            compact summary of the state and what is drawn
@@ -19,6 +20,7 @@ import json
 import sys
 from pathlib import Path
 
+from . import story
 from .bridge import BridgeError, EngineFatal
 from .build import BuildError, build
 from .driver import SHOT_SCALE, drive
@@ -36,6 +38,9 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("build", help="compile a game directory (.scc, .scost, assets.py)")
     sp.add_argument("game_dir", type=Path)
     sp.add_argument("-o", "--out", type=Path, help="output dir (default: build/games/NAME)")
+
+    sp = sub.add_parser("describe", help="print a game's story (story.py) at a glance")
+    sp.add_argument("game_dir", type=Path)
 
     sp = sub.add_parser("start", help="launch a game session")
     sp.add_argument("game_dir", type=Path, help="compiled game data, or a source dir to build first")
@@ -65,10 +70,13 @@ def main(argv: list[str] | None = None) -> int:
             r = build(a.game_dir, a.out)
             print(json.dumps({"ok": True, "out_dir": str(r.out_dir), "steps": r.steps, "warnings": r.warnings}))
             return 0
+        if a.cmd == "describe":
+            print(story.describe(story.load(a.game_dir / "story.py")))
+            return 0
         if a.cmd == "start":
             game_dir = a.game_dir
             # Compiled game data runs as is; a directory of sources is built first.
-            if not has_game_data(game_dir) and any(game_dir.glob("*.scc")):
+            if not has_game_data(game_dir) and (any(game_dir.glob("*.scc")) or (game_dir / "story.py").is_file()):
                 game_dir = build(game_dir).out_dir
             s = start(game_dir, headless=not a.window, realtime=a.realtime, gameid=a.gameid)
             with s.bridge() as b:
@@ -107,6 +115,9 @@ def main(argv: list[str] | None = None) -> int:
                 return play(d, a.script, a.keep_going)
     except BuildError as e:
         print(f"build error: {e}", file=sys.stderr)
+        return 1
+    except story.StoryError as e:
+        print(f"story error: {e}", file=sys.stderr)
         return 1
     except EngineFatal as e:
         print(f"engine crashed: {e}", file=sys.stderr)

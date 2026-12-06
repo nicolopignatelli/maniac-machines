@@ -50,7 +50,7 @@ BRIDGE_COMMAND(screenshot, cmdScreenshot, "PATH:path", "path", "Writes the curre
 BRIDGE_COMMAND(mouse, cmdMouse, "X:int Y:int", "x y", "Queues a pointer move (screen coordinates).")
 BRIDGE_COMMAND(click, cmdClick, "X:int Y:int [right]", "x y", "Queues a move, then a press and release on the next frame.")
 BRIDGE_COMMAND(click_room, cmdClickRoom, "X:int Y:int [right]", "x y", "Like click, in room coordinates.")
-BRIDGE_COMMAND(click_object, cmdClickObject, "ID:object [right]", "x y", "Clicks the centre of an object's hotspot or an actor's body.")
+BRIDGE_COMMAND(click_object, cmdClickObject, "ID:object [right]", "x y", "Clicks the centre of an object or an actor's body; an object not in the room (an inventory item) where a visible verb shows its picture.")
 BRIDGE_COMMAND(click_verb, cmdClickVerb, "ID:verb", "x y", "Clicks the centre of a visible verb.")
 BRIDGE_COMMAND(key, cmdKey, "KEY:key", "", "Queues a key press: a character, or esc enter space tab backspace f1..f12.")
 BRIDGE_COMMAND(var, cmdVar, "N:var", "var value", "Reads a global variable.")
