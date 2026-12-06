@@ -40,6 +40,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "audio/mididrv.h"
 #include "audio/mixer_intern.h"
 #include "common/endian.h"
 #include "common/system.h"
@@ -145,6 +146,14 @@ void AgentBridge::updateSounds() {
 			_sounds.push_back(p);
 		}
 	}
+}
+
+// The device music plays on, as the engine picked it: "adlib", "fluidsynth"
+// (General MIDI), ...; "none" before the engine set music up.
+Common::String AgentBridge::musicDriver() const {
+	if (!_vm->_musicDevice)
+		return "none";
+	return MidiDriver::getDeviceString(_vm->_musicDevice, MidiDriver::kDriverId);
 }
 
 void AgentBridge::writeSounds(JsonWriter &w) const {

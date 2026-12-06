@@ -184,6 +184,7 @@ private:
 	void pushSoundEvent(int sound, const char *action);
 	int findSound(int sound) const;
 	void writeSounds(JsonWriter &w) const;
+	Common::String musicDriver() const;
 	bool writeAudio(JsonWriter &w, int frames, Common::String &err) const;
 	bool startRecording(const Common::String &path, Common::String &err);
 	void writeRecording(uint samples);

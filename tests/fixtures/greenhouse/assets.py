@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from maniac.assets import Box, Palette, Scene, make_charset, save_bmp, sprite, write_still_costume
+from maniac.assets import Box, Palette, Scene, make_charset, music, save_bmp, sprite, write_still_costume
 
 OUT = Path(sys.argv[1])
 W, H = 320, 144  # the classic interface leaves 144 rows for the room
@@ -113,3 +113,16 @@ for line in ([7, 0, 7, 5], [7, 9, 7, 15], [0, 7, 5, 7], [9, 7, 15, 7]):
 save_bmp(cursor, OUT / "cursor.bmp", pal)
 
 make_charset(OUT / "text.char", "press-start-2p", 8, style="shadow", outline_color=0)
+
+# -- music (General MIDI: the story sets music="gm") ---------------------------------------
+# The shed: a slow music box over a cello, four bars in A minor.
+shed = music.Song(tempo=72, beats_per_bar=3)
+shed.part("Cello", volume=70).play("A2:3 F2 C3 E2")
+shed.part("Music Box", volume=90).play("E5:1 C5 A4  F5:1.5 E5:0.5 C5:1  G5:1 E5 C5  B4:2 r:1")
+shed.save(OUT / "shed_theme.mid")
+
+# The garden: a light flute and pizzicato strings, four bars in G.
+garden = music.Song(tempo=112)
+garden.part("Pizzicato Strings", volume=80).play("G2:1 D3 B2 D3  C3 G3 E3 G3  D3 A3 F#3 A3  G2 D3 G3:2")
+garden.part("Flute", volume=96).play("B4:0.5 C5 D5:1 G5:2  E5:1 C5 G4:2  F#4:0.5 G4 A4:1 D5 C5  B4:4")
+garden.save(OUT / "garden_theme.mid")

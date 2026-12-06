@@ -5,6 +5,9 @@
 wait_idle 300
 expect room Shed
 expect has note
+expect game music_driver fluidsynth         # General MIDI: the story says music="gm"
+expect playing shed_theme
+expect audio 30 peak > 0
 save start                                  # a named save of this build (see the end)
 expect verb Give mode visible               # the classic grid
 expect verb InvSlot0 mode visible           # the note's icon
@@ -35,6 +38,9 @@ click_object door
 wait_idle 1000
 expect room Garden
 expect actor gardener in_room true
+expect stopped shed_theme                   # each room its tune
+expect playing garden_theme
+expect not_playing shed_theme
 
 # The watering can lies on the grass.
 click_verb PickUp
@@ -70,6 +76,8 @@ expect verb Give mode visible               # the verbs are back
 click_object shed_door
 wait_idle 1000
 expect room Shed
+expect playing shed_theme
+expect not_playing garden_theme
 click_verb Use
 click_object key
 click_object cabinet
@@ -108,4 +116,6 @@ expect bitvar theEnd 0
 expect verb Give mode visible
 expect text pixels 0                        # "THE END" was printed after the save
 expect actor you drawn.visible > 0          # what is drawn now, not before the load
+expect playing shed_theme                   # the music saved with the game plays again
+expect not_playing garden_theme
 expect idle

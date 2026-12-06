@@ -322,6 +322,14 @@ class CompilerTest(unittest.TestCase):
         self.assertIn("effect bell: no bell.voc; write it in assets.py with maniac.assets.sound", errors)
         self.assertIn("theme.voc is a sound effect (game.sound), but theme is declared as music", errors)
 
+    def test_what_plays_the_music(self):
+        game, hero, hall = small_game()
+        self.assertEqual(compile_story(game, self.out).music, "adlib")
+        game = Game("Test", font="text", music="gm")
+        self.assertEqual(game.music_driver, "gm")
+        with self.assertRaisesRegex(StoryError, "music 'midi': one of adlib, gm"):
+            Game("Test", font="text", music="midi")
+
     def test_music_loops_in_its_room(self):
         game, hero, hall = small_game()
         song = music.Song()

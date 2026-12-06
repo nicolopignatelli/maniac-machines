@@ -58,6 +58,7 @@ class Compiled:
     warnings: list[str] = field(default_factory=list)
     # The number of each named state: (room, object) -> {state: number}
     states: dict[tuple[str, str], dict[str, int]] = field(default_factory=dict)
+    music: str = "adlib"                      # what plays the music (maniac.settings)
 
 
 def _q(text: str) -> str:
@@ -914,4 +915,4 @@ def compile_story(game: st.Game, out: Path) -> Compiled:
         raise StoryErrors(c.errors)
     states = {(r.name, o.name): {s: c.state_number(o, s) for s in o.states}
               for r in game.rooms for o in r.objects}
-    return Compiled([LIB_SOURCE] + sources, c.warnings, states)
+    return Compiled([LIB_SOURCE] + sources, c.warnings, states, game.music_driver)

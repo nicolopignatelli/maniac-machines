@@ -3,7 +3,7 @@
 
   maniac build GAME_DIR [-o OUT]                  compile a game's sources to SCUMM data
   maniac describe GAME_DIR                        the game's story.py at a glance
-  maniac start GAME_DIR [--window] [--realtime]   launch a game session (builds sources first)
+  maniac start GAME_DIR [--window] [--realtime] [--music adlib|gm]   launch a game session (builds sources first)
   maniac do CMD [CMD ...]                         send bridge commands (one per arg)
   maniac look [--shot]                            compact summary of the state and what is drawn
   maniac play SCRIPT [--keep-going]               run a playtest script
@@ -21,7 +21,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import saves, story
+from . import saves, settings, story
 from .bridge import BridgeError, EngineFatal
 from .build import BuildError, build
 from .driver import SHOT_SCALE, drive
@@ -48,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--window", action="store_true", help="show a window instead of running headless")
     sp.add_argument("--realtime", action="store_true", help="run freely instead of waiting for `step` commands")
     sp.add_argument("--gameid", help="override game id detection")
+    sp.add_argument("--music", choices=settings.MUSIC,
+                    help="what plays the music, instead of the game's choice: an emulated AdLib or General MIDI")
 
     sp = sub.add_parser("do", help="send bridge commands")
     sp.add_argument("commands", nargs="+")
@@ -82,7 +84,7 @@ def main(argv: list[str] | None = None) -> int:
             # Compiled game data runs as is; a directory of sources is built first.
             if not has_game_data(game_dir) and (any(game_dir.glob("*.scc")) or (game_dir / "story.py").is_file()):
                 game_dir = build(game_dir).out_dir
-            s = start(game_dir, headless=not a.window, realtime=a.realtime, gameid=a.gameid)
+            s = start(game_dir, headless=not a.window, realtime=a.realtime, gameid=a.gameid, music=a.music)
             with s.bridge() as b:
                 print(json.dumps({"ok": True, "run_dir": s.run_dir, "pid": s.pid, **(b.hello or {})}))
             return 0

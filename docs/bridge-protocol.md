@@ -78,7 +78,7 @@ arguments before running a command, and a reply's error says what was wrong.
 | `step [N]` |  | Runs N frames (default 1), replies after the last one. |
 | `idle_source convention\|var\|bitvar [N]` | `idle_source` | What says the game waits for the player: the convention, or game variable (or bit variable) N being nonzero. `tools/maniac` sets it when it connects (see [Idle](#idle)). |
 | `wait_idle [MAX]` | `idle` | Runs frames until the game waits for the player (see [Idle](#idle)) for 2 consecutive frames, or MAX frames pass (default 600; `idle:false`). |
-| `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text sounds` | Full snapshot. |
+| `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text sounds music_driver` | Full snapshot. |
 | `actors` | `actors` | Subset of `state`. |
 | `objects` | `objects` | Subset of `state`. |
 | `verbs` | `verbs` | Subset of `state`. |
@@ -89,7 +89,7 @@ arguments before running a command, and a reply's error says what was wrong.
 | `pixel X Y` | `x y index rgb layer` | What is on screen at a point (screen coordinates): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). |
 | `region X Y W H` | `x y w h pixels layers tinted actors objects indices brightness digest` | What is on screen in a rectangle (screen coordinates; it must be on screen): see [What is on screen](#what-is-on-screen). |
 | `palette` | `palette shadow` | The 256 colours in use, and the shadow table translucent actors map colours through. |
-| `sounds` | `sounds` | The sounds playing, as in `state`: see [What is heard](#what-is-heard). |
+| `sounds` | `sounds music_driver` | The sounds playing, and the device music plays on, as in `state`: see [What is heard](#what-is-heard). |
 | `audio [FRAMES]` | `frames samples rate ms peak rms silent digest` | The sound mixed during the last FRAMES frames (default 1, at most 3600). Stepped sessions only: see [What is heard](#what-is-heard). |
 | `record start\|stop [PATH]` | `path samples rate ms` | `record start PATH` writes everything mixed from then on to a WAV file (16-bit stereo); `record stop` finishes it. Stepped sessions only. |
 | `screenshot PATH` | `path` | Writes the current frame as an RGB PNG at native resolution (cursor not included). |
@@ -204,6 +204,11 @@ play, so a sound that ran out is reported too.
   frame it started), `frames` (how many frames it has played, counting that
   one) and `plays` (how many times it was started while it kept playing).
   The harness adds each one's `symbol`.
+* `music_driver` (also in `state`) is the device the engine plays music on,
+  as it picked it at start (a patch keeps it): `adlib` (the emulated AdLib)
+  or `fluidsynth` (General MIDI on FluidLite), `none` before music is set
+  up. It is what plays, not what was asked for: they differ when the device
+  asked for is missing.
 * Sound events: `action` is `start` (a script started it, or started it
   again; or it started some other way, such as music that resumed with a
   loaded game), `stop` (a script stopped it, or all sounds) or `end` (it
@@ -224,11 +229,21 @@ The bridge mixes the sound itself when the engine is started with
 device), which `maniac start` does for stepped sessions. After each frame
 it mixes as many samples as the frame lasts in game time (`VAR_TIMER_NEXT`
 ticks of 1/60 s). `audio` and `record` need it; `sounds` and the events
-work in any session. Music is played on the emulated AdLib by the Nuked OPL
-emulator (`maniac start` writes `music_driver=adlib` and `opl_driver=nuked`
-into the session's configuration), which computes in integers: 30 seconds
-of Knock Knock recorded on macOS (arm64) and Linux (aarch64) are the same
-file, sample for sample.
+work in any session. What plays the music is the game's choice (`Game(..., music=)`, which
+the build writes into `game.json`, see `maniac.settings`), or the session's
+(`maniac start --music adlib|gm`); `maniac start` writes it into the
+session's configuration:
+
+* `adlib` (the default): the emulated AdLib, by the Nuked OPL emulator
+  (`music_driver=adlib`, `opl_driver=nuked`), which computes in integers:
+  30 seconds of Knock Knock recorded on macOS (arm64) and Linux (aarch64)
+  are the same file, sample for sample.
+* `gm`: General MIDI on FluidLite (`music_driver=fluidsynth`) with the
+  toolchain's SoundFont, MuseScore General (`soundfont=`). It computes in
+  floating point: a run repeats itself exactly on one machine, but 30
+  seconds recorded on macOS and Linux differ by rounding (at most 2 in
+  32767 per sample, peaks within 1). Check its levels with a margin in
+  playtests that must pass everywhere, not its `digest`.
 
 ## Harness CLI
 

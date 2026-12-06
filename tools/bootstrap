@@ -262,6 +262,22 @@ step_sdl3() {
 	run_logged sdl3 cmake --install "$dir/_build"
 }
 
+# FluidLite, the General MIDI synthesizer behind ScummVM's "fluidsynth"
+# music driver (games with music="gm"): a static library, reading SoundFonts
+# with compressed samples (SF3) through its bundled stb_vorbis.
+step_fluidlite() {
+	unpack fluidlite
+	say "building fluidlite $(version_of fluidlite)"
+	local dir; dir="$(srcdir fluidlite)"
+	: > "$LOGS/fluidlite.log"
+	rm -rf "$dir/_build"
+	run_logged fluidlite cmake -S "$dir" -B "$dir/_build" -DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_INCLUDEDIR=include \
+		-DFLUIDLITE_BUILD_STATIC=ON -DFLUIDLITE_BUILD_SHARED=OFF -DENABLE_SF3=ON -DSTB_VORBIS=ON
+	run_logged fluidlite cmake --build "$dir/_build" -j "$JOBS"
+	run_logged fluidlite cmake --install "$dir/_build"
+}
+
 step_freetype() {
 	autotools_build freetype --enable-static --disable-shared \
 		--with-zlib=no --with-bzip2=no --with-png=no --with-harfbuzz=no --with-brotli=no
@@ -299,6 +315,16 @@ step_fonts() {
 		cp "$(fetch "$f")" "$dir/$f.ttf"
 		cp "$(fetch "$f-ofl")" "$dir/$f.OFL.txt"
 	done
+}
+
+# The General MIDI SoundFont FluidLite plays music with, next to its license:
+# toolchain/share/maniac/soundfonts/NAME.sf3.
+step_soundfonts() {
+	say "installing soundfonts: musescore-general"
+	local dir="$PREFIX/share/maniac/soundfonts"
+	rm -rf "$dir"; mkdir -p "$dir"
+	cp "$(fetch musescore-general)" "$dir/MuseScore_General.sf3"
+	cp "$(fetch musescore-license)" "$dir/MuseScore_General_License.md"
 }
 
 step_scummc() {
@@ -339,14 +365,15 @@ link_agent_bridge() { # dest: one symlink per file of engine/agent_bridge, stale
 build_scummvm() {
 	local dir="$1" log="$2" rev="$3"; shift 3
 	# Only the SCUMM v0-v6 engine and the SDL3 backend; every optional
-	# library is off so nothing is picked up from the host.
+	# library is off so nothing is picked up from the host, except the ones
+	# built here (zlib, FluidLite).
 	local args=(--prefix="$PREFIX"
 		--disable-all-engines --enable-engine=scumm --disable-engine=scumm-7-8,he
 		--with-sdl-prefix="$PREFIX" --enable-zlib --with-zlib-prefix="$PREFIX"
 		--disable-alsa --disable-seq-midi --disable-nasm --disable-ogg --disable-vorbis --disable-tremor --disable-mad --disable-fribidi
 		--disable-flac --disable-opengl-game --disable-opengl-game-classic --disable-opengl-game-shaders
 		--disable-jpeg --disable-png --disable-gif --disable-theoradec --disable-vpx --disable-faad
-		--disable-fluidsynth --disable-fluidlite --disable-sonivox --disable-sparkle --disable-osx-dock-plugin
+		--disable-fluidsynth --enable-fluidlite --with-fluidlite-prefix="$PREFIX" --disable-sonivox --disable-sparkle --disable-osx-dock-plugin
 		--disable-freetype2 --disable-readline --disable-libunity --disable-gtk --disable-sndio
 		--disable-sdlnet --disable-libcurl --disable-enet --disable-discord
 		--disable-cloud --disable-taskbar --disable-tts --disable-system-dialogs --disable-updates
@@ -400,7 +427,7 @@ step_scummvm_asan() {
 }
 
 
-ALL_STEPS=(m4 bison pkgconf cmake zlib sdl3 freetype python fonts scummc scummvm)
+ALL_STEPS=(m4 bison pkgconf cmake zlib sdl3 freetype fluidlite python fonts soundfonts scummc scummvm)
 
 run_step() {
 	local name="$1"

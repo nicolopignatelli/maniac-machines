@@ -488,7 +488,7 @@ void AgentBridge::cmdSounds(const BridgeArgs &) {
 	JsonWriter w;
 	w.beginObject().key("sounds");
 	writeSounds(w);
-	reply(w.endObject());
+	reply(w.field("music_driver", musicDriver()).endObject());
 }
 
 void AgentBridge::cmdAudio(const BridgeArgs &a) {

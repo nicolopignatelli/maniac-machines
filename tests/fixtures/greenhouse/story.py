@@ -4,8 +4,8 @@
 A test fixture for what the story layer offers beyond Knock Knock: the
 classic verb grid, an inventory (an item carried from the start, one lying
 in a room, ones given by actions), two-object verbs (Use ... with,
-Give ... to), a dialogue graph, two rooms with exits, a condition and a
-game action written in ScummC."""
+Give ... to), a dialogue graph, two rooms with exits, a condition, a
+game action written in ScummC, and a tune per room on General MIDI."""
 
 from maniac.story import (
     GIVE,
@@ -30,7 +30,8 @@ from maniac.story import (
     when,
 )
 
-game = Game("Greenhouse", font="text", interface=VerbGrid(), cursor=Cursor("cursor.bmp", hotspot=(7, 7)))
+game = Game("Greenhouse", font="text", interface=VerbGrid(), cursor=Cursor("cursor.bmp", hotspot=(7, 7)),
+            music="gm")
 
 hero = game.actor("hero", "you", costume="hero", walk_speed=(4, 2))
 gardener = game.actor("gardener", "the gardener", costume="gardener", talk_color=10)
@@ -52,6 +53,8 @@ can.look("Full of water.")
 # -- the shed --------------------------------------------------------------------------
 shed = game.room("Shed", scene="shed")
 garden = game.room("Garden", scene="garden")
+shed.music = game.music("shed_theme")       # each room its tune: entering one stops the other's
+garden.music = game.music("garden_theme")
 
 cabinet = shed.object("cabinet", "the cabinet", states=["locked", "open"])
 cabinet.on(LOOK_AT, when(is_state(cabinet, "open"), say("Empty now."), otherwise=say("Locked.")))

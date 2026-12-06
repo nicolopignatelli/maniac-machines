@@ -118,8 +118,10 @@ machine whose tree predates the patch.
 | `zlib` | compression (saves, the GUI) for ScummVM | its configure, static |
 | `sdl3` | ScummVM's backend | CMake, shared library; on Linux with the host's display and audio systems |
 | `freetype` | TTF fonts for ScummC's `char` | autotools, static |
+| `fluidlite` | the General MIDI synthesizer behind ScummVM's `fluidsynth` music driver (games with `music="gm"`) | CMake, static, SF3 through its bundled stb_vorbis |
 | `python` | harness runtime + Pillow, Ruff | python-build-standalone, wheels from PyPI |
 | `fonts` | fonts games render charsets from, with their licenses | files from google/fonts at a pinned commit |
+| `soundfonts` | the General MIDI SoundFont FluidLite plays (MuseScore General, MIT), with its license | files from MuseScore's download mirror |
 | `scummc` | `scc sld cost char soun midi` + headers | ScummC's configure/make |
 | `scummvm` | `scummvm` (SCUMM engine only) + data files | ScummVM's configure/make |
 | `scummvm_asan` | `scummvm-asan`: the same engine with AddressSanitizer (optional, only with `--rebuild scummvm_asan`) | a git worktree of the scummvm tree, configured `--enable-asan` |

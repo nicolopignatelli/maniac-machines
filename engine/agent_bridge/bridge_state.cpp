@@ -192,6 +192,7 @@ void AgentBridge::writeState(JsonWriter &w) const {
 	writeText(w);
 	w.key("sounds");
 	writeSounds(w);
+	w.field("music_driver", musicDriver());
 }
 
 } // End of namespace Scumm

@@ -19,7 +19,8 @@ every .scost, in the game or written by assets.py), soun (for every
 "NAME.soun" the scripts mention, from NAME.voc, NAME.wav or NAME.mid), scc (for every .scc,
 with the standard library when the story or a script includes maniac.sch)
 and sld, which also writes symbols.json: the number of every name in the
-scripts (see maniac.symbols). Everything lands in the output directory,
+scripts (see maniac.symbols); a story's settings for running the game go
+into game.json (maniac.settings). Everything lands in the output directory,
 which `maniac start` can then run.
 """
 
@@ -37,6 +38,7 @@ from pathlib import Path
 from . import music, sound
 from . import story as story_model
 from .assets import check_costume
+from .settings import save as save_settings
 from .storyc import LIB, LIB_SOURCE, StoryError, compile_story, story_line
 from .symbols import FILE as SYMBOLS_FILE
 from .toolchain import BIN, HARNESS, ROOT, SCUMMC_INCLUDE
@@ -231,6 +233,7 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
     res.steps.append("sld")
     if compiled is not None:
         add_states(out_dir / SYMBOLS_FILE, compiled.states)
+        save_settings(out_dir, {"music": compiled.music})
     return res
 
 

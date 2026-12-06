@@ -12,9 +12,9 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
-from . import saves
+from . import saves, settings
 from .bridge import Bridge, BridgeError
-from .toolchain import ROOT, tool
+from .toolchain import ROOT, SOUNDFONT, ToolchainMissing, tool
 
 RUNS = ROOT / "runs"
 CURRENT = RUNS / "current"
@@ -30,6 +30,7 @@ class Session:
     headless: bool
     started: float
     saves_dir: str = ""  # where the engine saves (maniac.saves)
+    music: str = "adlib"  # what plays the music (maniac.settings)
 
     @property
     def run(self) -> Path:
@@ -96,9 +97,31 @@ def detect_game(game_dir: Path) -> str:
     raise SystemExit(f"{game_dir}: no compiled game found (expected scummc6.000)")
 
 
-def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid: str | None = None) -> Session:
+# What each choice of `music` (maniac.settings) writes into the session's configuration.
+def music_config(music: str) -> dict[str, str]:
+    if music == "gm":
+        # General MIDI on FluidLite (ScummVM's "fluidsynth" driver), with the
+        # toolchain's SoundFont.
+        if not SOUNDFONT.is_file():
+            raise ToolchainMissing(f"{SOUNDFONT} is missing: run tools/bootstrap first")
+        return {"music_driver": "fluidsynth", "soundfont": str(SOUNDFONT)}
+    # The emulated AdLib (FM synthesis of the General MIDI instruments), by
+    # the Nuked OPL emulator: integer arithmetic, so the same samples on
+    # every platform we have compared.
+    return {"music_driver": "adlib", "opl_driver": "nuked"}
+
+
+def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid: str | None = None,
+          music: str | None = None) -> Session:
+    """Start the engine on a built game. `music` overrides the game's own
+    choice of what plays its music (maniac.settings)."""
     game_dir = game_dir.resolve()
     gameid = gameid or detect_game(game_dir)
+    try:
+        music = music or settings.load(game_dir)["music"]
+        settings.check({"music": music})
+    except settings.SettingsError as e:
+        raise SystemExit(f"{game_dir}: {e}") from None
     stop_current(quiet=True)
 
     RUNS.mkdir(exist_ok=True)
@@ -124,11 +147,7 @@ def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid:
         general.update(gfx_mode="surfacesdl", vsync="false")
     target = {  # the target's name, saves.TARGET, names the save files
         "engineid": "scumm",
-        # Music on the emulated AdLib (FM synthesis of the General MIDI
-        # instruments), by the Nuked OPL emulator: integer arithmetic, so
-        # the same samples on every platform we have compared.
-        "music_driver": "adlib",
-        "opl_driver": "nuked",
+        **music_config(music),
         "gameid": gameid,
         "path": str(game_dir),
         "description": "Maniac Machines session",
@@ -166,7 +185,8 @@ def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid:
         start_new_session=True,
     )
     s = Session(pid=proc.pid, socket=sock, game_dir=str(game_dir), gameid=gameid,
-                run_dir=str(run), headless=headless, started=time.time(), saves_dir=str(saves_dir))
+                run_dir=str(run), headless=headless, started=time.time(), saves_dir=str(saves_dir),
+                music=music)
     s.save()
 
     deadline = time.time() + 20

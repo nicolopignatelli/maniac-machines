@@ -10,7 +10,7 @@ layers it builds on (tests/unit/test_repository.py checks this):
     build      build storyc                        compiles a game's sources
     authoring  assets charset music scene sound    what games' assets.py and story.py import
                story
-    base       toolchain symbols                   paths; the symbol table format
+    base       toolchain symbols settings          paths; the formats a build leaves beside the data
 
 Authoring and runtime don't know about each other or about building: an
 asset script never starts an engine, and a playtest never draws an asset.
@@ -30,7 +30,7 @@ LAYERS = {
     "assets": "authoring", "charset": "authoring", "scene": "authoring", "sound": "authoring",
     "music": "authoring",
     "story": "authoring",
-    "toolchain": "base", "symbols": "base",
+    "toolchain": "base", "symbols": "base", "settings": "base",
 }
 USES = {
     "cli": {"cli", "runtime", "build", "authoring", "base"},

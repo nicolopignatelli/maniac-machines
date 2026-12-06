@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Sun, 6 Dec 2026 19:20:16 +0100
+Subject: [PATCH] SCUMM: Remember the music device
+
+setupMusic() picks the device music plays on (an AdLib emulator, a
+General MIDI synthesizer, ...) and keeps it only while setting up. Keep
+its handle in the engine, so an observer can report which device was
+picked rather than which one was asked for: they differ when the one
+asked for is missing.
+
+diff --git a/engines/scumm/scumm.cpp b/engines/scumm/scumm.cpp
+index ef99e5bfed3e2468886a6966ad2abdceb5d4d75a..436f44a891c90c2e34a7cd66ffcbbfaf1d35ecca 100644
+--- a/engines/scumm/scumm.cpp
++++ b/engines/scumm/scumm.cpp
+@@ -2390,6 +2390,7 @@ void ScummEngine_v100he::resetScumm() {
+ 
+ void ScummEngine::setupMusic(int midi) {
+ 	MidiDriver::DeviceHandle dev = MidiDriver::detectDevice(midi);
++	_musicDevice = dev;
+ 	_native_mt32 = ((MidiDriver::getMusicType(dev) == MT_MT32) || ConfMan.getBool("native_mt32"));
+ 
+ 	switch (MidiDriver::getMusicType(dev)) {
+diff --git a/engines/scumm/scumm.h b/engines/scumm/scumm.h
+index 8eca57e45f967a6989e49ade4a2fb203feffcc1a..98d0decaf3ac7d7311e29488c91fadb79ccefa60 100644
+--- a/engines/scumm/scumm.h
++++ b/engines/scumm/scumm.h
+@@ -573,6 +573,8 @@ public:
+ 
+ 	/** Watches the engine run, e.g. an external agent driving it (see observer.h). */
+ 	EngineObserver *_observer = nullptr;
++	/** The music device setupMusic() picked (a MidiDriver::DeviceHandle), for an observer to report. */
++	uint32 _musicDevice = 0;
+ 
+ 	/** Graphics manager */
+ 	Gdi *_gdi = nullptr;

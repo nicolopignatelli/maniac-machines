@@ -286,6 +286,9 @@ lamp.on(LOOK_AT, play(hum), say("It hums."), stop(hum))
   the music as it is. `play(tune, loop=True)` loops a tune from an action;
   `stop(tune)` stops it.
 * Effects and music play at once, mixed: the knock over the street theme.
+* What plays the music is the game's choice: `Game(..., music="adlib")`
+  (the default) or `music="gm"` (see [Music](#music)). `maniac start
+  --music adlib|gm` overrides it for a session, to compare.
 
 ### Game actions in ScummC
 
@@ -538,9 +541,19 @@ theme.save(OUT / "theme.mid")
   `at(beat)` moves to a beat, to layer a second line on the same part.
 * The song lasts whole bars up to its last note (or `length` beats), and a
   looping tune goes back to the start there.
-* The music plays on an emulated AdLib (FM synthesis), which renders the
-  General MIDI instruments with its own sounds, the way SCUMM games of the
-  early 90s sounded on most PCs.
+* What plays it is the game's choice, `Game(..., music=)`:
+  * `"adlib"` (the default): an emulated AdLib, FM synthesis rendering the
+    General MIDI instruments with its own sounds, the way SCUMM games of the
+    early 90s sounded on most PCs. Bright and simple; drums are thin.
+  * `"gm"`: a General MIDI synthesizer (FluidLite) playing sampled
+    instruments from the toolchain's SoundFont, MuseScore General (MIT
+    license): closer to real instruments, like a Sound Canvas of the time.
+  Write for the one you choose: the same notes sound quite different, so
+  balance the parts' `volume` by ear (`maniac start --window --realtime`,
+  or `record`). Greenhouse uses `"gm"`, Knock Knock `"adlib"`.
+  AdLib sounds the same, sample for sample, on every machine; General MIDI
+  differs by rounding between platforms, so check its `audio` levels with
+  a margin rather than its digest.
 
 A shipped `NAME.mid` (type 0 or 1) works too. The build prepares every MIDI
 file for iMUSE, SCUMM's music system: one track, with a beat of silence after

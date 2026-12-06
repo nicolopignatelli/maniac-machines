@@ -175,9 +175,14 @@ The steps in between are in [docs/todo.md](docs/todo.md).
 
 * [ScummVM](https://www.scummvm.org/) – the engine we build on (GPL-3.0-or-later).
 * [ScummC](https://github.com/AlbanBedel/scummc) by Alban Bedel and contributors – the SCUMM compiler (GPL-2.0-or-later).
+* [FluidLite](https://github.com/divideconcept/FluidLite) by Robin Lobel, from
+  FluidSynth by Peter Hanappe and others – General MIDI music (LGPL-2.1-or-later).
+* *MuseScore General* SoundFont by S. Christian Collins, from FluidR3 by Frank
+  Wen and FluidR3Mono by Michael Cowgill – the General MIDI instruments (MIT),
+  downloaded from MuseScore's mirror at build time.
 * [SDL](https://libsdl.org/), [FreeType](https://freetype.org/),
   [python-build-standalone](https://github.com/astral-sh/python-build-standalone),
-  [Pillow](https://python-pillow.org/), [Ruff](https://docs.astral.sh/ruff/), GNU m4 and Bison, pkgconf, CMake.
+  [Pillow](https://python-pillow.org/), [Ruff](https://docs.astral.sh/ruff/), GNU m4 and Bison, pkgconf, CMake, zlib.
 * [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by
   CodeMan38 – the default game font (SIL Open Font License 1.1), downloaded from
   [google/fonts](https://github.com/google/fonts) at build time.

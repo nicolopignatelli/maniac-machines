@@ -12,6 +12,7 @@ TOOLCHAIN = ROOT / "toolchain"
 BIN = TOOLCHAIN / "bin"
 SCUMMC_INCLUDE = TOOLCHAIN / "share" / "scummc" / "include"
 FONTS = TOOLCHAIN / "share" / "maniac" / "fonts"
+SOUNDFONT = TOOLCHAIN / "share" / "maniac" / "soundfonts" / "MuseScore_General.sf3"
 HARNESS = ROOT / "harness"
 
 

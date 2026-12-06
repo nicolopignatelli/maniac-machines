@@ -32,6 +32,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import settings
+
 __all__ = [
     "Game", "Room", "Object", "Item", "Actor", "Flag", "Counter", "Dialogue", "Node", "Option", "Sound",
     "Music",
@@ -928,9 +930,15 @@ class Game:
     """The whole story. See the module docstring."""
 
     def __init__(self, title: str, font: str, interface: Interface | None = None,
-                 cursor: Cursor | None = None):
+                 cursor: Cursor | None = None, music: str = "adlib"):
+        """`music` says what plays the game's music: "adlib" (FM synthesis,
+        the sound of most PCs of the time) or "gm" (a General MIDI
+        synthesizer); see maniac.settings."""
         where = _where()
         self.where = where
+        if music not in settings.MUSIC:
+            raise StoryError(f"music {music!r}: one of {', '.join(settings.MUSIC)}", where)
+        self.music_driver = music
         self.title = _text("title", title, where)
         self.font = _ident("font", font, where)
         self.interface = interface or VerbGrid()

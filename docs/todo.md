@@ -17,12 +17,11 @@ done, and say where (a fixture, a module).
   `.mid` files, prepared for iMUSE (one track, a loop point); `game.music`,
   `room.music` and `play(tune, loop=True)` looping through iMUSE; AdLib by
   the Nuked OPL emulator. Pinned in the Knock Knock fixture.
-* **A second music driver**: FluidLite with a General MIDI SoundFont,
-  chosen per game (`Game(..., music="gm")`, default `"adlib"`) and per
-  session (`maniac start --music`). Dependencies for every platform;
-  compare the SoundFonts' licenses and sizes first. Check whether its
-  output is the same on every platform; if not, GM playtests check levels,
-  not digests.
+* ~~**A second music driver**~~: General MIDI on FluidLite with the
+  MuseScore General SoundFont, chosen per game (`Game(..., music="gm")`,
+  default `"adlib"`, written to `game.json`) and per session (`maniac
+  start --music`); the bridge reports the `music_driver` the engine picked.
+  Pinned in the Greenhouse fixture.
 * **Voice with lip sync.** Needs the sound pipeline.
 
 ## 2. Scenes: one revision of the scene contract
