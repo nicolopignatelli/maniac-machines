@@ -98,7 +98,11 @@ def summarize(state: dict, events: list[dict]) -> str:
                 lines.append("       not drawn")
     verbs = [v for v in state["verbs"] if v["mode"] != "hidden"]
     if verbs:
-        lines.append("verbs: " + ", ".join(f"{v['id']}:{v.get('symbol') or v['name'] or '(img)'}{'' if v['mode'] == 'visible' else '[dim]'}" for v in verbs))
+        lines.append("verbs (id symbol \"text\" screen[x,y,w,h]):")
+        for v in verbs:
+            text = f"\"{v['name']}\"" if v["name"] else "(image)"
+            flags = (" dimmed" if v["mode"] == "dimmed" else "") + (" highlighted" if v.get("highlighted") else "")
+            lines.append(f"  {v['id']:>4} {v.get('symbol') or '-'} {text} {v['rect']}{flags}")
     text = state.get("text")
     if text and text["pixels"]:
         lines.append(f"text on screen: {text['rect']} in colours {text['colors']}")

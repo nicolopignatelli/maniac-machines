@@ -4,15 +4,17 @@ The smallest complete Maniac Machines game: a test fixture (`tools/test
 knock-knock`) and the reference example for
 [docs/making-games.md](../../../docs/making-games.md).
 
-A night street, a lit house and a door. Click the door to knock; the rest is a
-joke that goes wrong in the friendliest way. Clicking anywhere else walks.
+A night street, a lit house, a street lamp and a door. Pick a verb under the
+room (Walk to, Look at, Use) and click something; the sentence line above the
+verbs shows what the click will do. Use the door to knock; the rest is a joke
+that goes wrong in the friendliest way.
 
 | File | Contents |
 |---|---|
-| `knockknock.scc` | The room, the door, and the game's input, sentence and cutscene scripts. |
+| `knockknock.scc` | The room, the lamp and the door, the verbs and sentence line, and the game's input, sentence and cutscene scripts. |
 | `hero.scost` | The hero's costume: standing, walking and talking. |
 | `assets.py` | Draws the background, the street lamp's z-plane, the open door, the cursor and the hero's frames, writes the walkboxes (which put the hero behind or in front of the lamp) and renders the text charset (Press Start 2P, outlined). |
-| `playtest.txt` | The walkthrough, with assertions on dialogue, object state and the ending. |
+| `playtest.txt` | The walkthrough, with assertions on dialogue, object state, verbs and the sentence line, and on what is drawn: the walk cycle, the lamp hiding the hero, text. |
 
 ```sh
 tools/maniac start tests/fixtures/knock-knock --window --realtime   # play it yourself

@@ -5,13 +5,16 @@
 #include <scummVars6.s>
 #include "hero_anim.sch"
 
-// The only verb. Clicking an object "uses" it; clicking anywhere else walks.
-verb Use;
+// The verbs under the room, and the sentence line above them that shows what
+// a click will do: "Look at the door".
+verb WalkTo, LookAt, Use, SentenceLine;
 
 actor hero;   // the player
 actor host;   // whoever is behind the door: never seen, only heard
 
 bit introDone, theEnd;
+int currentVerb;   // the verb a click in the room uses
+int hoverObj;      // the object under the pointer, 0 for none
 
 room Street {
     image = "street.bmp";
@@ -22,6 +25,70 @@ room Street {
     chset font @ 1 = "text.char";
     cost heroCost = "hero.cost";
 
+    // Redraw the sentence line: the engine expands its %v{} and %n{} codes
+    // with the current values of currentVerb and hoverObj.
+    script showSentence() {
+        setCurrentVerb(SentenceLine);
+        redrawVerb();
+    }
+
+    // Keep the sentence line on the object under the pointer.
+    script watchPointer() {
+        int obj;
+        while(1) {
+            obj = getObjectAt(VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+            if(obj != hoverObj) {
+                hoverObj = obj;
+                showSentence();
+            }
+            breakScript();
+        }
+    }
+
+    script setupVerb(int vrb, int x, int key) {
+        setCurrentVerb(vrb);
+        setVerbXY(x, 166);
+        setVerbColor(7);
+        setVerbHiColor(15);   // under the pointer
+        setVerbDimColor(8);
+        setVerbKey(key);
+    }
+
+    script setupVerbs() {
+        setCurrentVerb(WalkTo);
+        initVerb();
+        setVerbName("Walk to");
+        setupVerb(WalkTo, 24, 'w');
+        setCurrentVerb(LookAt);
+        initVerb();
+        setVerbName("Look at");
+        setupVerb(LookAt, 128, 'l');
+        setCurrentVerb(Use);
+        initVerb();
+        setVerbName("Use");
+        setupVerb(Use, 240, 'u');
+
+        setCurrentVerb(SentenceLine);
+        initVerb();
+        setVerbName("%v{currentVerb} %n{hoverObj}");
+        setVerbXY(24, 148);
+        setVerbColor(11);
+        setVerbHiColor(11);   // it is not a button: no highlight
+        currentVerb = WalkTo;
+    }
+
+    script showVerbs(int show) {
+        int* vrb;
+        int i;
+        vrb = [ WalkTo, LookAt, Use, SentenceLine ];
+        for(i = 0 ; i < 4 ; i++) {
+            setCurrentVerb(vrb[i]);
+            if(show) setVerbOn();
+            else setVerbOff();
+            redrawVerb();
+        }
+    }
+
     // Not part of the scene: only its picture is used, as the mouse cursor.
     // Untouchable objects are ignored by getObjectAt, so it can't be clicked.
     object cursor {
@@ -31,8 +98,25 @@ room Street {
         states = { { 7, 7, "cursor.bmp" } };
     }
 
+    // Painted into the background; the object only makes it clickable.
+    object lamp {
+        x = 88; y = 0; w = 16; h = 136;
+        hs_x = 8; hs_y = 138;   // in front of its base
+        dir = NORTH;
+        name = "the street lamp";
+
+        verb(int vrb, int objA, int objB) {
+        case LookAt:
+            egoSay("It hums. Somewhere a moth is very happy.");
+            return;
+        case Use:
+            egoSay("It's bolted to the pavement.");
+            return;
+        }
+    }
+
     object door {
-        x = 208; y = 104; w = 32; h = 56;
+        x = 208; y = 48; w = 32; h = 56;
         hs_x = 22; hs_y = 62;   // where the hero stands to knock
         dir = NORTH;
         name = "the door";
@@ -40,6 +124,9 @@ room Street {
         state = 0;
 
         verb(int vrb, int objA, int objB) {
+        case LookAt:
+            egoSay("A sturdy wooden door. The porch light is on.");
+            return;
         case Use:
             cutscene() {
                 egoSay("Knock knock.");
@@ -53,11 +140,12 @@ room Street {
                 setObjectState(door, 1);
                 actorSay(host, "Then come in and remember it over soup.");
                 waitForMessage();
-                walkActorTo(VAR_EGO, 224, 166);
+                walkActorTo(VAR_EGO, 224, 110);
                 waitForActor(VAR_EGO);
                 putActorAt(VAR_EGO, 0, 0, 0);
                 setObjectState(door, 0);
                 theEnd = 1;
+                showVerbs(0);
                 // Speech fades; text printed with printText (ScummC calls the
                 // opcode family "cursorPrint") stays on screen.
                 cursorPrintBegin();
@@ -76,14 +164,14 @@ room Street {
         setActorName("host");
         setActorTalkColor(14);
         setActorIgnoreBoxes();
-        putActorAt(host, 224, 150, Street);
+        putActorAt(host, 224, 94, Street);
 
         // The intro walk passes behind the street lamp.
-        putActorAt(VAR_EGO, 30, 178, Street);
+        putActorAt(VAR_EGO, 30, 122, Street);
         unless(introDone) {
             introDone = 1;
             cutscene() {
-                walkActorTo(VAR_EGO, 120, 178);
+                walkActorTo(VAR_EGO, 120, 122);
                 waitForActor(VAR_EGO);
                 egoSay("This is the place.");
                 waitForMessage();
@@ -101,24 +189,38 @@ room Street {
         userPutOn();
     }
 
-    // Called by the engine for every click (area 2 = the room) and key (area 4).
+    // Called by the engine for every click: area 1 is a verb (cmd is its id,
+    // also for a verb's key), area 2 the room, area 4 a key.
     script inputHandler(int area, int cmd, int btn) {
         int obj;
-        if(area != 2 || theEnd) return;
+        if(theEnd) return;
+        if(area == 1) {
+            if(cmd != SentenceLine) {
+                currentVerb = cmd;
+                showSentence();
+            }
+            return;
+        }
+        if(area != 2) return;
         obj = getObjectAt(VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
         stopSentence();
         if(obj)
-            doSentence(Use, obj, 0, 0);
+            doSentence(currentVerb, obj, 0, 0);
         else
             walkActorTo(VAR_EGO, VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+        currentVerb = WalkTo;
+        showSentence();
     }
 
     // Runs the sentence queued by doSentence: walk to the object, then act.
     script sentenceHandler(int vrb, int objA, int objB) {
         walkActorToObj(VAR_EGO, objA, 0);
         waitForActor(VAR_EGO);
+        if(vrb == WalkTo) return;
         if(getObjectVerbEntrypoint(objA, vrb))
             startObject(2, objA, vrb, [ vrb, objA, objB ]);
+        else
+            egoSay("That doesn't do anything.");
     }
 
     // The engine starts here.
@@ -131,7 +233,7 @@ room Street {
         VAR_CUTSCENE_START_SCRIPT = cutsceneStart;
         VAR_CUTSCENE_END_SCRIPT = cutsceneEnd;
 
-        setScreen(0, 200);
+        setScreen(0, 144);   // the room view; the verbs go below it
         initCharset(font);
 
         setCurrentActor(hero);
@@ -149,6 +251,10 @@ room Street {
         egoPrintBegin();
         egoPrintOverhead();
         actorPrintEnd();
+
+        setupVerbs();
+        showVerbs(1);
+        startScript(0, watchPointer, []);
 
         setCursorImage(cursor, Street);
         setCursorHotspot(7, 7);

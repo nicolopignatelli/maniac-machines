@@ -2,7 +2,7 @@
 # Run alone: tools/test knock-knock
 #
 # Rendering is checked from what the engine drew (actor `drawn`, `pixel`,
-# `text`), so no step needs a screenshot to be judged.
+# `text`, verbs), so no step needs a screenshot to be judged.
 
 # The intro: the hero walks in, four poses per stride, a new one every 3 frames.
 step 6
@@ -17,8 +17,8 @@ expect actor hero drawn.limbs.0.1 1
 wait_until 100 actor hero x >= 97
 expect actor hero zplane 1
 expect actor hero drawn.hidden > 0
-expect pixel 96 170 layer background    # the pole, in front of him
-expect pixel 99 170 layer actor         # him, next to it
+expect pixel 96 114 layer background    # the pole, in front of him
+expect pixel 99 114 layer actor         # him, next to it
 
 wait_idle 3000
 expect room Street
@@ -31,12 +31,35 @@ expect actor hero drawn.limbs.0.1 0     # standing
 expect actor hero drawn.visible 300     # all of him: nothing in front
 expect text pixels 0                    # his line is gone
 
-click_room 96 192                       # in front of the lamp
+# The verbs, under the room, and the sentence line above them.
+expect verb WalkTo mode visible
+expect verb LookAt rect.1 >= 144        # below the room view
+expect verb SentenceLine name "Walk to"
+mouse 224 76                            # over the door
+wait_until 10 verb SentenceLine name "Walk to the door"
+mouse 150 170                           # over "Look at"
+wait_until 10 verb LookAt highlighted true
+expect pixel 130 170 index 15           # drawn in its highlight colour
+expect pixel 130 170 layer verbs
+click_verb LookAt
+wait_idle 100
+expect verb SentenceLine name "Look at"
+click_object door
+wait_idle 2000
+expect said "A sturdy wooden door."
+expect verb SentenceLine name "Walk to the door"  # back to the default verb; the pointer is still on the door
+click_verb Use
+click_object lamp
+wait_idle 2000
+expect said "bolted to the pavement"
+
+click_room 96 138                       # in front of the lamp
 wait_idle 3000
 expect actor hero zplane 0
 expect actor hero drawn.hidden 0
-expect pixel 96 170 layer actor         # now he covers the pole
+expect pixel 96 114 layer actor         # now he covers the pole
 
+click_verb Use
 click_object door
 wait_until 600 said "Knock knock."
 expect text pixels > 0                  # the line is on screen...
@@ -50,6 +73,7 @@ expect printed "THE END"
 expect text colors.1 15
 expect state door 0                     # closed again behind the hero
 expect actor hero in_room false
+expect verb Use mode hidden             # the verbs are put away
 expect bitvar theEnd 1
 expect idle
 screenshot

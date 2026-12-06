@@ -3,7 +3,7 @@
 This guide walks through building a SCUMM v6 game with Maniac Machines, using
 [Knock Knock](../tests/fixtures/knock-knock) — the smallest complete game: one
 room, one hero, one door, one joke — as the running example. Read its three
-source files alongside this page; together they are about 400 lines.
+source files alongside this page; together they are about 600 lines.
 
 Games made with the toolkit must be original works: no recreations of
 existing games, their characters, art or music.
@@ -23,7 +23,7 @@ Build output goes to `build/games/NAME/` unless you pass `-o DIR`.
 tools/maniac build path/to/my-game            # compile sources into build/games/my-game
 tools/maniac start path/to/my-game            # (re)build and launch headless, frame-stepped
 tools/maniac look                             # screenshot + state + new dialogue
-tools/maniac do "click_object door" "wait_idle 5000" screenshot
+tools/maniac do "click_verb Use" "click_object door" "wait_idle 5000" screenshot
 tools/maniac play path/to/my-game/playtest.txt
 tools/maniac stop
 ```
@@ -60,16 +60,28 @@ and keys to scripts. `knockknock.scc` shows the smallest working set:
 
 * **`main`** is started by the engine. It points the engine at the game's
   scripts (`VAR_VERB_SCRIPT`, `VAR_SENTENCE_SCRIPT`, `VAR_CUTSCENE_START_SCRIPT`,
-  `VAR_CUTSCENE_END_SCRIPT`), sets the screen height (`setScreen(0, 200)` for
-  a full-screen room), selects a charset, creates the player's actor and sets
-  `VAR_EGO`, sets up the cursor, enables input (`cursorOn(); userPutOn();`)
-  and starts the first room.
+  `VAR_CUTSCENE_END_SCRIPT`), sets the height of the room view
+  (`setScreen(0, 144)`: rows 144-199 are left for the verbs; `setScreen(0,
+  200)` gives the room the whole screen), selects a charset, creates the
+  player's actor and sets `VAR_EGO`, sets up the verbs and the cursor,
+  enables input (`cursorOn(); userPutOn();`) and starts the first room.
 * **The input handler** (`VAR_VERB_SCRIPT`) receives `(area, cmd, button)` for
-  every click (area 2 is the room) and key (area 4). Knock Knock has a single
-  verb: clicking an object queues `doSentence(Use, obj, 0, 0)`, clicking
+  every click and key: area 1 is a verb (`cmd` is its id; a verb's key gives
+  the same), 2 the room, 4 a key. Knock Knock remembers the chosen verb, and a
+  click on an object queues `doSentence(currentVerb, obj, 0, 0)`; a click
   anywhere else walks there.
 * **The sentence handler** (`VAR_SENTENCE_SCRIPT`) runs queued sentences: walk
   to the object, then start the object's code for that verb.
+* **Verbs** are the engine's on-screen buttons: text (or an image) at a
+  position, with colours for normal, highlighted (under the pointer: the
+  engine does this itself) and dimmed. `setCurrentVerb(v); initVerb();
+  setVerbName("Look at"); setVerbXY(x, y); ... setVerbOn(); redrawVerb();`
+  creates one. A verb's text can show variables: Knock Knock's sentence line
+  is a verb named `"%v{currentVerb} %n{hoverObj}"` (the name of the verb in
+  `currentVerb`, then of the object in `hoverObj`), kept up to date by a
+  script that watches the pointer with `getObjectAt` and calls `redrawVerb()`
+  when the object under it changes. Inventory and dialogue choices are verbs
+  too.
 * **Cutscene start/end scripts** hide the cursor and block input while a
   `cutscene() { ... }` block runs, and restore them afterwards.
 * **Rooms** declare their background (`image`), walkboxes (`boxd`), charsets
@@ -120,19 +132,21 @@ transparent.
 
 ```c
 object door {
-    x = 208; y = 104; w = 32; h = 56;   // room coordinates, multiples of 8
+    x = 208; y = 48; w = 32; h = 56;    // room coordinates, multiples of 8
     hs_x = 22; hs_y = 62;               // walk-to point, relative to x/y
     dir = NORTH;                        // which way actors face on arrival
     name = "the door";
     states = { { 22, 62, "door_open.bmp" } };
     state = 0;
-    verb(int vrb, int objA, int objB) { case Use: ... }
+    verb(int vrb, int objA, int objB) { case LookAt: ... case Use: ... }
 }
 ```
 
 State 0 shows the background as painted; state *n* draws the *n*-th image
 of `states` (each with its own walk-to point). Paint the default look into the
-background and give objects images only for the states that change it.
+background and give objects images only for the states that change it. An
+object without `states` (Knock Knock's street lamp) is just a clickable,
+named area of the background.
 Objects of class `ClassUntouchable` are ignored by `getObjectAt` — Knock Knock
 uses one to hold the cursor picture.
 
@@ -181,7 +195,7 @@ speed to 0), so set them after it.
 
 ### Walkboxes
 
-Actors walk inside boxes. `write_boxes(OUT / "street.box", [Box.rect(8, 166, 312, 196)])`
+Actors walk inside boxes. `write_boxes(OUT / "street.box", [Box.rect(8, 110, 312, 140)])`
 writes the file a room uses as `boxd = "street.box";`. Boxes connect when
 they share an edge segment (the same x for vertical edges, the same y for
 horizontal ones); the route matrix between them is computed for you. A named
@@ -198,7 +212,7 @@ and let `layout_floor` produce the walkboxes and the z-planes together:
 ```python
 lamp = Image.new("P", (W, H), 0)
 street_lamp(ImageDraw.Draw(lamp), 1, 1)          # same code as the background
-floor = layout_floor((8, 166, 312, 196), [Prop((90, 184, 101, 189), lamp)])
+floor = layout_floor((8, 110, 312, 140), [Prop((90, 128, 101, 133), lamp)])
 write_boxes(OUT / "street.box", floor.boxes)
 for n, plane in enumerate(floor.zplanes, 1):
     save_zplane(plane, OUT / f"street_z{n}.bmp")
@@ -226,9 +240,10 @@ How it works, for rooms that need something else:
   nearest, and so on; props at the same depth share a plane. A room can have
   at most 7.
 
-Check the result with screenshots, and in playtests with
-`expect actor you zplane 1`: the bridge reports each actor's `walkbox` and
-the `zplane` the engine clips it against.
+Check the result in playtests from what the engine drew: `expect actor hero
+drawn.hidden > 0` (scenery hides part of him) and `expect pixel 96 114 layer
+background` (at that point the lamp is in front). The bridge also reports each
+actor's `walkbox` and the `zplane` the engine clips it against.
 
 ### Text and fonts
 
@@ -272,6 +287,7 @@ expect room Street
 expect bitvar introDone 1
 expect said "This is the place."
 expect state door 0
+click_verb Use
 click_object door
 wait_idle 5000
 expect said "Who's there?"
