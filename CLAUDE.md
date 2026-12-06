@@ -19,12 +19,15 @@ tools/maniac build PATH             # compile a game (assets.py, story.py, char,
 tools/maniac describe PATH          # a game's story.py at a glance
 tools/maniac start|do|look|play|log|stop
 tools/export-patches scummvm|scummc # after committing changes in build/src/<name>-<ver>/
+tools/linux tools/bootstrap|tools/test   # the same on Linux, in Docker (own toolchain volume)
 ```
 
 ## Rules
 
 * Never install host packages (no `brew install`, no system Python). New
-  dependencies go into `deps.lock` with a sha256 and a `tools/bootstrap` step.
+  dependencies go into `deps.lock` with a sha256 and a `tools/bootstrap` step,
+  for every platform (macOS arm64, Linux x86_64 and aarch64). The only host
+  inputs are those in docs/development.md#host-requirements.
 * When something blocks you, fix it with tooling (a patch, a bridge command, a
   harness feature) rather than working around it.
 * Upstream changes are commits in `build/src/<name>-<version>/` exported to

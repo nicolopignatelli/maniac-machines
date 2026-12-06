@@ -2,6 +2,7 @@
 """Conventions of this repository that no tool enforces by itself."""
 
 import ast
+import re
 import subprocess
 import unittest
 from pathlib import Path
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SPDX = "SPDX-License-Identifier: GPL-3.0-or-later"
 # Source files: code, build and game scripts. Docs, patches (upstream's own
 # headers), data and JSON (which has no comments) are not.
-SOURCE_SUFFIXES = {".py", ".sh", ".c", ".cpp", ".h", ".scc", ".sch", ".scost", ".toml"}
+SOURCE_SUFFIXES = {".py", ".sh", ".c", ".cpp", ".h", ".scc", ".sch", ".scost", ".toml", ".Dockerfile"}
 
 
 def tracked_files() -> list[Path]:
@@ -82,3 +83,33 @@ class LayersTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DepsLockTest(unittest.TestCase):
+    """deps.lock: an input is for "any" platform, or has one entry for each
+    platform tools/bootstrap supports, all at the same version."""
+
+    def setUp(self):
+        bootstrap = (ROOT / "tools" / "bootstrap").read_text()
+        self.platforms = set(re.search(r"^PLATFORMS=\((.*)\)$", bootstrap, re.M).group(1).split())
+        self.rows = [line.split() for line in (ROOT / "deps.lock").read_text().splitlines()
+                     if line.strip() and not line.startswith("#")]
+
+    def test_rows_have_five_columns(self):
+        self.assertEqual([r for r in self.rows if len(r) != 5], [])
+        for name, _version, platform, sha, url in self.rows:
+            self.assertIn(platform, self.platforms | {"any"}, name)
+            self.assertRegex(sha, r"^[0-9a-f]{64}$", name)
+            self.assertTrue(url.startswith("https://"), name)
+
+    def test_each_input_covers_every_platform_once(self):
+        by_name: dict[str, list[list[str]]] = {}
+        for row in self.rows:
+            by_name.setdefault(row[0], []).append(row)
+        for name, rows in by_name.items():
+            platforms = [r[2] for r in rows]
+            if "any" in platforms:
+                self.assertEqual(platforms, ["any"], f"{name}: 'any' and platforms mixed")
+            else:
+                self.assertCountEqual(platforms, self.platforms, f"{name}: one entry per platform")
+                self.assertEqual(len({r[1] for r in rows}), 1, f"{name}: one version on every platform")

@@ -13,7 +13,7 @@ in a purpose-built [ScummVM](https://www.scummvm.org/).
 > [Knock Knock](tests/fixtures/knock-knock), a tiny original game described
 > in a few dozen lines of Python, with art, walkboxes and font all generated
 > from code, is built, played and verified by the harness. Sound and music
-> are next. Only macOS on Apple Silicon is supported so far.
+> are next. It runs on macOS (Apple Silicon) and Linux (x86_64, aarch64).
 
 ## Why
 
@@ -40,7 +40,7 @@ headless).
 * **Toolchain** – `tools/bootstrap` builds everything from pinned, checksummed
   sources (`deps.lock`) into `toolchain/`, with `PATH` reset so nothing leaks in
   from the host (no Homebrew, no system Python). ScummC is patched to build
-  on macOS, to reject room z-planes whose size doesn't match the room, to
+  on macOS and Linux, to reject room z-planes whose size doesn't match the room, to
   write a symbol table so the harness can use the names of a game's sources,
   and to fix game data it got wrong for small games (object and verb counts,
   scale slots, empty scripts, failing on a bad index instead of writing one).
@@ -70,8 +70,10 @@ headless).
 
 ## Requirements
 
-* macOS on Apple Silicon
-* Xcode Command Line Tools (`xcode-select --install`)
+* macOS on Apple Silicon with the Xcode Command Line Tools
+  (`xcode-select --install`), or Linux (glibc, x86_64 or aarch64) with a
+  C/C++ compiler and the development files of its display and audio systems
+  ([the list](docs/development.md#host-requirements))
 * ~2.2 GB of disk for downloads, sources and the built toolchain
 
 Everything else is downloaded and built by `tools/bootstrap`.
@@ -129,6 +131,7 @@ To make your own game, start with [docs/making-games.md](docs/making-games.md).
 |---|---|
 | `deps.lock` | Every third-party input, pinned by version, URL and sha256. |
 | `tools/bootstrap` | Builds the toolchain into `toolchain/`. |
+| `tools/linux` | Runs a command on Linux, in a Docker container (`tools/linux.Dockerfile`). |
 | `tools/maniac` | Harness CLI (`build`, `describe`, `start`, `do`, `look`, `play`, `log`, `stop`). |
 | `tools/test` | Test suite entry point. |
 | `tools/export-patches` | Regenerates `patches/` after changing upstream code. |
@@ -164,7 +167,7 @@ Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),
 3. ~~A game description layer the agent edits, compiled to ScummC sources, with a
    standard library for verbs, inventory and dialogue~~ (`maniac.story`).
 4. Solvability checks on the puzzle graph and automated walkthroughs.
-5. Linux support.
+5. ~~Linux support~~ (x86_64 and aarch64; `tools/linux` runs it in Docker).
 
 The steps in between are in [docs/todo.md](docs/todo.md).
 

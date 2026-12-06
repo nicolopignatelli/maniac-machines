@@ -125,7 +125,8 @@ def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid:
         + "\n[maniac]\n" + "".join(f"{k}={v}\n" for k, v in target.items())
     )
 
-    # macOS caps Unix socket paths at 104 bytes, so keep it short and in /tmp.
+    # Unix socket paths are capped (104 bytes on macOS, 108 on Linux), so
+    # keep it short and in /tmp.
     sock = f"/tmp/maniac-{os.getuid()}-{secrets.token_hex(4)}.sock"
     env = dict(os.environ)
     env["SCUMM_AGENT_SOCKET"] = sock

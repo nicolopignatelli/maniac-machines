@@ -4,8 +4,8 @@
 
 * **Vendor everything.** Every input is pinned in `deps.lock` (version, URL,
   sha256) and built by `tools/bootstrap`. Don't rely on Homebrew, system
-  Python or other host tools beyond the Xcode Command Line Tools, `curl`,
-  `tar`, `git` and `shasum`.
+  Python or anything else from the host beyond the
+  [host requirements](#host-requirements).
 * **Fix problems with tooling, not workarounds.** If an upstream tool gets in
   the way, patch it (see below); if the agent can't observe or do something,
   extend the bridge or the harness.
@@ -41,6 +41,59 @@ patch, like the z-plane size check), checks on asset conventions in the
 authoring layer (`maniac.assets.check_costume`), which `maniac build` reports
 as warnings.
 
+## Host requirements
+
+The toolkit runs on macOS on Apple Silicon and on Linux (glibc) on x86_64
+and aarch64. From the host it takes only the compiler and the operating
+system's own SDK, which on Linux includes the development files of the
+display and audio systems:
+
+| | macOS | Linux |
+|---|---|---|
+| Compiler, `make` | Xcode Command Line Tools | `cc`, `c++`, `make` (Debian/Ubuntu: `build-essential`) |
+| Tools | `curl`, `tar`, `git`, `shasum` (part of macOS) | `curl`, `tar`, `xz`, `git`, `sha256sum` |
+| Windows and sound | Cocoa, CoreAudio (in the Command Line Tools' SDK) | X11, Wayland, EGL, xkbcommon, libdecor, ALSA, PulseAudio, PipeWire |
+
+`tools/bootstrap` checks for these before building and names what is
+missing. On Debian or Ubuntu the Linux list is:
+
+```sh
+sudo apt-get install build-essential ca-certificates curl git xz-utils \
+    libx11-dev libxext-dev libxcursor-dev libxi-dev libxfixes-dev libxrandr-dev libxss-dev \
+    libwayland-dev libegl-dev libxkbcommon-dev libdecor-0-dev \
+    libasound2-dev libpulse-dev libpipewire-0.3-dev
+```
+
+SDL loads the display and audio libraries at run time, so the engine also
+runs where they are missing, headless (the tests and agents' sessions need
+no display). SDL is configured with exactly these and nothing else of the
+host's, and the bootstrap fails if it left any of them out.
+
+## Linux
+
+`tools/linux` runs a command on Linux from any machine with Docker, in a
+Debian container with the host requirements above (`tools/linux.Dockerfile`)
+and this checkout mounted at `/work`:
+
+```sh
+tools/linux tools/bootstrap          # the Linux toolchain (a few minutes the first time)
+tools/linux tools/test               # the tests on it
+tools/linux                          # a shell
+tools/linux --arch x86_64 tools/test # the other architecture, emulated (slow)
+```
+
+The container has no display; `xvfb-run` gives it a virtual one to try a
+windowed session (`xvfb-run -a tools/maniac start GAME --window`). It runs
+with an init process as PID 1 (`docker run --init`), as a Linux host has:
+engines outlive `maniac start`, and an orphan nobody reaps would stay a
+zombie, which the harness takes for a running engine.
+
+The container's `toolchain/`, `build/` and `runs/` are Docker volumes, one
+set per architecture (`docker volume ls | grep maniac-machines`), so they
+don't replace the host's; downloads in `.cache/` are shared. On a Mac with
+Apple Silicon the container runs aarch64 natively. Run the tests on Linux
+after changing `tools/bootstrap`, `deps.lock` or the engine.
+
 ## Bootstrap
 
 `tools/bootstrap` builds these steps in order, each once:
@@ -50,7 +103,8 @@ as warnings.
 | `m4`, `bison` | ScummC's parser generator | autotools |
 | `pkgconf` | lets ScummVM find our SDL3 | autotools, `pkg-config` symlink |
 | `cmake` | needed to build SDL3 | official prebuilt binary |
-| `sdl3` | ScummVM's backend | CMake, shared library |
+| `zlib` | compression (saves, the GUI) for ScummVM | its configure, static |
+| `sdl3` | ScummVM's backend | CMake, shared library; on Linux with the host's display and audio systems |
 | `freetype` | TTF fonts for ScummC's `char` | autotools, static |
 | `python` | harness runtime + Pillow, Ruff | python-build-standalone, wheels from PyPI |
 | `fonts` | fonts games render charsets from, with their licenses | files from google/fonts at a pinned commit |
@@ -60,7 +114,10 @@ as warnings.
 
 The script resets `PATH` to `toolchain/bin:/usr/bin:/bin:/usr/sbin:/sbin`,
 clears compiler/linker environment variables, and points `PKG_CONFIG_LIBDIR`
-at the toolchain, so a build can't accidentally pick up host libraries.
+at the toolchain, so a build can't accidentally pick up host libraries
+(only the `sdl3` step also looks at the host's, for the display and audio
+systems). ScummVM is configured with every optional library off except the
+toolchain's.
 
 Directories:
 
@@ -86,10 +143,16 @@ are recorded in `.maniac-configure` in the source tree).
 
 ## Bumping a dependency
 
-1. Edit the entry in `deps.lock`: version, URL, and set sha256 to `-`.
-2. `tools/bootstrap --print-hashes`, copy the new hash into `deps.lock`.
+`deps.lock` has a row per input: name, version, platform, sha256 and URL.
+Sources are for platform `any`; binaries (Python, the wheels, CMake) have
+one row per platform (`macos-arm64`, `linux-x86_64`, `linux-aarch64`), all
+at the same version, which `tests/unit/test_repository.py` checks.
+
+1. Edit the entries in `deps.lock`: version, URLs, and set sha256 to `-`.
+2. `tools/bootstrap --print-hashes` (it downloads every platform's files),
+   copy the new hashes into `deps.lock`.
 3. `tools/bootstrap --reset NAME` and fix any patch that no longer applies
-   (see below), then `tools/test`.
+   (see below), then `tools/test`, and the same on Linux (`tools/linux`).
 
 For ScummVM and ScummC the URL is a GitHub archive of a specific commit; the
 version column is informational.
@@ -209,5 +272,7 @@ the whole pipeline. `tests/README.md` explains how to add either.
   debugger.
 * **Headless rendering errors** – headless sessions must use the software
   surface renderer; `maniac start` configures it (see the protocol doc).
-* **Socket path too long** – macOS limits Unix socket paths to 103 bytes;
-  `maniac` uses `/tmp/maniac-UID-RANDOM.sock`.
+* **Socket path too long** – Unix socket paths are capped (104 bytes on
+  macOS, 108 on Linux); `maniac` uses `/tmp/maniac-UID-RANDOM.sock`.
+* **Missing host requirements** – `tools/bootstrap` lists them with the
+  Debian/Ubuntu package that has each (see [Host requirements](#host-requirements)).
