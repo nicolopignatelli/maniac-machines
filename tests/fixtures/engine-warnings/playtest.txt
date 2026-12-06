@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Engine warnings reach playtests: an unexpected one fails it, so this
 # expects the one the game provokes.
 wait_idle 100

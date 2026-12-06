@@ -156,7 +156,7 @@ Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),
 * [ScummC](https://github.com/AlbanBedel/scummc) by Alban Bedel and contributors – the SCUMM compiler (GPL-2.0-or-later).
 * [SDL](https://libsdl.org/), [FreeType](https://freetype.org/),
   [python-build-standalone](https://github.com/astral-sh/python-build-standalone),
-  [Pillow](https://python-pillow.org/), GNU m4 and Bison, pkgconf, CMake.
+  [Pillow](https://python-pillow.org/), [Ruff](https://docs.astral.sh/ruff/), GNU m4 and Bison, pkgconf, CMake.
 * [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by
   CodeMan38 – the default game font (SIL Open Font License 1.1), downloaded from
   [google/fonts](https://github.com/google/fonts) at build time.

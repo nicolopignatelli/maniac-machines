@@ -1,7 +1,8 @@
 # Tests
 
 ```sh
-tools/test                 # unit tests, then every fixture
+tools/test                 # lint, unit tests, then every fixture
+tools/test lint            # Ruff on all Python (rules in ruff.toml)
 tools/test unit            # unit tests only
 tools/test knock-knock     # one fixture (several names may be given)
 ```
@@ -15,6 +16,7 @@ session. It needs a bootstrapped toolchain.
 |---|---|
 | `run.py` | The runner behind `tools/test`. |
 | `unit/` | `unittest` modules (`test_*.py`) for logic and file formats that don't need a running engine. |
+| `unit/test_repository.py` | Repository conventions: the SPDX header on every source file. |
 | `unit/scumm_formats.py` | Independent decoders for charset, walkbox and indexed BMP files, used to compare our output with ScummC's. |
 | `fixtures/NAME/` | A game the suite builds, starts headless and replays with `playtest.txt`. |
 

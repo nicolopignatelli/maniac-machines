@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Knock Knock walkthrough: the game is won by knocking on the door.
 # Run alone: tools/test knock-knock
 #

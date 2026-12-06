@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Test suite runner (invoked by tools/test). See tests/README.md.
 
-  tools/test                 everything: unit tests, then every fixture
+  tools/test                 everything: lint, unit tests, then every fixture
+  tools/test lint            Ruff on all Python (configured in ruff.toml)
   tools/test unit            unit tests only
   tools/test knock-knock     one fixture (several names may be given)
 """
@@ -19,6 +20,11 @@ TESTS = ROOT / "tests"
 FIXTURES = TESTS / "fixtures"
 OUT = ROOT / "build" / "tests"
 MANIAC = str(ROOT / "tools" / "maniac")
+RUFF = str(ROOT / "toolchain" / "bin" / "ruff")
+
+
+def run_lint() -> bool:
+    return _step([RUFF, "check", "--no-cache", str(ROOT)], "ruff check (see ruff.toml)")
 
 
 def run_unit() -> bool:
@@ -64,8 +70,8 @@ def run_fixture(fixture: Path) -> bool:
 
 def main(argv: list[str]) -> int:
     fixtures = sorted(p for p in FIXTURES.iterdir() if (p / "playtest.txt").is_file())
-    names = {f.name for f in fixtures} | {"unit"}
-    wanted = argv or ["unit"] + [f.name for f in fixtures]
+    names = {f.name for f in fixtures} | {"lint", "unit"}
+    wanted = argv or ["lint", "unit"] + [f.name for f in fixtures]
     unknown = [w for w in wanted if w not in names]
     if unknown:
         print(f"unknown test(s): {', '.join(unknown)}; available: {', '.join(sorted(names))}")
@@ -75,7 +81,12 @@ def main(argv: list[str]) -> int:
     for name in wanted:
         print(f"==> {name}")
         t0 = time.monotonic()
-        ok = run_unit() if name == "unit" else run_fixture(FIXTURES / name)
+        if name == "lint":
+            ok = run_lint()
+        elif name == "unit":
+            ok = run_unit()
+        else:
+            ok = run_fixture(FIXTURES / name)
         results.append((name, ok, time.monotonic() - t0))
 
     print()

@@ -10,7 +10,7 @@ toolkit) and docs/bridge-protocol.md.
 ```sh
 tools/bootstrap                     # build toolchain/ from deps.lock (idempotent)
 tools/bootstrap --rebuild scummvm   # after editing engine/agent_bridge/
-tools/test [unit|FIXTURE...]        # unit tests + build and replay tests/fixtures/*
+tools/test [lint|unit|FIXTURE...]   # Ruff, unit tests, build and replay tests/fixtures/*
 tools/maniac build PATH             # compile a game (assets.py, char, cost, scc, sld)
 tools/maniac start|do|look|play|log|stop
 tools/export-patches scummvm|scummc # after committing changes in build/src/<name>-<ver>/

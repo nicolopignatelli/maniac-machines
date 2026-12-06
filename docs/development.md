@@ -23,7 +23,7 @@
 | `cmake` | needed to build SDL3 | official prebuilt binary |
 | `sdl3` | ScummVM's backend | CMake, shared library |
 | `freetype` | TTF fonts for ScummC's `char` | autotools, static |
-| `python` | harness runtime + Pillow | python-build-standalone, wheel from PyPI |
+| `python` | harness runtime + Pillow, Ruff | python-build-standalone, wheels from PyPI |
 | `fonts` | fonts games render charsets from, with their licenses | files from google/fonts at a pinned commit |
 | `scummc` | `scc sld cost char soun midi` + headers | ScummC's configure/make |
 | `scummvm` | `scummvm` (SCUMM engine only) + data files | ScummVM's configure/make |
@@ -111,9 +111,16 @@ To add a command:
 
 ```sh
 tools/test                 # everything
+tools/test lint            # Ruff on all Python
 tools/test unit            # unit tests only (well under a second)
 tools/test knock-knock     # one fixture game
 ```
+
+Ruff (pinned in `deps.lock`, installed into the toolchain's Python) lints
+every Python file with the rules in `ruff.toml`; `toolchain/bin/ruff check
+--fix .` applies its safe fixes. Repository conventions no tool checks by
+itself, such as the SPDX header on every source file, are unit tests in
+`tests/unit/test_repository.py`.
 
 Unit tests (`tests/unit/`) cover logic and file formats, checking our writers
 against ScummC's own tools and data. Fixture games (`tests/fixtures/`) are

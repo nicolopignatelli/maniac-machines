@@ -25,8 +25,8 @@ from __future__ import annotations
 import json
 import operator
 import shlex
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from .bridge import BridgeError, EngineFatal
 from .game import Game
@@ -110,7 +110,8 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
                     for i in inv)
         if found != (kind == "has"):
             names = ", ".join(i["name"] for i in inv) or "(empty)"
-            raise ExpectationFailed(f"expected inventory to {'contain' if kind == 'has' else 'not contain'} {want!r}; inventory: {names}")
+            verb = "contain" if kind == "has" else "not contain"
+            raise ExpectationFailed(f"expected inventory to {verb} {want!r}; inventory: {names}")
         return f"{kind} {want}"
     if kind == "said":
         want = " ".join(args[1:]).lower()
@@ -152,7 +153,8 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
         # expect text FIELD [OP] VALUE   (text drawn in the room view)
         _, field, op, want = _condition(args[1:], "text FIELD [OP] VALUE", ref_needed=False)
         return _check_field("text", g.state()["text"], field, op, want)
-    raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, printed, state, actor, verb, object, pixel, text, idle)")
+    raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, printed, "
+                            "state, actor, verb, object, pixel, text, idle, warned)")
 
 
 class Transcript:

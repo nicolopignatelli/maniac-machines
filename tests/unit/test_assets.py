@@ -8,8 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from maniac.assets import (EGA, Palette, check_size, paste, save_bmp, save_zplane, shadow_table,
-                           sprite, write_defines)
+from maniac.assets import EGA, Palette, check_size, paste, save_bmp, save_zplane, shadow_table, sprite, write_defines
 from scumm_formats import read_indexed_bmp
 
 

@@ -58,7 +58,7 @@ def cmap_codepoints(path: str | Path) -> set[int]:
             deltas = struct.unpack_from(f">{segs}h", data, sub + 16 + 4 * segs)
             ro_pos = sub + 16 + 6 * segs
             ranges = struct.unpack_from(f">{segs}H", data, ro_pos)
-            for s, (start, end, delta, ro) in enumerate(zip(starts, ends, deltas, ranges)):
+            for s, (start, end, delta, ro) in enumerate(zip(starts, ends, deltas, ranges, strict=True)):
                 for c in range(start, end + 1):
                     if c == 0xFFFF:
                         continue

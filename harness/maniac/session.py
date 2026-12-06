@@ -45,7 +45,7 @@ class Session:
         (self.run / "session.json").write_text(json.dumps(asdict(self), indent=2))
 
     @classmethod
-    def load(cls, run_dir: Path | None = None) -> "Session":
+    def load(cls, run_dir: Path | None = None) -> Session:
         run_dir = run_dir or CURRENT
         f = run_dir / "session.json"
         if not f.exists():

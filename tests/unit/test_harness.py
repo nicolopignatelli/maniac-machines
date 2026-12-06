@@ -8,14 +8,13 @@ from pathlib import Path
 
 from PIL import Image
 
-from maniac.playtest import ExpectationFailed, Transcript, check_expect, field_value
 from maniac.assets import Box, Palette, save_bmp, write_boxes
 from maniac.bridge import BridgeError
 from maniac.build import BuildError, build, charset_command, costume_warnings
 from maniac.game import Game, translate
+from maniac.playtest import ExpectationFailed, Transcript, check_expect, field_value
 from maniac.session import TOOLCHAIN
 from maniac.symbols import SymbolError, Symbols
-
 
 SYMBOLS = Symbols([
     {"type": "room", "name": "Street", "id": 1},

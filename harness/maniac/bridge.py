@@ -31,7 +31,7 @@ class Bridge:
         self.notifications: list[dict] = []
 
     # -- connection -----------------------------------------------------------
-    def connect(self, wait: float = 15.0) -> "Bridge":
+    def connect(self, wait: float = 15.0) -> Bridge:
         deadline = time.monotonic() + wait
         last_err: Exception | None = None
         while time.monotonic() < deadline:
@@ -64,8 +64,8 @@ class Bridge:
         while b"\n" not in self._buf:
             try:
                 chunk = self.sock.recv(65536)
-            except socket.timeout:
-                raise BridgeError(f"timed out after {self.timeout}s waiting for the engine")
+            except TimeoutError:
+                raise BridgeError(f"timed out after {self.timeout}s waiting for the engine") from None
             if not chunk:
                 raise BridgeError("engine closed the connection (crashed or quit; see `maniac log`)")
             self._buf += chunk

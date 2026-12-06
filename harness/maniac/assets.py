@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import struct
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 from PIL import Image
@@ -78,7 +79,7 @@ class Palette:
         out = []
         for i in range(steps):
             t = i / max(steps - 1, 1)
-            rgb = tuple(round(a + (b - a) * t) for a, b in zip(start, end))
+            rgb = tuple(round(a + (b - a) * t) for a, b in zip(start, end, strict=True))
             out.append(self.add(f"{name}{i}", rgb))  # type: ignore[arg-type]
         return out
 
@@ -115,7 +116,7 @@ class Palette:
 
 def _shaded(rgb: tuple[int, int, int], scale: tuple[int, int, int]) -> tuple[int, int, int]:
     """The colour the engine looks for: 6-bit components scaled by scale/256."""
-    return tuple(min(((c >> 2) * k) >> 8, 63) << 2 for c, k in zip(rgb, scale))  # type: ignore[return-value]
+    return tuple(min(((c >> 2) * k) >> 8, 63) << 2 for c, k in zip(rgb, scale, strict=True))  # type: ignore[return-value]
 
 
 def shadow_table(colors: list[tuple[int, int, int]], scale: tuple[int, int, int],
@@ -130,10 +131,10 @@ def shadow_table(colors: list[tuple[int, int, int]], scale: tuple[int, int, int]
     pal = (list(colors) + [(0, 0, 0)] * 256)[:256]
     table = []
     for rgb in pal:
-        want = [((c >> 2) * k) >> 8 for c, k in zip(rgb, scale)]
+        want = [((c >> 2) * k) >> 8 for c, k in zip(rgb, scale, strict=True)]
         best, best_sum = 0, 32000
         for j in range(first, last + 1):
-            d = sum(abs((c >> 2) - w) for c, w in zip(pal[j], want))
+            d = sum(abs((c >> 2) - w) for c, w in zip(pal[j], want, strict=True))
             if d < best_sum:
                 best, best_sum = j, d
         table.append(best)
@@ -261,7 +262,7 @@ class Box:
     scale: int = 255
 
     @classmethod
-    def rect(cls, x1: int, y1: int, x2: int, y2: int, **kw) -> "Box":
+    def rect(cls, x1: int, y1: int, x2: int, y2: int, **kw) -> Box:
         return cls([(x1, y1), (x2, y1), (x2, y2), (x1, y2)], **kw)
 
 
@@ -279,13 +280,13 @@ def _neighbors(a: Box, b: Box) -> bool:
             if pa[n][axis] != pa[m][axis]:
                 continue
             other = 1 - axis
-            f, l = sorted((pa[n][other], pa[m][other]))
+            lo, hi = sorted((pa[n][other], pa[m][other]))
             for i in range(len(pb)):
                 j = (i + 1) % len(pb)
                 if pb[i][axis] != pa[n][axis] or pb[j][axis] != pa[n][axis]:
                     continue
-                f2, l2 = sorted((pb[i][other], pb[j][other]))
-                if l < f2 or f > l2:
+                lo2, hi2 = sorted((pb[i][other], pb[j][other]))
+                if hi < lo2 or lo > hi2:
                     continue
                 return True
     return False
@@ -423,7 +424,7 @@ def layout_floor(area: tuple[int, int, int, int], props: list[Prop]) -> Floor:
 
     ys = sorted({ay1, ay2} | {y for p in props for y in (p.footprint[1], p.footprint[3])})
     boxes = []
-    for top, bottom in zip(ys, ys[1:]):
+    for top, bottom in pairwise(ys):
         mask = sum(1 for d in depths if d >= bottom)  # props in front of this band
         x = ax1
         for bx1, bx2 in sorted((p.footprint[0], p.footprint[2]) for p in props

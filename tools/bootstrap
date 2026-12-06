@@ -157,18 +157,25 @@ step_freetype() {
 		--with-zlib=no --with-bzip2=no --with-png=no --with-harfbuzz=no --with-brotli=no
 }
 
+# Python packages installed into the toolchain's Python, each a pinned wheel:
+# Pillow for the asset pipeline, Ruff to lint the harness (tools/test).
+PY_WHEELS=(pillow ruff)
 step_python() {
-	local tarball wheel; tarball="$(fetch python)"; wheel="$(fetch pillow)"
-	say "installing python $(version_of python) + pillow $(version_of pillow)"
+	local tarball name wheels=(); tarball="$(fetch python)"
+	say "installing python $(version_of python) + ${PY_WHEELS[*]}"
 	rm -rf "$PREFIX/opt/python"; mkdir -p "$PREFIX/opt/python"
 	tar -xf "$tarball" -C "$PREFIX/opt/python" --strip-components=1
 	# pip insists on the canonical wheel filename.
 	local whl_dir="$ROOT/build/wheels"; mkdir -p "$whl_dir"
-	cp "$wheel" "$whl_dir/$(basename "$(lock_field pillow 4)")"
+	for name in "${PY_WHEELS[@]}"; do
+		cp "$(fetch "$name")" "$whl_dir/$(basename "$(lock_field "$name" 4)")"
+		wheels+=("$whl_dir/$(basename "$(lock_field "$name" 4)")")
+	done
 	: > "$LOGS/python.log"
 	run_logged python "$PREFIX/opt/python/bin/python3" -m pip install --no-index --no-deps --disable-pip-version-check \
-		"$whl_dir/$(basename "$(lock_field pillow 4)")"
+		"${wheels[@]}"
 	ln -sf ../opt/python/bin/python3 "$PREFIX/bin/python3"
+	ln -sf ../opt/python/bin/ruff "$PREFIX/bin/ruff"
 }
 
 # Fonts games can render charsets from (see docs/making-games.md), each next

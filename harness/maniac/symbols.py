@@ -40,7 +40,7 @@ class Symbols:
             self._by_id.setdefault((e["type"], e["id"]), []).append(e)
 
     @classmethod
-    def load(cls, game_dir: str | Path) -> "Symbols":
+    def load(cls, game_dir: str | Path) -> Symbols:
         """The symbols of the game in game_dir; none if it was built without them."""
         path = Path(game_dir) / FILE
         if not path.is_file():

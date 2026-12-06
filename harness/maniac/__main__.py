@@ -78,7 +78,8 @@ def summarize(state: dict, events: list[dict]) -> str:
         f"  idle={f['idle']} userput={f['userput']} cutscene={f['cutscene']} talking={f['talking']}"
     )
     scr = state["screen"]
-    lines.append(f"screen {scr['w']}x{scr['h']}, room view starts at y={scr['main_top']} height {scr['main_h']}, scroll_x={scr['scroll_x']}")
+    lines.append(f"screen {scr['w']}x{scr['h']}, room view starts at y={scr['main_top']} "
+                 f"height {scr['main_h']}, scroll_x={scr['scroll_x']}")
     lines.append("objects in room (id symbol \"name\" state screen[x,y,w,h]):")
     for o in state["objects"]:
         flag = (" untouchable" if o["untouchable"] else "") + (" drawn" if o.get("drawn") else "")
@@ -87,7 +88,8 @@ def summarize(state: dict, events: list[dict]) -> str:
     if actors:
         lines.append("actors in room:")
         for a in actors:
-            lines.append(f"  {_ref(a):<30} at ({a['x']},{a['y']}) screen ({a['screen_x']},{a['screen_y']}) moving={a['moving']}")
+            lines.append(f"  {_ref(a):<30} at ({a['x']},{a['y']}) "
+                         f"screen ({a['screen_x']},{a['screen_y']}) moving={a['moving']}")
             d = a.get("drawn")
             if d:
                 pose = " ".join(f"{limb}:{img}" for limb, img in d["limbs"])
@@ -127,7 +129,8 @@ def summarize(state: dict, events: list[dict]) -> str:
 
 # -- CLI --------------------------------------------------------------------------
 def main(argv: list[str] | None = None) -> int:
-    p = argparse.ArgumentParser(prog="maniac", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = argparse.ArgumentParser(prog="maniac", description=__doc__,
+                                formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="cmd", required=True)
 
     sp = sub.add_parser("build", help="compile a game directory (.scc, .scost, assets.py)")

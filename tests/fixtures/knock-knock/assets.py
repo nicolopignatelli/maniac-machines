@@ -7,8 +7,20 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from maniac.assets import (Palette, Prop, check_size, coverage, layout_floor, make_charset,
-                           paste, save_bmp, save_zplane, sprite, write_boxes, write_defines)
+from maniac.assets import (
+    Palette,
+    Prop,
+    check_size,
+    coverage,
+    layout_floor,
+    make_charset,
+    paste,
+    save_bmp,
+    save_zplane,
+    sprite,
+    write_boxes,
+    write_defines,
+)
 
 OUT = Path(sys.argv[1])
 
