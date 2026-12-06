@@ -40,7 +40,7 @@ click_verb PickUp
 click_object can
 wait_idle 1000
 expect has can
-expect state Garden::can 0
+expect state Garden::can gone           # the can left the grass
 
 # Talk to the gardener: a dialogue of lines to pick from.
 click_verb TalkTo
@@ -72,7 +72,7 @@ click_verb Use
 click_object key
 click_object cabinet
 wait_idle 2000
-expect state cabinet 1
+expect state cabinet open
 expect lacks key
 expect has gloves
 

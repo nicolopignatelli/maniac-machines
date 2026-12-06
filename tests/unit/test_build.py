@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """maniac.build: compiling a game, and the errors it explains."""
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 from maniac.assets import Box, Palette, save_bmp, write_boxes
-from maniac.build import BuildError, build, charset_command
+from maniac.build import BuildError, add_states, build, charset_command
 from maniac.symbols import Symbols
 from maniac.toolchain import TOOLCHAIN
 from scumm_formats import read_index
@@ -113,6 +114,17 @@ class BuildErrorsTest(unittest.TestCase):
             (game / "dot.scost").write_text("palette([224-239]);\n")
             with self.assertRaisesRegex(BuildError, "dot.scost: in the game and also written by assets.py"):
                 build(game, game / "out")
+
+    def test_story_states_join_the_symbol_table(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "symbols.json"
+            door = {"type": "object", "name": "door", "id": 19, "room": "Street"}
+            path.write_text(json.dumps({"version": 6, "symbols": [door]}))
+            add_states(path, {("Street", "door"): {"closed": 0, "open": 1}, ("Hall", "gone"): {"x": 0}})
+            syms = Symbols.load(tmp)
+            self.assertEqual(syms.state(19, "open"), 1)
+            self.assertEqual(syms.state_name(19, 0), "closed")
+            self.assertIsNone(syms.state(19, "x"))
 
     def test_missing_charset_explains_how_to_make_one(self):
         with tempfile.TemporaryDirectory() as d:

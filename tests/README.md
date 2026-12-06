@@ -30,8 +30,10 @@ harness on the import path. Where an asset writer replaces one of ScummC's
 tools, the test compares the two: `make_charset` against `char` on the same
 font, `write_boxes` against a box file saved by ScummC's box editor (shipped
 with ScummC's sources). `save_zplane` is checked by reading the BMP's palette
-indices directly, as ScummC does. Tests that need the toolchain skip themselves when it
-isn't bootstrapped.
+indices directly, as ScummC does. The story compiler is tested on the code it
+writes and on the mistakes it reports (`test_story.py`); whether that code
+behaves is for the fixtures. Tests that need the toolchain skip themselves
+when it isn't bootstrapped.
 
 ## Fixture games
 
@@ -48,7 +50,8 @@ Each directory in `fixtures/` with a `playtest.txt` is a test:
 
 | Fixture | Covers |
 |---|---|
-| `knock-knock` | The toolkit's own pipeline: `maniac build`, generated art, costumes, walkboxes, z-planes and charsets, symbol names, verbs and a sentence line, a translucent actor (light), object states, speech and printed text, and what is on screen (actor draws and poses, pixels, text). Also the worked example in `docs/making-games.md`. |
+| `knock-knock` | The toolkit's own pipeline from a story: `maniac build`, the story compiler and standard library with the one-row interface, a scene with generated art, costumes, walkboxes, z-planes and a light, charsets, symbol and state names, the sentence line, object states, cutscenes, speech and printed text, the end of the game, and what is on screen (actor draws and poses, pixels, text). Also the worked example in `docs/making-games.md`. |
+| `greenhouse` | The rest of a story: the classic verb grid, an inventory (items carried, lying in a room, given by actions), two-object verbs, a dialogue graph, two rooms with exits, conditions, a game action in ScummC; clicking inventory items and picking dialogue lines from playtests. |
 | `depth` | `maniac.assets.layout_floor` against the engine: two props at different depths, nested z-planes, an actor moved behind, between and in front of them. |
 | `light` | `maniac.assets.shadow_table` against the engine: a translucent actor over colour stripes; `check.py` compares the whole shadow table and the lit colours. |
 | `declared-idle` | A game that declares `awaitingPlayer` and so decides when it is idle, with input off. |

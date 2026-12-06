@@ -24,6 +24,7 @@ which `maniac start` can then run.
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -34,7 +35,7 @@ from pathlib import Path
 
 from . import story as story_model
 from .assets import check_costume
-from .storyc import LIB, LIB_SOURCE, StoryError, compile_story
+from .storyc import LIB, LIB_SOURCE, StoryError, compile_story, story_line
 from .symbols import FILE as SYMBOLS_FILE
 from .toolchain import BIN, HARNESS, ROOT, SCUMMC_INCLUDE
 
@@ -118,6 +119,7 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
         _run("assets.py", [sys.executable, "-s", str(assets), str(out_dir)], game_dir, env)
         res.steps.append("assets.py")
 
+    compiled = None
     if story.is_file():
         try:
             compiled = compile_story(story_model.load(story), out_dir)
@@ -158,12 +160,40 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
         res.steps.append(f"cost {name}")
 
     for src in sources:
-        _run("scc", [str(BIN / "scc"), "-V", "6", "-I", str(INCLUDE), "-I", str(game_dir),
-                     "-I", str(out_dir), "-I", str(LIB), "-R", str(out_dir), "-R", str(game_dir),
-                     "-o", str(out_dir / f"{src.stem}.roobj"), str(src)], out_dir)
+        try:
+            _scc(src, game_dir, out_dir)
+        except BuildError as e:
+            # In generated code, say which story line it comes from.
+            m = re.search(rf"{re.escape(src.name)}:(\d+):", e.output)
+            where = story_line(src, int(m.group(1))) if m and src.parent == out_dir else None
+            if where:
+                e.output += f"\n(generated from {where}; see {src})"
+            raise
         res.steps.append(f"scc {src.name}")
 
     _run("sld", [str(BIN / "sld"), "-o", "scummc6", "-symbols", SYMBOLS_FILE]
          + [f"{s.stem}.roobj" for s in sources], out_dir)
     res.steps.append("sld")
+    if compiled is not None:
+        add_states(out_dir / SYMBOLS_FILE, compiled.states)
     return res
+
+
+def add_states(path: Path, states: dict[tuple[str, str], dict[str, int]]) -> None:
+    """Add the story's state names to the symbol table: entries of type
+    "state" whose `object` is the number of the object they belong to."""
+    data = json.loads(path.read_text())
+    objects = {(e.get("room"), e["name"]): e["id"] for e in data["symbols"] if e["type"] == "object"}
+    for (room, name), numbers in states.items():
+        obj = objects.get((room, name))
+        if obj is None:
+            continue
+        data["symbols"] += [{"type": "state", "name": state, "id": n, "object": obj, "room": room}
+                            for state, n in numbers.items()]
+    path.write_text(json.dumps(data, indent=1) + "\n")
+
+
+def _scc(src: Path, game_dir: Path, out_dir: Path) -> None:
+    _run("scc", [str(BIN / "scc"), "-V", "6", "-I", str(INCLUDE), "-I", str(game_dir),
+                 "-I", str(out_dir), "-I", str(LIB), "-R", str(out_dir), "-R", str(game_dir),
+                 "-o", str(out_dir / f"{src.stem}.roobj"), str(src)], out_dir)

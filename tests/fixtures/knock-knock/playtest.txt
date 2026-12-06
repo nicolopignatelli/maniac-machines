@@ -25,7 +25,7 @@ wait_idle 3000
 expect room Street
 expect bitvar introDone 1
 expect said "This is the place."
-expect state door 0                     # closed
+expect state door closed
 expect object door drawn false          # the closed door is part of the background
 expect idle
 expect actor hero drawn.limbs.0.1 0     # standing
@@ -75,14 +75,14 @@ click_object door
 wait_until 600 said "Knock knock."
 expect text pixels > 0                  # the line is on screen...
 expect text colors.1 15                 # ...in the hero's talk colour
-wait_until 600 object door state 1
+wait_until 600 object door state_name open
 expect object door drawn true
 wait_idle 5000                          # the rest of the cutscene
 expect said "Who's there?"
 expect said "remember it over soup"
 expect printed "THE END"
 expect text colors.1 15
-expect state door 0                     # closed again behind the hero
+expect state door closed                # again, behind the hero
 expect actor hero in_room false
 expect verb Use mode hidden             # the verbs are put away
 expect bitvar theEnd 1

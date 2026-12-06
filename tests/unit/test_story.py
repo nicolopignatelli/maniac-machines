@@ -32,7 +32,7 @@ from maniac.story import (
     talk,
     when,
 )
-from maniac.storyc import Compiler, StoryErrors, compile_story
+from maniac.storyc import Compiler, StoryErrors, compile_story, story_line
 
 VIEW = 144  # VerbGrid's room view
 
@@ -236,6 +236,12 @@ class CompilerTest(unittest.TestCase):
         door2 = hall2.object("door", "the door", states=["closed", "open"])
         key2.on(USE, door2, cutscene(take(key2), say("Gone.")))
         self.assertIn("would stop the handler there", self.errors(game2))
+
+    def test_generated_lines_lead_back_to_the_story(self):
+        src = self.out / "x.scc"
+        src.write_text("room A {\n    object b {  // story.py:12\n        x = 0;\n    }\n}\n")
+        self.assertEqual(story_line(src, 3), "story.py:12")
+        self.assertIsNone(story_line(src, 1))
 
     def test_dialogue_code(self):
         game, hero, hall = small_game()

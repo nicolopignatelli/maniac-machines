@@ -11,7 +11,9 @@ data (`sld -symbols symbols.json`):
       {"type": "object", "name": "door", "id": 18, "room": "Street"}, ...]}
 
 Types are var, array, bitvar, room, script, local_script, object, actor, verb,
-class, costume, charset, sound, cycle, voice and box (named walkboxes).
+class, costume, charset, sound, cycle, voice and box (named walkboxes). For
+a story, the build adds "state" entries: an object's named states, each
+with the `object` number it belongs to.
 Symbols declared inside a room carry its name; `Room::name` picks one when two
 rooms use the same name. Local script and box numbers are only unique within
 their room.
@@ -100,6 +102,15 @@ class Symbols:
         if len(hits) > 1 and room:
             hits = [e for e in hits if e.get("room") == room] or hits
         return hits[0]["name"] if len(hits) == 1 else None
+
+    def state(self, obj: int, name: str) -> int | None:
+        """The number of object `obj`'s state called `name` (stories name them)."""
+        hit = next((e for e in self._by_name.get(("state", name), []) if e["object"] == obj), None)
+        return hit["id"] if hit else None
+
+    def state_name(self, obj: int, number: int) -> str | None:
+        hit = next((e for e in self._by_id.get(("state", number), []) if e["object"] == obj), None)
+        return hit["name"] if hit else None
 
     def room_name(self, id: int) -> str | None:
         return self.name("room", id)

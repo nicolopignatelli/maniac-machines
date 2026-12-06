@@ -94,6 +94,26 @@ class SharedNamesTest(unittest.TestCase):
         self.assertEqual(carried.object_id("Street::key"), 21)
 
 
+class StateNamesTest(unittest.TestCase):
+    """A story names object states; the build adds them to the symbol table."""
+    SYMBOLS = Symbols(SYMBOLS.entries + [
+        {"type": "state", "name": "closed", "id": 0, "object": 18, "room": "Street"},
+        {"type": "state", "name": "open", "id": 1, "object": 18, "room": "Street"},
+    ])
+
+    def test_states_by_name(self):
+        b = FakeBridge({18: "the door"})
+        b.objs[0]["state"] = 1
+        g = Game(b, self.SYMBOLS)
+        self.assertEqual(g.state()["objects"][0]["state_name"], "open")
+        self.assertEqual(check_expect(g, ["state", "door", "open"], [], []), "state door == open")
+        check_expect(g, ["state", "door", "1"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "got 1 \\(open\\)"):
+            check_expect(g, ["state", "door", "closed"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "no state called 'ajar'"):
+            check_expect(g, ["state", "door", "ajar"], [], [])
+
+
 class DialogueLinesTest(unittest.TestCase):
     def setUp(self):
         self.g = Game(FakeBridge(verbs=[

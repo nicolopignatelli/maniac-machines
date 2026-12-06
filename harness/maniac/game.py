@@ -59,6 +59,10 @@ class Game:
                 name = self.symbols.name(kind, item["id"], room_name)
                 if name:
                     item["symbol"] = name
+        for obj in reply.get("objects") or []:
+            state = self.symbols.state_name(obj["id"], obj.get("state", -1))
+            if state:
+                obj["state_name"] = state
         # `pixel` replies name the actor, object or verb that drew the point.
         for key, kind in (("actor", "actor"), ("object", "object"), ("verb", "verb")):
             if isinstance(reply.get(key), int):

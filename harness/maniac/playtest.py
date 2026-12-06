@@ -124,12 +124,18 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
             raise ExpectationFailed(f"{want!r} was not printed; printed so far: {printed[-5:]}")
         return f"printed {want!r}"
     if kind == "state":
-        ref = " ".join(args[1:-1])
+        # expect state OBJ STATE: a number, or the state's name in a story
+        ref, want = " ".join(args[1:-1]), args[-1]
         obj = g.object_id(ref)
-        got = next((o["state"] for o in g.state()["objects"] if o["id"] == obj), None)
-        if got != int(args[-1]):
-            raise ExpectationFailed(f"expected object {ref} in state {args[-1]}, got {got}")
-        return f"state {ref} == {got}"
+        number = int(want) if want.lstrip("-").isdigit() else g.symbols.state(obj, want)
+        if number is None:
+            raise ExpectationFailed(f"object {ref} has no state called {want!r}")
+        got = next((o for o in g.state()["objects"] if o["id"] == obj), None)
+        if got is None or got["state"] != number:
+            shown = f"{got['state']}" + (f" ({got['state_name']})" if got and got.get("state_name") else "") \
+                if got else "not in the room"
+            raise ExpectationFailed(f"expected object {ref} in state {want}, got {shown}")
+        return f"state {ref} == {want}"
     if kind in ("offered", "not_offered"):
         # expect offered TEXT: a visible verb shows TEXT (a dialogue line)
         want = " ".join(args[1:])

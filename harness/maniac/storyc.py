@@ -50,6 +50,8 @@ class StoryErrors(StoryError):
 class Compiled:
     sources: list[Path]                       # .scc files to compile, the library first
     warnings: list[str] = field(default_factory=list)
+    # The number of each named state: (room, object) -> {state: number}
+    states: dict[tuple[str, str], dict[str, int]] = field(default_factory=dict)
 
 
 def _q(text: str) -> str:
@@ -454,7 +456,8 @@ class Compiler:
         elif isinstance(a, st.Pause):
             lines = [f"delay({a.frames * 2});"]
         elif isinstance(a, st.Custom):
-            lines = [f"// {a.name}"] + [ln.rstrip() for ln in a.code.strip().splitlines()]
+            lines = [f"// {a.name}  ({a.where})" if a.where else f"// {a.name}"]
+            lines += [ln.rstrip() for ln in a.code.strip().splitlines()]
         else:
             raise StoryError(f"unknown action {a!r}", a.where)
         return [f"{ind}{ln}" for ln in lines]
@@ -795,6 +798,20 @@ class Compiler:
         return paths
 
 
+def story_line(source: Path, line: int) -> str | None:
+    """The story.py line a line of generated code comes from: the nearest
+    `// story.py:N` comment at or above it."""
+    try:
+        lines = Path(source).read_text().splitlines()[:line]
+    except OSError:
+        return None
+    for text in reversed(lines):
+        m = re.search(r"//.*?\b([\w.-]+\.py:\d+)", text)
+        if m:
+            return m.group(1)
+    return None
+
+
 def compile_story(game: st.Game, out: Path) -> Compiled:
     """Check `game` against the scenes in `out` and write its ScummC sources
     there. Raises StoryErrors listing every mistake found."""
@@ -806,4 +823,6 @@ def compile_story(game: st.Game, out: Path) -> Compiled:
     sources = c.write()
     if c.errors:
         raise StoryErrors(c.errors)
-    return Compiled([LIB_SOURCE] + sources, c.warnings)
+    states = {(r.name, o.name): {s: c.state_number(o, s) for s in o.states}
+              for r in game.rooms for o in r.objects}
+    return Compiled([LIB_SOURCE] + sources, c.warnings, states)
