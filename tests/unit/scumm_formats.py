@@ -119,3 +119,28 @@ def read_indexed_bmp(path: str | Path) -> IndexedBmp:
     if height > 0:  # stored bottom-up
         rows.reverse()
     return IndexedBmp(width, abs(height), ncolors or 256, rows)
+
+
+# The MAXS block of a SCUMM v6 index (scummc6.000), field by field.
+MAXS_V6 = ("variables", None, "bit_variables", "local_objects", "arrays", None, "verbs", "fl_objects",
+           "inventory", "rooms", "scripts", "sounds", "charsets", "costumes", "global_objects")
+
+
+def read_index(path: str | Path) -> dict[str, int]:
+    """The counts a SCUMM v6 index declares: its MAXS fields, and the number
+    of objects in DOBJ (`dobj`)."""
+    data = Path(path).read_bytes()
+    out: dict[str, int] = {}
+    pos = 0
+    while pos + 8 <= len(data):
+        tag, size = data[pos:pos + 4], struct.unpack(">I", data[pos + 4:pos + 8])[0]
+        body = data[pos + 8:pos + size]
+        if tag == b"MAXS":
+            for name, value in zip(MAXS_V6, struct.unpack(f"<{len(MAXS_V6)}H", body[:2 * len(MAXS_V6)]),
+                                   strict=True):
+                if name:
+                    out[name] = value
+        elif tag == b"DOBJ":
+            out["dobj"] = struct.unpack("<H", body[:2])[0]
+        pos += size
+    return out

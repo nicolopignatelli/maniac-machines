@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Sun, 6 Dec 2026 16:16:43 +0100
+Subject: [PATCH] Compile an empty script to a script that returns
+
+`script main(int bootParam) { }` declared the script but produced no
+code, so the room object had a script symbol without its block and the
+linker could not write the script index. An empty body now compiles to
+the return opcode alone, like any script's end.
+
+diff --git a/scc_code.c b/scc_code.c
+index 165c6d932eb69acd1bc9380f867b071ae2a18ef0..ae8128c437ef0d2479cdf8b4f11b04f7c928d651 100644
+--- a/scc_code.c
++++ b/scc_code.c
+@@ -1309,7 +1309,8 @@ scc_script_t* scc_script_new(scc_ns_t* ns, scc_instruct_t* inst,
+   uint8_t* data;
+   scc_script_t* scr;
+   
+-  if(!code) return NULL;
++  // No instructions at all makes a script that just returns.
++  if(!code && (inst || !close_scr)) return NULL;
+ 
+   l = scc_code_size(code) + (close_scr ? 1 : 0);
+   data = malloc(l);
+diff --git a/scc_parse.y b/scc_parse.y
+index 25d5494b0365f2578bc013308f95681b319af65a..000b0496c7c63e87c664a9cfe1bfe4fb25fdc64d 100644
+--- a/scc_parse.y
++++ b/scc_parse.y
+@@ -1035,7 +1035,14 @@ location: /* empty */
+ 
+ scriptbody:  /* empty */
+ {
+-  $$ = NULL;
++  // An empty script is still a script: it just returns.
++  if(sccp->do_deps)
++    $$ = NULL;
++  else {
++    $$ = scc_script_new(sccp->ns,NULL,SCC_OP_SCR_RET,1);
++    if(!$$)
++      SCC_ABORT(@$,"Code generation failed.\n");
++  }
+ }
+ 
+ | vardecl instructions

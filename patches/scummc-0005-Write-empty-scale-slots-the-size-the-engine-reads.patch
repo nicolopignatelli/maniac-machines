@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Sun, 6 Dec 2026 16:09:51 +0100
+Subject: [PATCH] Write empty scale slots the size the engine reads
+
+A room without a box file got a default SCAL block of 20 bytes. The
+engine reads it as 4 scale slots of 8 bytes (32 bytes; box files carry
+exactly that), so it read 12 bytes past the block, and past the end of
+the room resource when SCAL came last (AddressSanitizer: heap-buffer-
+overflow in ScummVM's resetRoomSubBlocks). Write 4 empty slots.
+
+diff --git a/scc_roobj.c b/scc_roobj.c
+index b79fcfcec34d62f69eb3f3d709ae615df0c7cb54..aa2143cf6de1c620604285ed7875129413fdba70 100644
+--- a/scc_roobj.c
++++ b/scc_roobj.c
+@@ -1503,9 +1503,10 @@ int scc_roobj_write(scc_roobj_t* ro, scc_ns_t* ns, scc_fd_t* fd) {
+     size += 8 + 8;
+   else
+     size += ro->boxm->size;
+-  // SCAL
++  // SCAL: without a box file, 4 empty scale slots of 8 bytes, as many as
++  // the engine reads (a box file brings its own, of that size)
+   if(!ro->scal)
+-    size += 8 + 20;
++    size += 8 + 32;
+   else
+     size += ro->scal->size;
+ 
+@@ -1618,8 +1619,8 @@ int scc_roobj_write(scc_roobj_t* ro, scc_ns_t* ns, scc_fd_t* fd) {
+     scc_fd_write(fd,ro->scal->data,ro->scal->size);
+   else {
+     scc_fd_w32(fd,MKID('S','C','A','L'));
+-    scc_fd_w32be(fd,8 + 20);
+-    for(i = 0 ; i < 5 ; i++)
++    scc_fd_w32be(fd,8 + 32);
++    for(i = 0 ; i < 8 ; i++)
+       scc_fd_w32(fd,0);
+   }
+ 

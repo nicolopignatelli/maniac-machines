@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Sun, 6 Dec 2026 16:11:52 +0100
+Subject: [PATCH] sld: Declare at least one verb slot after slot 0
+
+A game with no verbs declared one verb slot, slot 0, which the engine
+never uses. ScummVM's findVerbAtPos starts at the last slot and loops
+`while (--vs, --i)`, so with a single slot it walked backwards out of the
+verb array, reading garbage verbs every frame (AddressSanitizer: heap-
+buffer-overflow; at times a garbage verb resource number in a warning).
+Declare at least two slots.
+
+diff --git a/scc_ld.c b/scc_ld.c
+index c4025f23625ce808c1cca793f5fce26dd9575be8..41d7cdc4dc3b98e860a7412855e9767e3069e4b8 100644
+--- a/scc_ld.c
++++ b/scc_ld.c
+@@ -1211,6 +1211,14 @@ int scc_ld_write_res_idx(scc_fd_t* fd, int n,char* name,int rtype) {
+   return 1;
+ }
+ 
++// The number of verb slots to declare. Slot 0 is never used, and the
++// engine's loops over the verbs (findVerbAtPos) assume at least one slot
++// after it: with a single slot, it walks backwards out of the array.
++static int scc_ld_verb_count(void) {
++  int n = scc_ns_res_max(scc_ns,SCC_RES_VERB) + 1;
++  return n < 2 ? 2 : n;
++}
++
+ // The number of global objects to declare. The engine indexes its object
+ // tables by actor numbers too (classes, ownership: actors are objects), and
+ // object numbers start above them (the target's first object address), so
+@@ -1284,7 +1292,7 @@ int scc_ld_write_idx(scc_ld_room_t* room, scc_fd_t* fd,
+     scc_fd_w16le(fd,obj_n);
+     scc_fd_w16le(fd,local_n);
+     scc_fd_w16le(fd,20); // new name
+-    scc_fd_w16le(fd,scc_ns_res_max(scc_ns,SCC_RES_VERB)+1);
++    scc_fd_w16le(fd,scc_ld_verb_count());
+     scc_fd_w16le(fd,flobj_n); // fl objects
+     scc_fd_w16le(fd,inv_n); // inventory
+     scc_fd_w16le(fd,array_n);  // num array we should count them
+@@ -1302,7 +1310,7 @@ int scc_ld_write_idx(scc_ld_room_t* room, scc_fd_t* fd,
+     scc_fd_w16le(fd,local_n); // local obj, dunno what's that exactly
+     scc_fd_w16le(fd,array_n);  // num array we should count them
+     scc_fd_w16le(fd,0); // unk
+-    scc_fd_w16le(fd,scc_ns_res_max(scc_ns,SCC_RES_VERB)+1);
++    scc_fd_w16le(fd,scc_ld_verb_count());
+     scc_fd_w16le(fd,flobj_n); // fl objects
+     scc_fd_w16le(fd,inv_n); // inventory
+     scc_fd_w16le(fd,room_n);

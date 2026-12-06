@@ -11,6 +11,7 @@ from maniac.assets import Box, Palette, save_bmp, write_boxes
 from maniac.build import BuildError, build, charset_command
 from maniac.symbols import Symbols
 from maniac.toolchain import TOOLCHAIN
+from scumm_formats import read_index
 
 
 class BuildErrorsTest(unittest.TestCase):
@@ -68,6 +69,26 @@ class BuildErrorsTest(unittest.TestCase):
             self.assertGreater(syms.id("verb", "Open"), 0)
             # Walkboxes as the engine numbers them: box 0 is its dummy box.
             self.assertEqual([syms.id("box", n) for n in ("left", "right")], [1, 2])
+
+    @unittest.skipUnless((TOOLCHAIN / "bin" / "scc").is_file(), "toolchain missing (run tools/bootstrap)")
+    def test_a_game_without_objects_or_verbs_declares_room_for_the_engine(self):
+        # The engine indexes its object tables by actor numbers (actors are
+        # objects), and its verb loops assume a slot after the unused slot 0;
+        # too small counts overflowed its heap (patched in ScummC's sld).
+        with tempfile.TemporaryDirectory() as d:
+            game = Path(d)
+            save_bmp(Image.new("P", (320, 200), 0), game / "bg.bmp", Palette())
+            (game / "game.scc").write_text(
+                '// SPDX-License-Identifier: GPL-3.0-or-later\n'
+                'room Bare {\n'
+                '    image = "bg.bmp";\n'
+                '    script main(int bootParam) { }\n'
+                '}\n')
+            build(game, game / "out")
+            counts = read_index(game / "out" / "scummc6.000")
+            self.assertGreaterEqual(counts["global_objects"], 17)  # v6 has 13 actors; objects start at 17
+            self.assertEqual(counts["dobj"], counts["global_objects"])
+            self.assertGreaterEqual(counts["verbs"], 2)
 
     def test_missing_charset_explains_how_to_make_one(self):
         with tempfile.TemporaryDirectory() as d:

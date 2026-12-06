@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Sun, 6 Dec 2026 16:16:43 +0100
+Subject: [PATCH] sld: Fail when the index cannot be written
+
+Errors while writing a resource index (a script, sound, costume or
+charset whose block is missing) were logged, but sld went on writing the
+rest of the index and exited 0: the game data was corrupt and the build
+looked successful. Stop and fail instead.
+
+diff --git a/scc_ld.c b/scc_ld.c
+index 41d7cdc4dc3b98e860a7412855e9767e3069e4b8..5ceb481eae111816f70cc32969ef99271c5c0425 100644
+--- a/scc_ld.c
++++ b/scc_ld.c
+@@ -1335,26 +1335,26 @@ int scc_ld_write_idx(scc_ld_room_t* room, scc_fd_t* fd,
+   scc_fd_w32(fd,MKID('D','S','C','R'));
+   scc_fd_w32be(fd,8 + 2 + scr_n*5);
+   scc_fd_w16le(fd,scr_n);
+-  scc_ld_write_res_idx(fd,scr_n,"script", SCC_RES_SCR);
++  if(!scc_ld_write_res_idx(fd,scr_n,"script", SCC_RES_SCR)) return 0;
+ 
+ 
+     
+   scc_fd_w32(fd,MKID('D','S','O','U'));
+   scc_fd_w32be(fd,8 + 2 + snd_n*5);
+   scc_fd_w16le(fd,snd_n);
+-  scc_ld_write_res_idx(fd,snd_n,"sound", SCC_RES_SOUND);
++  if(!scc_ld_write_res_idx(fd,snd_n,"sound", SCC_RES_SOUND)) return 0;
+ 
+   scc_fd_w32(fd,MKID('D','C','O','S'));
+   scc_fd_w32be(fd,8 + 2 + cost_n*5);
+   scc_fd_w16le(fd,cost_n);
+-  scc_ld_write_res_idx(fd,cost_n,"costume", SCC_RES_COST);
++  if(!scc_ld_write_res_idx(fd,cost_n,"costume", SCC_RES_COST)) return 0;
+ 
+ 
+ 
+   scc_fd_w32(fd,MKID('D','C','H','R'));
+   scc_fd_w32be(fd,8 + 2 + chset_n*5);
+   scc_fd_w16le(fd,chset_n);
+-  scc_ld_write_res_idx(fd,chset_n,"charset", SCC_RES_CHSET);
++  if(!scc_ld_write_res_idx(fd,chset_n,"charset", SCC_RES_CHSET)) return 0;
+ 
+ 
+ 

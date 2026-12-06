@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Sun, 6 Dec 2026 16:09:51 +0100
+Subject: [PATCH] sld: Declare at least as many objects as the first object
+ number
+
+The engine sizes its object tables (classes, owners, states) by the
+number of global objects in the index, and indexes them by actor numbers
+too: actors are objects. Object numbers start above the actors (17 for
+v6), but a game with no objects declared just one, so the engine's
+actor setup wrote past the class table (AddressSanitizer: heap-buffer-
+overflow in Actor::initActor), corrupting the heap: random crashes and
+garbage resource numbers later on. Declare at least the target's first
+object number.
+
+diff --git a/scc_ld.c b/scc_ld.c
+index 09bc0714caaaac7c4478dc6dd08ede65306e567c..c4025f23625ce808c1cca793f5fce26dd9575be8 100644
+--- a/scc_ld.c
++++ b/scc_ld.c
+@@ -1211,12 +1211,22 @@ int scc_ld_write_res_idx(scc_fd_t* fd, int n,char* name,int rtype) {
+   return 1;
+ }
+ 
++// The number of global objects to declare. The engine indexes its object
++// tables by actor numbers too (classes, ownership: actors are objects), and
++// object numbers start above them (the target's first object address), so
++// declare at least that many even if the game has fewer objects, or none.
++static int scc_ld_obj_count(void) {
++  int n = scc_ns_res_max(scc_ns,SCC_RES_OBJ) + 1;
++  int min = scc_ns->target->addr_min[SCC_RES_OBJ];
++  return n < min ? min : n;
++}
++
+ int scc_ld_write_idx(scc_ld_room_t* room, scc_fd_t* fd,
+                      int local_n,int array_n,int flobj_n,
+                      int inv_n, int write_room_names) {
+   int room_n = 0,scr_n = scc_ns_res_max(scc_ns,SCC_RES_SCR) + 1;
+   int chset_n = scc_ns_res_max(scc_ns,SCC_RES_CHSET) + 1;
+-  int obj_n = scc_ns_res_max(scc_ns,SCC_RES_OBJ) + 1;
++  int obj_n = scc_ld_obj_count();
+   int cost_n = scc_ns_res_max(scc_ns,SCC_RES_COST)+1;
+   int snd_n = scc_ns_res_max(scc_ns,SCC_RES_SOUND)+1;
+   int var_n = scc_ns_res_max(scc_ns,SCC_RES_VAR)+1;
+@@ -1537,7 +1547,7 @@ int main(int argc,char** argv) {
+   }
+ 
+   // allocate the object tables
+-  obj_n = scc_ns_res_max(scc_ns,SCC_RES_OBJ) + 1;
++  obj_n = scc_ld_obj_count();
+   obj_owner = calloc(1,obj_n);
+   obj_state = calloc(1,obj_n);
+   obj_room  = calloc(1,obj_n);
