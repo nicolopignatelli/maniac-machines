@@ -37,8 +37,10 @@ namespace Scumm {
 // drawn into it, the actors drawn over that in the order the engine draws
 // them (each clipped by its mask plane), and, for SCUMM v6 and older, the text
 // surface composited on top of everything. The bridge reads each layer from
-// the engine: actors from their last costume draw (Actor::_drawTrace), text
-// from the text surface, objects from their state and image rectangle.
+// what the engine recorded while drawing (ScummEngine::_traceDraws): actors
+// from their last costume draw (Actor::_drawTrace), text from the text
+// surface and the characters drawn into the room, objects from the pixels
+// their draws changed in the back buffer (the room without actors).
 
 bool AgentBridge::actorDrawn(const Actor *a) const {
 	return a && a->isInCurrentRoom() && a->_visible && a->_costume && a->_drawTrace.sequence;
@@ -73,7 +75,7 @@ const Common::Array<int16> &AgentBridge::textMask() const {
 	// wrote still hold the colour it wrote.
 	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
 	for (uint i = 0; i < _vm->_textGlyphTrace.size(); i++) {
-		const ScummEngine::TextGlyphTrace &g = _vm->_textGlyphTrace[i];
+		const PixelTrace &g = _vm->_textGlyphTrace[i];
 		for (int y = 0; y < g.h; y++)
 			for (int x = 0; x < g.w; x++) {
 				const int16 c = g.pixels[y * g.w + x];
@@ -125,32 +127,55 @@ const Actor *AgentBridge::actorAt(int sx, int sy, Common::Array<int> *tints, uin
 	return top;
 }
 
+// The room as drawn without actors (the background and the objects), at a
+// screen column and a row of the room view.
+static int backPixel(const VirtScreen &vs, int sx, int ry) {
+	if (sx < 0 || sx >= vs.w || ry < 0 || ry >= vs.h)
+		return -1;
+	return vs.hasTwoBuffers ? *vs.getBackPixels(sx, ry) : *vs.getPixels(sx, ry);
+}
+
+// An object's latest draw is still on screen if most of the pixels it changed
+// hold what it wrote: removing the object (the background is redrawn) or
+// drawing another state over it changes them back. A few may match by chance.
+bool AgentBridge::objectDrawn(int i) const {
+	const int obj = _vm->_objs[i].obj_nr;
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+	for (uint k = _vm->_objectDrawTrace.size(); k-- > 0;) {
+		const PixelTrace &t = _vm->_objectDrawTrace[k];
+		if (t.owner != obj)
+			continue;
+		uint changed = 0, kept = 0;
+		for (int y = 0; y < t.h; y++)
+			for (int x = 0; x < t.w; x++) {
+				const int16 c = t.pixels[y * t.w + x];
+				if (c < 0)
+					continue;
+				changed++;
+				if (backPixel(vs, t.x + x - vs.xstart, t.y + y) == c)
+					kept++;
+			}
+		return kept * 2 > changed;
+	}
+	return false;
+}
+
 int AgentBridge::objectAt(int sx, int sy) const {
 	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
 	const int rx = sx + vs.xstart, ry = sy - vs.topline;
-	int found = 0;
-	for (int i = 1; i < _vm->_numLocalObjects; i++) {
-		const ObjectData &od = _vm->_objs[i];
-		if (objectDrawn(i) && rx >= od.x_pos && rx < od.x_pos + od.width && ry >= od.y_pos && ry < od.y_pos + od.height)
-			found = od.obj_nr; // later objects are drawn over earlier ones
+	const int now = backPixel(vs, sx, ry);
+	if (now < 0)
+		return 0;
+	// The latest draw that wrote what is there now, by an object still drawn.
+	for (uint k = _vm->_objectDrawTrace.size(); k-- > 0;) {
+		const PixelTrace &t = _vm->_objectDrawTrace[k];
+		if (t.at(rx, ry) != now)
+			continue;
+		const int index = _vm->getObjectIndex(t.owner);
+		if (index > 0 && objectDrawn(index))
+			return t.owner;
 	}
-	return found;
-}
-
-bool AgentBridge::objectDrawn(int i) const {
-	// As ScummEngine::drawRoomObject decides: an object with a nonzero state is
-	// drawn unless it has a parent whose state doesn't match parentstate.
-	const int mask = (_vm->_game.version <= 2) ? kObjectStateIntrinsic : 0xF;
-	const ObjectData *od = &_vm->_objs[i];
-	if (od->obj_nr < 1 || !od->state)
-		return false;
-	while (od->parent) {
-		const byte want = od->parentstate;
-		od = &_vm->_objs[od->parent];
-		if ((od->state & mask) != want)
-			return false;
-	}
-	return _vm->getObjectImage(_vm->getOBIMFromObjectData(_vm->_objs[i]), _vm->getState(_vm->_objs[i].obj_nr)) != nullptr;
+	return 0;
 }
 
 void AgentBridge::writeActorDraw(JsonWriter &w, const Actor *a) const {

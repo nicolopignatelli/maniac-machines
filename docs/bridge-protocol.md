@@ -123,7 +123,7 @@ arguments before running a command, and a reply's error says what was wrong.
 The engine composes each frame from layers: the room background with the
 objects drawn into it, the actors over that in the order the engine draws
 them (each clipped by its z-plane), and text on top. Our ScummVM records what
-each actor draw and each character of text put on screen (a patch, see
+each actor, object and text draw put on screen (a patch, see
 `patches/`), so the bridge can report the picture as data. Checking rendering
 doesn't need a screenshot:
 
@@ -138,15 +138,18 @@ doesn't need a screenshot:
   it recolours what is under it). Actors also report `visible` (shown or
   hidden by script), `scale` (x, y; 255 is full size), `elevation`, `shadow`
   (shadow mode) and `anim_speed`.
-* Objects report `drawn`: the current state has an image and the engine draws
-  it (a parent object in the wrong state hides it, as in the engine).
+* Objects report `drawn`: the engine drew the object's current image and it
+  is still on screen (most of the pixels its last draw changed hold what it
+  wrote). An object whose state shows the background as painted, or whose
+  parent hides it, is not drawn.
 * `text` is the text in the room view: speech, and text printed onto the
   room: `pixels`, its bounding `rect` and the palette `colors` it uses.
   Verb text is in `verbs`.
 * `pixel X Y` names the topmost layer at a point: `text`; `actor` (with
   `actor`, and `tinted_by` listing translucent actors over it); `object` (with
-  `object`; by its image rectangle); `background`; or `verbs` below the room
-  view (with `verb` if it is inside one).
+  `object`: a pixel the object's draw changed and which still holds what it
+  wrote; transparent parts of its image are background); `background`; or
+  `verbs` below the room view (with `verb` if it is inside one).
 
 ## Harness CLI
 

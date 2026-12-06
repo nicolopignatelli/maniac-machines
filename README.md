@@ -43,7 +43,7 @@ headless).
 * **Engine** – ScummVM with only the SCUMM engine, plus small patches
   (`patches/`): ScummC games get their own `scummc6` game id, the engine lets
   an observer watch it run (our bridge, `engine/agent_bridge/`), and it
-  records what each actor and text draw puts on screen, so the bridge can
+  records what each actor, object and text draw puts on screen, so the bridge can
   report the picture as data.
 * **Asset pipeline** – `maniac.assets` writes what ScummC reads (indexed
   images, costume frames, walkboxes, z-planes, charsets rendered from TrueType
