@@ -22,8 +22,12 @@ fi
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-# --zero-commit and --no-signature keep the files stable across exports.
-git -C "$src" format-patch --quiet --zero-commit --no-signature --no-stat -o "$tmp" upstream..HEAD
+# Keep the files stable across exports, so a re-export only changes the
+# patches whose commits changed: no commit ids or signature, full blob ids
+# (abbreviated ones grow with the repository), and no "[PATCH n/m]"
+# numbering (adding a patch would renumber all the others).
+git -C "$src" format-patch --quiet --zero-commit --no-signature --no-stat \
+	--full-index --no-numbered -o "$tmp" upstream..HEAD
 rm -f "$ROOT/patches/$name"-*.patch
 for p in "$tmp"/*.patch; do
 	[ -f "$p" ] || continue

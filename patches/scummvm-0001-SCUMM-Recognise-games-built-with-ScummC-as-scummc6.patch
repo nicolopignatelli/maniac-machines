@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Maniac Machines <noreply@maniac-machines.invalid>
 Date: Sat, 5 Dec 2026 19:12:00 +0100
-Subject: [PATCH 1/2] SCUMM: Recognise games built with ScummC as "scummc6"
+Subject: [PATCH] SCUMM: Recognise games built with ScummC as "scummc6"
 
 ScummC (https://github.com/AlbanBedel/scummc) compiles original games to
 SCUMM v6. Give them their own game id and file pattern (scummc6.000) so they
@@ -14,7 +14,7 @@ version, please report" warning for this id.
 Based on the ScummVM 1.7 patch shipped with ScummC.
 
 diff --git a/engines/scumm/detection.h b/engines/scumm/detection.h
-index 2214472fe..7a45017ba 100644
+index 2214472fef62033ebd41d125754aae66d2cd698d..7a45017ba3dddb703e4ac5b3cca3eb5612bf4440 100644
 --- a/engines/scumm/detection.h
 +++ b/engines/scumm/detection.h
 @@ -249,6 +249,7 @@ enum ScummGameId {
@@ -26,7 +26,7 @@ index 2214472fe..7a45017ba 100644
  	GID_HEGAME,      // Generic name for all HE games with default behavior
  	GID_PUTTDEMO,
 diff --git a/engines/scumm/detection_tables.h b/engines/scumm/detection_tables.h
-index 222ca6f7b..d7d999394 100644
+index 222ca6f7bbb85535fd1400facd3a63197065f140..d7d999394b76ef42b202bdd98e5f4264c4e2637e 100644
 --- a/engines/scumm/detection_tables.h
 +++ b/engines/scumm/detection_tables.h
 @@ -70,6 +70,7 @@ static const PlainGameDescriptor gameDescriptions[] = {
@@ -56,7 +56,7 @@ index 222ca6f7b..d7d999394 100644
  	{ "samnmax", "samnmax.sm%d", kGenDiskNum, UNK_LANG, UNK, 0 },
  	{ "samnmax", "Sam & Max Data", kGenUnchanged, UNK_LANG, Common::kPlatformMacintosh, 0 },
 diff --git a/engines/scumm/metaengine.cpp b/engines/scumm/metaengine.cpp
-index d6bf12f63..382c53eb8 100644
+index d6bf12f63d63f051c02767a5dac8c880ebf2e746..382c53eb8250c44bc3d1c5c80f6d66bfba90dd76 100644
 --- a/engines/scumm/metaengine.cpp
 +++ b/engines/scumm/metaengine.cpp
 @@ -357,7 +357,8 @@ Common::Error ScummMetaEngine::createInstance(OSystem *syst, Engine **engine,

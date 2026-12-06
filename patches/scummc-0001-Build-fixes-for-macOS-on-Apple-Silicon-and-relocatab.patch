@@ -9,7 +9,7 @@ Subject: [PATCH] Build fixes for macOS on Apple Silicon and relocatable hosts
   to find config.NAME.mak, so a configured tree builds on any machine
 
 diff --git a/Makefile b/Makefile
-index 0c93ade..426272f 100644
+index 0c93ade7dcb46499c1703abf9e368bfca40b44d1..426272f6a37564b270ea8f8ca25380afef92ace4 100644
 --- a/Makefile
 +++ b/Makefile
 @@ -49,7 +49,7 @@
@@ -22,7 +22,7 @@ index 0c93ade..426272f 100644
  ifeq ($(wildcard config.$(host).mak),)
  $(error "config.$(host).mak not found. Please run configure first.")
 diff --git a/Makefile.target b/Makefile.target
-index 5d5d19f..09acdc1 100644
+index 5d5d19fdbefcd9fe78fa7fd07c4f9b73f13d7987..09acdc1bca232db76d5bbabcf5e4958581318d1d 100644
 --- a/Makefile.target
 +++ b/Makefile.target
 @@ -23,7 +23,7 @@
@@ -50,7 +50,7 @@ index 5d5d19f..09acdc1 100644
  	@echo $(MSGLOG)
  	@echo '/* This file was generated, do not edit. */' > $@
 diff --git a/configure b/configure
-index 41e710a..3027852 100755
+index 41e710ad90e17ffb37a10acca8f344d62f9dafce..30278520ef64f493a49be200b4bfa0e248314526 100755
 --- a/configure
 +++ b/configure
 @@ -373,7 +373,7 @@ fi
