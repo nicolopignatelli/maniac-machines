@@ -157,7 +157,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if a.cmd == "build":
             r = build(a.game_dir, a.out)
-            print(json.dumps({"ok": True, "out_dir": str(r.out_dir), "steps": r.steps}))
+            print(json.dumps({"ok": True, "out_dir": str(r.out_dir), "steps": r.steps, "warnings": r.warnings}))
             return 0
         if a.cmd == "start":
             game_dir = a.game_dir

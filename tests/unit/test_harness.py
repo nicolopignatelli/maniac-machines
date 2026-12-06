@@ -11,7 +11,7 @@ from PIL import Image
 from maniac.playtest import ExpectationFailed, check_expect, field_value
 from maniac.assets import Box, Palette, save_bmp, write_boxes
 from maniac.bridge import BridgeError
-from maniac.build import BuildError, build, charset_command
+from maniac.build import BuildError, build, charset_command, costume_warnings
 from maniac.game import Game, translate
 from maniac.session import TOOLCHAIN
 from maniac.symbols import SymbolError, Symbols
@@ -134,6 +134,12 @@ class GameNamesTest(unittest.TestCase):
         self.assertEqual(st["verbs"][0]["symbol"], "LookAt")
         scripts = self.g.command("scripts")["scripts"]
         self.assertEqual([s.get("symbol") for s in scripts], ["main", "blink", None])
+
+    def test_pixel_replies_are_labelled(self):
+        g = Game(self.b, Symbols(SYMBOLS.entries + [{"type": "actor", "name": "light", "id": 3}]))
+        reply = g.label({"layer": "object", "object": 18, "tinted_by": [3, 9]})
+        self.assertEqual(reply["object_symbol"], "door")
+        self.assertEqual(reply["tinted_by_symbols"], ["light", "9"])
 
     def test_expectations_take_names(self):
         self.assertEqual(check_expect(self.g, ["room", "Street"], [], []), "room Street")
@@ -284,6 +290,18 @@ class BuildErrorsTest(unittest.TestCase):
             self.assertGreater(syms.id("verb", "Open"), 0)
             # Walkboxes as the engine numbers them: box 0 is its dummy box.
             self.assertEqual([syms.id("box", n) for n in ("left", "right")], [1, 2])
+
+    def test_costume_palette_over_the_shadow_colour(self):
+        with tempfile.TemporaryDirectory() as d:
+            scost = Path(d) / "c.scost"
+            scost.write_text("palette([224-239]);\n")
+            self.assertEqual(costume_warnings(scost), [])
+            scost.write_text("palette([0-15]);\n")
+            self.assertIn("room colour 13", costume_warnings(scost)[0])
+            scost.write_text("palette([1, 5, 13, 20]);\n")
+            self.assertEqual(len(costume_warnings(scost)), 1)
+            scost.write_text("//palette([0-31]);\n/* palette([0-15]); */\npalette([144-175]);\n")
+            self.assertEqual(costume_warnings(scost), [])  # comments don't count
 
     def test_missing_charset_explains_how_to_make_one(self):
         with tempfile.TemporaryDirectory() as d:

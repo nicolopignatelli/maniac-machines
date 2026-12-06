@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The street lamp's light: one picture, the cone, drawn by assets.py. The actor
+// wearing it is in shadow mode, so the picture's colours don't matter: every
+// pixel it covers is relit through the room's shadow table.
+
+palette([224-239]);
+
+// The actor stands at the bottom of the room view, under the lamp
+// (LIGHT_X, LIGHT_Y in light.sch); the cone's top is at the lamp's head.
+picture cone = { path = "light_cone.bmp", position = { -32, -129 } };
+
+limb beam;
+
+anim init = {
+    E = { beam(cone) }; W = { beam(cone) };
+    N = { beam(cone) }; S = { beam(cone) };
+};
+
+anim stand = {
+    E = { beam(cone) }; W = { beam(cone) };
+    N = { beam(cone) }; S = { beam(cone) };
+};

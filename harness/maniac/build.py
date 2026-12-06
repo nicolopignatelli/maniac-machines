@@ -48,6 +48,7 @@ class BuildResult:
     game_dir: Path
     out_dir: Path
     steps: list[str] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
 
     @property
     def data_file(self) -> Path:
@@ -82,6 +83,25 @@ def charset_command(name: str, dirs: list[Path]) -> list[str]:
             f'assets.py with maniac.assets.make_charset(OUT / "{name}.char", ...), or add '
             f"{name}.bmp (a bitmap font) to the game."))
     return [str(BIN / "char"), "-ochar", str(dirs[0] / f"{name}.char"), "-ibmp", str(bmp)]
+
+
+# Room colour 13: the classic costume renderer draws costume pixels of that
+# colour through the shadow table (see docs/making-games.md, Pitfalls).
+SHADOW_COLOR = 13
+
+
+def costume_warnings(scost: Path) -> list[str]:
+    """Things in a .scost that compile but rarely do what was meant."""
+    out = []
+    text = re.sub(r"/\*.*?\*/|//[^\n]*", "", scost.read_text(), flags=re.S)
+    for m in re.finditer(r"palette\(\s*\[([^\]]*)\]\s*\)", text):
+        for part in m.group(1).split(","):
+            lo, _, hi = part.strip().partition("-")
+            if lo.strip().isdigit() and int(lo) <= SHADOW_COLOR <= int(hi or lo):
+                out.append(f"{scost.name}: its palette includes room colour {SHADOW_COLOR}, which the engine "
+                           "draws through the shadow table: those pixels show what is behind the actor "
+                           "(or its tint). Use other palette entries unless that is the intent.")
+    return out
 
 
 def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> BuildResult:
@@ -122,6 +142,7 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
     # Costumes: pictures are looked up in the output dir.
     for scost in sorted(game_dir.glob("*.scost")):
         name = scost.stem
+        res.warnings += costume_warnings(scost)
         _run("cost", [str(BIN / "cost"), "-o", str(out_dir / f"{name}.cost"),
                       "-I", str(out_dir), "-header", str(out_dir / f"{name}_anim.sch"),
                       "-prefix", f"{name}_anim_", str(scost)], out_dir)

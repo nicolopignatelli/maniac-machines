@@ -7,8 +7,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from maniac.assets import (Palette, Prop, check_size, layout_floor, make_charset, paste,
-                           save_bmp, save_zplane, sprite, write_boxes)
+from maniac.assets import (Palette, Prop, check_size, coverage, layout_floor, make_charset,
+                           paste, save_bmp, save_zplane, sprite, write_boxes, write_defines)
 
 OUT = Path(sys.argv[1])
 
@@ -108,6 +108,29 @@ d.rectangle([0, 138, W, 143], fill=P["curb"])
 d.rectangle([200, 104, 247, 108], fill=P["stone"])  # doorstep
 
 street_lamp(d, P["pole"], P["lamp"])
+
+# -- the lamp's light: a translucent actor -----------------------------------------
+# The cone is an actor in shadow mode: where it is drawn, each pixel becomes
+# the shadow table's colour for what was there, so whatever stands in it,
+# the hero included, is lit. The table scales colours by LIGHT/256 and picks
+# the nearest among the colours Palette.shade adds for everything the cone
+# can fall on: the scene under it and the hero.
+LIGHT = (330, 300, 220)  # warm: more red, less blue
+CONE = [(90, 14), (101, 14), (128, 140), (64, 140)]
+cone = Image.new("P", (W, H), 0)
+ImageDraw.Draw(cone).polygon(CONE, fill=1)
+under = {bg.getpixel((x, y)) for y in range(H) for x in range(W) if cone.getpixel((x, y))}
+lit_first, lit_last = pal.shade("lit", sorted(under) + [224 + i for i in range(1, len(HERO))], LIGHT)
+x0, y0, x1, y1 = coverage(cone).getbbox()
+LIGHT_X, LIGHT_Y = 96, H - 1  # the actor's feet: drawn after (over) anyone on the floor
+# light.scost places the picture at LIGHT + position; keep them in step.
+assert (x0 - LIGHT_X, y0 - LIGHT_Y) == (-32, -129), "update the position in light.scost"
+light = cone.crop((x0, y0, x1, y1))  # the costume picture: any nonzero pixel lights
+save_bmp(light, OUT / "light_cone.bmp", [(0, 0, 0), (255, 255, 255)], ncolors=16)
+write_defines(OUT / "light.sch", {
+    "LIGHT_RED": LIGHT[0], "LIGHT_GREEN": LIGHT[1], "LIGHT_BLUE": LIGHT[2],
+    "LIGHT_FIRST": lit_first, "LIGHT_LAST": lit_last, "LIGHT_X": LIGHT_X, "LIGHT_Y": LIGHT_Y,
+}, "the street lamp's light")
 
 check_size(bg, "background")
 save_bmp(bg, OUT / "street.bmp", pal)

@@ -46,7 +46,8 @@ headless).
   and text draw puts on screen, so the bridge can report the picture as data.
 * **Asset pipeline** – `maniac.assets` writes what ScummC reads (indexed
   images, costume frames, walkboxes, z-planes, charsets rendered from TrueType
-  fonts), so a game's art can be produced by a script instead of GTK editors.
+  fonts, palettes for translucent light and shadow), so a game's art can be
+  produced by a script instead of GTK editors.
 * **Harness** – `tools/maniac` builds games, starts sessions (headless or in a
   window) and sends bridge commands, naming things as the game's sources do;
   playtest scripts assert on rooms, object states, inventory, variables,
@@ -140,8 +141,9 @@ Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),
 
 1. ~~A minimal original game produced end to end, with generated art~~
    ([Knock Knock](tests/fixtures/knock-knock)).
-2. Asset pipeline: ~~palettes, room images, walk boxes, costumes, fonts~~;
-   z-planes (actors walking behind scenery), sounds and music still to come.
+2. Asset pipeline: ~~palettes, room images, walk boxes, costumes, fonts,
+   z-planes (actors walking behind scenery), translucent light and shadow~~;
+   sounds and music still to come.
 3. A game description layer the agent edits, compiled to ScummC sources, with a
    standard library for verbs, inventory and dialogue.
 4. Solvability checks on the puzzle graph and automated walkthroughs.

@@ -102,9 +102,9 @@ ScummC's function reference is in `build/src/scummc-*/man/functions/*.xml`
 `maniac.assets` (importable from `assets.py`) writes everything ScummC reads:
 
 ```python
-from maniac.assets import (Box, Palette, Prop, check_size, layout_floor,
-                           make_charset, paste, save_bmp, save_zplane, sprite,
-                           write_boxes)
+from maniac.assets import (Box, Palette, Prop, check_size, coverage, layout_floor,
+                           make_charset, paste, save_bmp, save_zplane, shadow_table,
+                           sprite, write_boxes, write_defines)
 ```
 
 ### Palette
@@ -245,6 +245,57 @@ drawn.hidden > 0` (scenery hides part of him) and `expect pixel 96 114 layer
 background` (at that point the lamp is in front). The bridge also reports each
 actor's `walkbox` and the `zplane` the engine clips it against.
 
+### Light and shadow: translucent actors
+
+SCUMM v6 can't blend colours, but it can recolour: an actor in *shadow mode*
+doesn't paint its own pixels, it replaces each pixel under it with that
+pixel's entry in the room's *shadow table*. A table that darkens makes
+shadows; one that brightens makes light. Knock Knock's street lamp casts its
+light this way, and the hero is lit when he stands in it:
+
+```python
+LIGHT = (330, 300, 220)                      # red, green, blue scale; 256 = unchanged
+CONE = [(90, 14), (101, 14), (128, 140), (64, 140)]
+under = {colours of the background inside CONE} | {the hero's colours}
+first, last = pal.shade("lit", sorted(under), LIGHT)     # before saving the room image
+write_defines(OUT / "light.sch", {"LIGHT_FIRST": first, "LIGHT_LAST": last, ...})
+```
+
+```c
+#include "light.sch"
+// in the room's entry script:
+setRoomShadow(LIGHT_RED, LIGHT_GREEN, LIGHT_BLUE, LIGHT_FIRST, LIGHT_LAST);
+setCurrentActor(light);
+initActor();
+setActorCostume(lightCost);       // one picture: the cone; its colours don't matter
+setActorShadowMode(32);           // every pixel of the costume recolours
+setActorIgnoreBoxes();
+putActorAt(light, LIGHT_X, LIGHT_Y, Street);
+```
+
+How the engine builds the table decides what you have to provide:
+
+* `setRoomShadow(r, g, b, first, last)` scales every palette colour by
+  r/256, g/256, b/256 and picks the **nearest colour among entries
+  first..last**. Without the right colours in that range, light turns things
+  the wrong hue. `Palette.shade` adds exactly the colours the engine will look
+  for; `shadow_table` computes the table the engine will build, to check it
+  in `assets.py` or a test.
+* Scaling multiplies, so black stays black: light shows on lit surfaces, not
+  on a night sky.
+* There is one table per room, rebuilt from the room's palette. Room changes
+  reset it, so call `setRoomShadow` in the room's entry script.
+* Actors are drawn in order of their y position, and a translucent actor
+  recolours only what is drawn before it. Put it at the bottom of the room
+  view (Knock Knock's stands at y = 143, below the floor) to light everyone
+  on the floor.
+* Generated numbers reach the scripts through a header: `write_defines`
+  writes `#define`s that the `.scc` includes.
+
+Playtests see it: the translucent actor's `drawn.translucent` is true, and
+`pixel` lists it in `tinted_by` (`expect pixel 80 120 tinted_by_symbols.0
+light`) and gives the colour shown (`rgb`).
+
 ### Text and fonts
 
 Text needs a charset. `make_charset` renders a TrueType font into one:
@@ -324,3 +375,13 @@ The full command and expectation list is in
   use names.
 * After changing an object's state that alters where actors can walk, update
   boxes with `setBoxFlags` and call `createBoxMatrix()`.
+* Part of an actor is invisible, or changes colour near a translucent actor:
+  costume pixels that map to room colour 13 are drawn through the shadow
+  table even without shadow mode (the engine's convention for costume
+  shadows), and the table is "unchanged" until a script sets one, so those
+  pixels show what is behind the actor. Keep costume palettes
+  (`palette([first-last])` in the `.scost`) clear of index 13 unless that is
+  what you want; `maniac build` warns when one isn't.
+* Light that comes out the wrong colour: the shadow table's range is missing
+  the lit colour of something under it. Build the range with `Palette.shade`
+  from everything the light can fall on, actors included.

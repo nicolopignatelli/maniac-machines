@@ -4,6 +4,8 @@
 
 #include <scummVars6.s>
 #include "hero_anim.sch"
+// Written by assets.py: the light's colours and position.
+#include "light.sch"
 
 // The verbs under the room, and the sentence line above them that shows what
 // a click will do: "Look at the door".
@@ -11,6 +13,7 @@ verb WalkTo, LookAt, Use, SentenceLine;
 
 actor hero;   // the player
 actor host;   // whoever is behind the door: never seen, only heard
+actor light;  // the street lamp's light, see assets.py
 
 bit introDone, theEnd;
 int currentVerb;   // the verb a click in the room uses
@@ -24,6 +27,7 @@ room Street {
 
     chset font @ 1 = "text.char";
     cost heroCost = "hero.cost";
+    cost lightCost = "light.cost";
 
     // Redraw the sentence line: the engine expands its %v{} and %n{} codes
     // with the current values of currentVerb and hoverObj.
@@ -165,6 +169,17 @@ room Street {
         setActorTalkColor(14);
         setActorIgnoreBoxes();
         putActorAt(host, 224, 94, Street);
+
+        // The lamp's light: an actor in shadow mode (32: every pixel of its
+        // costume recolours what is under it through the shadow table). The
+        // table is built from the room palette, so it is made on every entry.
+        setRoomShadow(LIGHT_RED, LIGHT_GREEN, LIGHT_BLUE, LIGHT_FIRST, LIGHT_LAST);
+        setCurrentActor(light);
+        initActor();
+        setActorCostume(lightCost);
+        setActorShadowMode(32);
+        setActorIgnoreBoxes();
+        putActorAt(light, LIGHT_X, LIGHT_Y, Street);
 
         // The intro walk passes behind the street lamp.
         putActorAt(VAR_EGO, 30, 122, Street);

@@ -8,7 +8,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from maniac.assets import EGA, Palette, check_size, paste, save_bmp, save_zplane, sprite
+from maniac.assets import (EGA, Palette, check_size, paste, save_bmp, save_zplane, shadow_table,
+                           sprite, write_defines)
 from scumm_formats import read_indexed_bmp
 
 
@@ -29,6 +30,50 @@ class PaletteTest(unittest.TestCase):
     def test_full_palette_is_rejected(self):
         with self.assertRaises(ValueError):
             Palette().add("x", (0, 0, 0), index=256)
+
+
+class ShadeTest(unittest.TestCase):
+    """Translucency: the colours a shadow-mode actor turns others into."""
+    LIGHT = (330, 300, 220)
+
+    def setUp(self):
+        self.pal = Palette()
+        self.pave = self.pal.add("pave", (88, 88, 98))
+        self.pole = self.pal.add("pole", (34, 36, 42))
+        self.skin = self.pal.add("skin", (236, 188, 150))
+
+    def test_shade_adds_the_scaled_colours(self):
+        first, last = self.pal.shade("lit", [self.pave, self.pole, self.skin, self.pave], self.LIGHT)
+        self.assertEqual((first, last), (19, 21))  # one each; the repeated source adds nothing
+        # 6-bit components (as the engine compares them) scaled by LIGHT/256,
+        # clamped at the brightest: skin's red would be 76.
+        self.assertEqual(self.pal.colors[19], (28 << 2, 25 << 2, 20 << 2))  # (22, 22, 24) scaled
+        self.assertEqual(self.pal.colors[21], (63 << 2, 55 << 2, 31 << 2))
+        self.assertEqual(self.pal["lit0"], 19)
+
+    def test_the_table_maps_each_source_to_its_shade(self):
+        first, last = self.pal.shade("lit", [self.pave, self.pole, self.skin], self.LIGHT)
+        table = shadow_table(self.pal.colors, self.LIGHT, first, last)
+        self.assertEqual([table[i] for i in (self.pave, self.pole, self.skin)], [19, 20, 21])
+        self.assertTrue(all(first <= t <= last for t in table))  # everything maps into the range
+
+    def test_matching_follows_the_engine(self):
+        # Sum of absolute 6-bit differences; the first of equal matches wins.
+        colors = [(0, 0, 0), (40, 40, 40), (48, 48, 48), (48, 48, 48)]
+        table = shadow_table(colors, (256, 256, 256), 1, 3)
+        self.assertEqual(table[:4], [1, 1, 2, 2])
+        self.assertEqual(len(table), 256)
+
+
+class DefinesTest(unittest.TestCase):
+    def test_header_for_scripts(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = write_defines(Path(d) / "light.sch", {"LIGHT_FIRST": 60, "LIGHT_LAST": 82}, "the light")
+            text = path.read_text()
+            self.assertIn("#define LIGHT_FIRST 60\n#define LIGHT_LAST 82\n", text)
+            self.assertIn("SPDX-License-Identifier: GPL-3.0-or-later", text)
+            with self.assertRaises(ValueError):
+                write_defines(Path(d) / "bad.sch", {"2BAD": 1})
 
 
 class BmpTest(unittest.TestCase):

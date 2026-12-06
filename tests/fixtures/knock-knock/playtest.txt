@@ -31,6 +31,15 @@ expect actor hero drawn.limbs.0.1 0     # standing
 expect actor hero drawn.visible 300     # all of him: nothing in front
 expect text pixels 0                    # his line is gone
 
+# The lamp's light: a translucent actor that relights what is under it.
+expect actor light drawn.translucent true
+expect pixel 80 120 tinted_by_symbols.0 light
+expect pixel 80 120 rgb.0 80            # the pavement's dark lines (66,66,76),
+expect pixel 80 120 rgb.1 72            # scaled by (330,300,220)/256 in 6-bit steps
+expect pixel 80 120 rgb.2 64
+expect pixel 30 120 rgb.0 88            # out of the light: the pavement as painted
+expect pixel 30 120 rgb.2 98
+
 # The verbs, under the room, and the sentence line above them.
 expect verb WalkTo mode visible
 expect verb LookAt rect.1 >= 144        # below the room view
@@ -58,6 +67,8 @@ wait_idle 3000
 expect actor hero zplane 0
 expect actor hero drawn.hidden 0
 expect pixel 96 114 layer actor         # now he covers the pole
+expect pixel 96 114 tinted_by_symbols.0 light   # standing in the light, he is lit
+expect actor hero drawn.visible 300     # light doesn't hide him
 
 click_verb Use
 click_object door

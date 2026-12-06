@@ -52,6 +52,14 @@ class Game:
                 name = self.symbols.name(kind, item["id"], room_name)
                 if name:
                     item["symbol"] = name
+        # `pixel` replies name the actor, object or verb that drew the point.
+        for key, kind in (("actor", "actor"), ("object", "object"), ("verb", "verb")):
+            if isinstance(reply.get(key), int):
+                name = self.symbols.name(kind, reply[key], room_name or self._current_room_name())
+                if name:
+                    reply[f"{key}_symbol"] = name
+        if reply.get("tinted_by"):
+            reply["tinted_by_symbols"] = [self.symbols.name("actor", a) or str(a) for a in reply["tinted_by"]]
         for actor in reply.get("actors") or []:
             box = actor.get("walkbox")
             name = self.symbols.name("box", box, room_name) if actor.get("in_room") and box else None
@@ -66,6 +74,12 @@ class Game:
 
     def state(self) -> dict:
         return self.label(self.b.state())
+
+    def _current_room_name(self) -> str | None:
+        """Only asked for replies that don't say which room they are about."""
+        if not self.symbols:
+            return None
+        return self.symbols.room_name(self.b.state()["room"])
 
     def command(self, line: str) -> dict:
         return self.label(self.b.command(line))
