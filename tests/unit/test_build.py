@@ -90,6 +90,30 @@ class BuildErrorsTest(unittest.TestCase):
             self.assertEqual(counts["dobj"], counts["global_objects"])
             self.assertGreaterEqual(counts["verbs"], 2)
 
+    @unittest.skipUnless((TOOLCHAIN / "bin" / "scc").is_file(), "toolchain missing (run tools/bootstrap)")
+    def test_costumes_written_by_assets_py_are_compiled(self):
+        with tempfile.TemporaryDirectory() as d:
+            game = Path(d)
+            save_bmp(Image.new("P", (320, 200), 0), game / "bg.bmp", Palette())
+            (game / "assets.py").write_text(
+                "# SPDX-License-Identifier: GPL-3.0-or-later\n"
+                "import sys\nfrom pathlib import Path\nfrom PIL import Image\n"
+                "from maniac.assets import save_bmp, write_still_costume\n"
+                "OUT = Path(sys.argv[1])\n"
+                "save_bmp(Image.new('P', (8, 8), 1), OUT / 'dot.bmp', [(0, 0, 0)] * 16, ncolors=16)\n"
+                "write_still_costume(OUT / 'dot.scost', 'dot.bmp', (-4, -8))\n")
+            (game / "game.scc").write_text(
+                '// SPDX-License-Identifier: GPL-3.0-or-later\n'
+                'room R {\n    image = "bg.bmp";\n    cost dot = "dot.cost";\n'
+                '    script main(int bootParam) { }\n}\n')
+            res = build(game, game / "out")
+            self.assertIn("cost dot", res.steps)
+            self.assertTrue((game / "out" / "dot.cost").is_file())
+            # The same costume written by hand too: which one is meant?
+            (game / "dot.scost").write_text("palette([224-239]);\n")
+            with self.assertRaisesRegex(BuildError, "dot.scost: in the game and also written by assets.py"):
+                build(game, game / "out")
+
     def test_missing_charset_explains_how_to_make_one(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(BuildError) as cm:

@@ -10,7 +10,8 @@ A game directory holds:
   (copied into the output dir, keeping subdirectories)
 
 `build()` runs, in order: assets.py, char (for every "NAME.char" the scripts
-mention that assets.py did not make), cost (for every .scost), scc (for every
+mention that assets.py did not make), cost (for every .scost, in the game or
+written by assets.py), scc (for every
 .scc) and sld, which also writes symbols.json: the number of every name in
 the scripts (see maniac.symbols). Everything lands in the output directory, which `maniac start` can
 then run.
@@ -120,8 +121,16 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
         _run("char", charset_command(name, [out_dir, game_dir]), out_dir)
         res.steps.append(f"char {name}")
 
-    # Costumes: pictures are looked up in the output dir.
-    for scost in sorted(game_dir.glob("*.scost")):
+    # Costumes, written by hand or by assets.py: pictures are looked up in the
+    # output dir.
+    # (Hand-written ones are not copied to the output dir, so any there are
+    # generated.)
+    written = sorted(game_dir.glob("*.scost"))
+    generated = sorted(out_dir.glob("*.scost"))
+    clash = sorted({p.name for p in written} & {p.name for p in generated})
+    if clash:
+        raise BuildError("cost", [], f"{', '.join(clash)}: in the game and also written by assets.py; keep one")
+    for scost in written + generated:
         name = scost.stem
         res.warnings += check_costume(scost)
         _run("cost", [str(BIN / "cost"), "-o", str(out_dir / f"{name}.cost"),

@@ -4,8 +4,8 @@
 
 #include <scummVars6.s>
 #include "hero_anim.sch"
-// Written by assets.py: the light's colours and position.
-#include "light.sch"
+// Written by assets.py: where things are in the scene, and the light.
+#include "scene.sch"
 
 // The verbs under the room, and the sentence line above them that shows what
 // a click will do: "Look at the door".
@@ -56,7 +56,7 @@ room Street {
 
     script setupVerb(int vrb, int x, int key) {
         setCurrentVerb(vrb);
-        setVerbXY(x, 189);
+        setVerbXY(x, ROOM_H + 13);
         setVerbColor(7);
         setVerbHiColor(15);   // under the pointer
         setVerbDimColor(8);
@@ -80,7 +80,7 @@ room Street {
         setCurrentVerb(SentenceLine);
         initVerb();
         setVerbName("%v{currentVerb} %n{hoverObj}");
-        setVerbXY(24, 178);
+        setVerbXY(24, ROOM_H + 2);
         setVerbColor(11);
         setVerbHiColor(11);   // it is not a button: no highlight
         currentVerb = WalkTo;
@@ -116,8 +116,8 @@ room Street {
 
     // Painted into the background; the object only makes it clickable.
     object lamp {
-        x = 88; y = 32; w = 16; h = 136;
-        hs_x = 8; hs_y = 138;   // in front of its base
+        x = LAMP_OBJ_X; y = LAMP_OBJ_Y; w = LAMP_OBJ_W; h = LAMP_OBJ_H;
+        hs_x = LAMP_HS_X; hs_y = LAMP_HS_Y;   // in front of its base
         dir = NORTH;
         name = "the street lamp";
 
@@ -132,11 +132,11 @@ room Street {
     }
 
     object door {
-        x = 208; y = 80; w = 32; h = 56;
-        hs_x = 22; hs_y = 62;   // where the hero stands to knock
+        x = DOOR_X; y = DOOR_Y; w = DOOR_W; h = DOOR_H;
+        hs_x = DOOR_HS_X; hs_y = DOOR_HS_Y;   // where the hero stands to knock
         dir = NORTH;
         name = "the door";
-        states = { { 22, 62, "door_open.bmp" } };
+        states = { { DOOR_HS_X, DOOR_HS_Y, "door_open.bmp" } };
         state = 0;
 
         verb(int vrb, int objA, int objB) {
@@ -156,7 +156,7 @@ room Street {
                 setObjectState(door, 1);
                 actorSay(host, "Then come in and remember it over soup.");
                 waitForMessage();
-                walkActorTo(VAR_EGO, 224, 142);
+                walkActorTo(VAR_EGO, INSIDE_X, INSIDE_Y);
                 waitForActor(VAR_EGO);
                 putActorAt(VAR_EGO, 0, 0, 0);
                 setObjectState(door, 0);
@@ -180,7 +180,7 @@ room Street {
         setActorName("host");
         setActorTalkColor(14);
         setActorIgnoreBoxes();
-        putActorAt(host, 224, 126, Street);
+        putActorAt(host, HOST_X, HOST_Y, Street);
 
         // The lamp's light: an actor in shadow mode (32: every pixel of its
         // costume recolours what is under it through the shadow table). The
@@ -194,11 +194,11 @@ room Street {
         putActorAt(light, LIGHT_X, LIGHT_Y, Street);
 
         // The intro walk passes behind the street lamp.
-        putActorAt(VAR_EGO, 30, 154, Street);
+        putActorAt(VAR_EGO, HERO_START_X, HERO_Y, Street);
         unless(introDone) {
             introDone = 1;
             cutscene() {
-                walkActorTo(VAR_EGO, 120, 154);
+                walkActorTo(VAR_EGO, HERO_ARRIVE_X, HERO_Y);
                 waitForActor(VAR_EGO);
                 egoSay("This is the place.");
                 waitForMessage();
@@ -260,7 +260,7 @@ room Street {
         VAR_CUTSCENE_START_SCRIPT = cutsceneStart;
         VAR_CUTSCENE_END_SCRIPT = cutsceneEnd;
 
-        setScreen(0, 176);   // the room view; the verbs go below it
+        setScreen(0, ROOM_H);   // the room view; the verbs go below it
         initCharset(font);
 
         setCurrentActor(hero);

@@ -1,7 +1,0 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
-// One picture covering the right half of the room; worn in shadow mode.
-palette([224-239]);
-picture half = { path = "light_half.bmp", position = { 0, -199 } };
-limb beam;
-anim init = { E = { beam(half) }; W = { beam(half) }; N = { beam(half) }; S = { beam(half) }; };
-anim stand = { E = { beam(half) }; W = { beam(half) }; N = { beam(half) }; S = { beam(half) }; };

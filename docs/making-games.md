@@ -51,13 +51,13 @@ judge how the art looks.
 |---|---|
 | `*.scc` | Scripts and room definitions, in ScummC's C-like language. Each file compiles to one room object file; all are linked together. |
 | `*.sch` | Headers shared between `.scc` files (optional). |
-| `*.scost` | Costume (actor animation) definitions. `NAME.scost` also produces `NAME_anim.sch` with the animation numbers. |
+| `*.scost` | Costume (actor animation) definitions, written by hand or by `assets.py` (`write_still_costume` for a picture that never moves). `NAME.scost` also produces `NAME_anim.sch` with the animation numbers. |
 | `assets.py` | Draws generated images, walkboxes and charsets into the output directory (optional). |
 | hand-made assets | `.bmp .gif .box .voc .mid .char .cost` files are copied to the output directory, keeping subdirectories. |
 | `playtest.txt` | A walkthrough the harness can replay (see below). |
 
 `maniac build` runs, in order: `assets.py OUT_DIR`, ScummC's `char` for any
-charset still missing, `cost` for every `.scost`, `scc` for every `.scc` and
+charset still missing, `cost` for every `.scost` (yours and those `assets.py` wrote), `scc` for every `.scc` and
 `sld` to link, which also writes `symbols.json` (see Playtests). Everything lands in `build/games/NAME/` (or `-o DIR`); a failing
 step prints the exact command and the tool's output.
 
@@ -115,7 +115,7 @@ ScummC's function reference is in `build/src/scummc-*/man/functions/*.xml`
 ```python
 from maniac.assets import (Box, Palette, Prop, check_size, coverage, layout_floor,
                            make_charset, paste, save_bmp, save_zplane, shadow_table,
-                           sprite, write_boxes, write_defines)
+                           sprite, write_boxes, write_defines, write_still_costume)
 ```
 
 ### Palette
@@ -266,14 +266,16 @@ light this way, and the hero is lit when he stands in it:
 
 ```python
 LIGHT = (330, 300, 220)                      # red, green, blue scale; 256 = unchanged
-CONE = [(90, 46), (101, 46), (128, 172), (64, 172)]
+CONE = [(90, LAMP_TOP + 12), (101, LAMP_TOP + 12), (128, FLOOR[3]), (64, FLOOR[3])]
 under = {colours of the background inside CONE} | {the hero's colours}
 first, last = pal.shade("lit", sorted(under), LIGHT)     # before saving the room image
-write_defines(OUT / "light.sch", {"LIGHT_FIRST": first, "LIGHT_LAST": last, ...})
+# the cone, as a costume of one picture placed from the same numbers
+write_still_costume(OUT / "light.scost", "light_cone.bmp", (x0 - LIGHT_X, y0 - LIGHT_Y))
+write_defines(OUT / "scene.sch", {"LIGHT_FIRST": first, "LIGHT_LAST": last, ...})
 ```
 
 ```c
-#include "light.sch"
+#include "scene.sch"
 // in the room's entry script:
 setRoomShadow(LIGHT_RED, LIGHT_GREEN, LIGHT_BLUE, LIGHT_FIRST, LIGHT_LAST);
 setCurrentActor(light);
@@ -300,8 +302,10 @@ How the engine builds the table decides what you have to provide:
   recolours only what is drawn before it. Put it at the bottom of the room
   view (Knock Knock's stands at y = 175, below the floor) to light everyone
   on the floor.
-* Generated numbers reach the scripts through a header: `write_defines`
-  writes `#define`s that the `.scc` includes.
+* Numbers computed in `assets.py` reach the scripts through a header:
+  `write_defines` writes `#define`s that the `.scc` includes. Knock Knock's
+  `scene.sch` carries every position its script needs (the door, the lamp,
+  where the hero starts), so a layout change is made once, in `assets.py`.
 
 Playtests see it: the translucent actor's `drawn.translucent` is true, and
 `pixel` lists it in `tinted_by` (`expect pixel 80 152 tinted_by_symbols.0

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from maniac.assets import Palette, make_charset, save_bmp, write_defines
+from maniac.assets import Palette, make_charset, save_bmp, write_defines, write_still_costume
 
 OUT = Path(sys.argv[1])
 W, H = 320, 200
@@ -34,6 +34,7 @@ save_bmp(room, OUT / "stripes.bmp", pal)
 
 # The light covers the right half of the room.
 save_bmp(Image.new("P", (W // 2, H), 1), OUT / "light_half.bmp", [(0, 0, 0), (255, 255, 255)], ncolors=16)
+write_still_costume(OUT / "light.scost", "light_half.bmp", (0, -(H - 1)))  # the actor stands at (160, 199)
 write_defines(OUT / "light.sch", {"LIGHT_RED": LIGHT[0], "LIGHT_GREEN": LIGHT[1], "LIGHT_BLUE": LIGHT[2],
                                   "LIGHT_FIRST": first, "LIGHT_LAST": last})
 (OUT / "light.json").write_text(json.dumps({
