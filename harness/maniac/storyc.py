@@ -33,7 +33,7 @@ LIB = HARNESS / "maniac" / "lib"
 LIB_SOURCE = LIB / "maniac.scc"
 FIRST_PREP_VERB = 72
 MAX_ACTION_VERBS = 38          # 2..39: the library's verbs start at 40
-MAX_ACTORS = 15                # LIB_ACTORS in maniac.sch, less the dummy 0... (1..15 usable)
+MAX_ACTORS = 15                # actors are 1..15 (0 is no actor); objects start above LIB_ACTORS
 ANGLES = {"north": 0, "east": 90, "south": 180, "west": 270}
 DIRS = {"north": "NORTH", "south": "SOUTH", "east": "EAST", "west": "WEST"}
 
