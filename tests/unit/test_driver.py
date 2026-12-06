@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""maniac.driver: approach, walking toward something off screen in a room
+wider than the screen."""
+
+import unittest
+
+from fakes import SYMBOLS, FakeBridge
+
+from maniac.bridge import BridgeError
+from maniac.driver import Driver, edge_click, room_thing, thing_x
+from maniac.game import Game
+
+SCREEN = {"w": 320, "h": 200, "main_top": 0, "main_h": 144, "scroll_x": 0, "room_w": 720, "room_h": 144}
+
+
+class WideRoom(FakeBridge):
+    """A 720-wide room: the player walks to where a click lands (clamped to
+    the room), and the camera follows, centring on them within the room."""
+
+    def __init__(self, door_at=8, blocked_at=None):
+        super().__init__()
+        self.ego_x, self.scroll, self.blocked_at = 40, 0, blocked_at
+        self.objs = [{"id": 18, "name": "the door", "x": door_at, "y": 52, "w": 32, "h": 48, "untouchable": False},
+                     {"id": 19, "name": "the bell", "x": 640, "y": 40, "w": 16, "h": 16, "untouchable": False}]
+
+    def state(self):
+        objs = []
+        for o in self.objs:
+            sx = o["x"] - self.scroll
+            objs.append(dict(o, screen=[sx, o["y"], o["w"], o["h"]], on_screen=0 <= sx + o["w"] // 2 < 320))
+        cam_x = self.scroll + 160
+        return dict(super().state(), objects=objs, screen=dict(SCREEN, scroll_x=self.scroll),
+                    ego={"id": 1, "x": self.ego_x, "y": 120, "moving": 0},
+                    camera={"x": cam_x, "mode": "follow", "follows": 1},
+                    actors=[{"id": 1, "name": "you", "in_room": True, "x": self.ego_x, "y": 120,
+                             "on_screen": True, "drawn": {"rect": [self.ego_x - self.scroll - 8, 96, 16, 24]}}])
+
+    def command(self, line):
+        self.sent.append(line)
+        if line.startswith("click "):
+            x = int(line.split()[1]) + self.scroll
+            if self.blocked_at is not None:
+                x = min(x, self.blocked_at)
+            self.ego_x = max(8, min(711, x))
+            self.scroll = max(0, min(400, self.ego_x - 160)) // 8 * 8
+            return {}
+        if line.startswith("wait_idle"):
+            return {"idle": True}
+        return super().command(line)
+
+
+def driver(bridge) -> Driver:
+    return Driver(session=None, bridge=bridge, game=Game(bridge, SYMBOLS))  # type: ignore[arg-type]
+
+
+class ApproachTest(unittest.TestCase):
+    def test_walks_until_it_is_on_screen(self):
+        b = WideRoom()
+        reply = driver(b).run("approach bell")
+        self.assertEqual(reply["walks"], 3)
+        self.assertTrue(room_thing(b.state(), 19)["on_screen"])
+        self.assertEqual([c for c in b.sent if c.startswith("click")], ["click 311 120"] * 3)
+        self.assertEqual(driver(b).run("approach bell")["walks"], 0)  # there already
+
+    def test_back_to_the_left(self):
+        b = WideRoom()
+        b.ego_x, b.scroll = 700, 400
+        self.assertEqual(driver(b).run("approach 18")["walks"], 3)
+        self.assertEqual(b.state()["screen"]["scroll_x"], 0)
+
+    def test_never_clicks_on_something(self):
+        # The door fills the right edge at the player's height: click left of it.
+        st = WideRoom(door_at=600).state()
+        st["objects"][0]["screen"] = [290, 100, 30, 40]
+        self.assertEqual(edge_click(st, left=False), (287, 120))
+        self.assertEqual(edge_click(st, left=True), (8, 120))
+        st["objects"][0]["screen"] = [0, 0, 320, 144]
+        with self.assertRaisesRegex(BridgeError, "no free spot"):
+            edge_click(st, left=True)
+
+    def test_a_blocked_way_fails(self):
+        b = WideRoom(blocked_at=200)
+        with self.assertRaisesRegex(BridgeError, "doesn't scroll the room"):
+            driver(b).run("approach bell")
+        with self.assertRaisesRegex(BridgeError, "usage: approach"):
+            driver(b).run("approach")
+
+    def test_where_things_are(self):
+        st = WideRoom().state()
+        self.assertEqual(thing_x(room_thing(st, 19)), 648)  # an object's middle
+        self.assertEqual(thing_x(room_thing(st, 1)), 40)    # an actor's feet
+        self.assertIsNone(room_thing(st, 99))
+
+
+if __name__ == "__main__":
+    unittest.main()

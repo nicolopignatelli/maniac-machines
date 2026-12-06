@@ -22,7 +22,7 @@ and writes `gfx_mode=surfacesdl` and `vsync=false` to the session's ScummVM conf
 * Engine answers each command with exactly one JSON line:
   `{"ok":true,"frame":N,...}` or `{"ok":false,"frame":N,"error":"..."}`.
 * Unsolicited notifications carry an `"event"` key:
-  * `{"event":"hello","protocol":2,"game":"scummc6","mode":"stepped","frame":0}` on connect.
+  * `{"event":"hello","protocol":5,"game":"scummc6","mode":"stepped","frame":0}` on connect.
     The harness refuses an engine that speaks another protocol version.
   * `{"event":"fatal","frame":N,"error":"..."}` when the engine hits a
     script/engine error (the process then exits); a command that was waiting
@@ -86,8 +86,8 @@ arguments before running a command, and a reply's error says what was wrong.
 | `scripts` | `scripts` | Live script slots. |
 | `events` | `events` | Drains the event log; every event has a `frame`: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`, `{"type":"save"\|"load","slot","ok","file"}` (every save and load, also a player's from the menu), `{"type":"sound","sound","kind","action"}` (a sound starts, is stopped or ends: see [What is heard](#what-is-heard)), `{"type":"warning","text"}` (the engine let a script do something wrong, e.g. start the code of an object that isn't there; warnings from before the client connected are kept for it). |
 | `text` | `text` | Text in the room view, as in `state`. |
-| `pixel X Y` | `x y index rgb layer` | What is on screen at a point (screen coordinates): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). |
-| `region X Y W H` | `x y w h pixels layers tinted actors objects indices brightness digest` | What is on screen in a rectangle (screen coordinates; it must be on screen): see [What is on screen](#what-is-on-screen). |
+| `pixel X Y [room]` | `x y index rgb layer` | What is on screen at a point (screen coordinates; room coordinates with `room`, when the room view shows it): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). The reply's `x y` are screen coordinates. |
+| `region X Y W H [room]` | `x y w h pixels layers tinted actors objects indices brightness digest` | What is on screen in a rectangle (screen coordinates; room coordinates with `room`; it must all be on screen): see [What is on screen](#what-is-on-screen). |
 | `palette` | `palette shadow` | The 256 colours in use, and the shadow table translucent actors map colours through. |
 | `sounds` | `sounds music_driver` | The sounds playing, and the device music plays on, as in `state`: see [What is heard](#what-is-heard). |
 | `audio [FRAMES]` | `frames samples rate ms peak rms silent digest` | The sound mixed during the last FRAMES frames (default 1, at most 3600). Stepped sessions only: see [What is heard](#what-is-heard). |
@@ -96,7 +96,7 @@ arguments before running a command, and a reply's error says what was wrong.
 | `mouse X Y` | `x y` | Queues a pointer move (screen coordinates). |
 | `click X Y [right]` | `x y` | Queues a move, then a press + release on the following frame. |
 | `click_room X Y [right]` | `x y` | Same, in room coordinates (accounts for scrolling and the verb bar offset). |
-| `click_object ID [right]` | `x y` | Clicks the centre of an object or an actor's body; an object not in the room (an inventory item) where a visible verb shows its picture. Errors if neither, or off screen. |
+| `click_object ID [right]` | `x y` | Clicks the centre of an object or an actor's body, when it is on screen (`on_screen`); an object not in the room (an inventory item) where a visible verb shows its picture. Errors if neither, or off screen: in a room wider than the screen, walk toward it first (the harness's `approach`). |
 | `click_verb ID` | `x y` | Clicks the centre of a visible verb. |
 | `key KEY` |  | Single character, or `esc enter space tab backspace f1..f12`. |
 | `var N` | `var value` | Global SCUMM variables. |
@@ -112,10 +112,32 @@ arguments before running a command, and a reply's error says what was wrong.
 * *Screen* coordinates are the 320x200 frame the player sees. The room view
   starts at `screen.main_top` and is `screen.main_h` high; verbs/inventory are
   below it.
-* *Room* coordinates are what scripts use (`putActorAt`, object positions).
-  `screen_x = room_x - screen.scroll_x`, `screen_y = room_y + screen.main_top`.
+* *Room* coordinates are what scripts use (`putActorAt`, object positions),
+  and what a game's scenes declare. `screen_x = room_x - screen.scroll_x`,
+  `screen_y = room_y + screen.main_top`.
+* The rule: the scene and the story are in room coordinates; what is on
+  screen (`pixel`, `region`, `drawn` rectangles, `text`, `mouse`, `click`,
+  verbs) is in screen coordinates. `click_room`, `pixel ... room` and
+  `region ... room` take room coordinates for what the room view shows, so
+  a spot of a scrolling room can be named wherever the camera is.
 * Objects report both (`x,y,w,h` in room space and `screen:[x,y,w,h]`), plus
-  `walk:[x,y]`, the room point actors walk to for the object's current state.
+  `walk:[x,y]`, the room point actors walk to for the object's current state,
+  and `on_screen`: whether the room view shows the point `click_object`
+  clicks. Actors in the room report `on_screen` too.
+* `screen.room_w` and `screen.room_h` are the room's size. A room wider than
+  the screen scrolls: `camera.x` is the room column at the screen's centre,
+  between `camera.min_x` and `camera.max_x` (half a screen in from the
+  room's edges); `screen.scroll_x` is the room column at the screen's left
+  edge (`camera.x` minus half a screen). `camera.mode` is `follow` (it
+  follows the actor `camera.follows`, scrolling once they near the screen's
+  edge), `pan` (it scrolls to `camera.dest_x` on a script's say and stays)
+  or `normal`; `camera.moving` says it moved during the last frame or still
+  has somewhere to go. In ScummC games the room scrolls by single pixels
+  (the engine, patched; originally v6 scrolled by columns of 8), and
+  following an actor the camera keeps their pace: walking on past three
+  quarters of the screen, they keep their place on screen while the room
+  scrolls; once they stop, it centres them at the same pace. Panning, it
+  moves up to 8 pixels a frame.
 * Actors are listed when they have a costume or are in the current room
   (invisible actors without a costume can still speak). Besides position and
   `facing`, `moving` and `top`/`bottom` (screen rows of the drawn costume),
@@ -143,7 +165,10 @@ variable or bit variable named `awaitingPlayer` and keep it nonzero exactly
 while the game waits for the player. When `tools/maniac` connects to a game
 that declares it, it tells the bridge (`idle_source`), and then only that
 variable counts. Either way, the game is not idle while injected input is
-still queued. `state` reports which applies as `flags.idle_source`.
+still queued, nor while the camera moves (a frame moved it): clicks in room
+coordinates (`click_room`, `click_object`) become screen points when they
+are queued, so the room must hold still under them. `state` reports which
+applies as `flags.idle_source`.
 
 ### What is on screen
 
@@ -323,8 +348,11 @@ expect pixel 40 120 layer background  # what is on screen at a point (screen coo
 expect text colors.1 15       # text in the room view (colours ascending: 0, the outline, first)
 expect game flags.idle_source convention   # any field of the whole state
 expect region 0 0 320 144 brightness.max < 8   # many pixels at once (screen coordinates)
+expect region 580 88 120 28 room layers.actor 0   # room coordinates, wherever the camera is
+approach gardener             # walk toward something off screen in a wide room, until it is on screen
+expect game camera.x 560      # the camera: x, mode, follows, moving... (see Coordinates)
 expect object can class_names has ClassUntouchable   # has, lacks: in a list
-mark sky 0 0 320 40           # remember what a rectangle shows...
+mark sky 0 0 320 40           # remember what a rectangle shows (add `room` for room coordinates)...
 expect changed sky            # ...and compare later (or: expect unchanged sky)
 save before-door              # a named save of this build; load before-door goes back
 choose "Who are you?"         # click the visible verb showing this text: a dialogue line
@@ -353,6 +381,12 @@ screenshot
   those it showed at its `mark`.
 * `wait_until` takes any expectation; it fails if the expectation still
   doesn't hold after MAX frames.
+* `approach THING` is the harness's, not the bridge's: it clicks the room
+  near the screen's edge on the thing's side, at the player's height (where
+  nothing clickable is), waits until idle, and repeats until the thing is
+  on screen. It fails if a walk doesn't scroll the room (the way is blocked,
+  or the camera doesn't follow the player). Clicking the floor drops a
+  half-built sentence, so approach before picking the verb.
 * `choose`, `offered` and `not_offered` compare a verb's text as drawn,
   ignoring case and surrounding spaces; hidden verbs never count (dialogue
   lines put away keep their text).

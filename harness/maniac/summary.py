@@ -43,16 +43,23 @@ def summarize(state: dict, events: list[dict]) -> str:
     scr = state["screen"]
     lines.append(f"screen {scr['w']}x{scr['h']}, room view starts at y={scr['main_top']} "
                  f"height {scr['main_h']}, scroll_x={scr['scroll_x']}")
+    if scr["room_w"] > scr["w"]:
+        cam = state["camera"]
+        follows = f" actor #{cam['follows']}" if cam["mode"] == "follow" else ""
+        lines.append(f"room {scr['room_w']} wide, scrolls: camera at x={cam['x']} ({cam['min_x']}-{cam['max_x']}), "
+                     f"{cam['mode']}{follows}{', moving' if cam['moving'] else ''}")
     lines.append("objects in room (id symbol \"name\" state screen[x,y,w,h]):")
     for o in state["objects"]:
-        flag = (" untouchable" if o["untouchable"] else "") + (" drawn" if o.get("drawn") else "")
+        flag = (" untouchable" if o["untouchable"] else "") + (" drawn" if o.get("drawn") else "") \
+            + ("" if o["on_screen"] else " OFF SCREEN")
         lines.append(f"  {_ref(o):<30} st={o['state']} {o['screen']}{flag}")
     actors = [a for a in state["actors"] if a["in_room"]]
     if actors:
         lines.append("actors in room:")
         for a in actors:
             lines.append(f"  {_ref(a):<30} at ({a['x']},{a['y']}) "
-                         f"screen ({a['screen_x']},{a['screen_y']}) moving={a['moving']}")
+                         f"screen ({a['screen_x']},{a['screen_y']}) moving={a['moving']}"
+                         + ("" if a["on_screen"] else " OFF SCREEN"))
             d = a.get("drawn")
             if d:
                 pose = " ".join(f"{limb}:{img}" for limb, img in d["limbs"])

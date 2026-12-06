@@ -42,7 +42,7 @@ __all__ = [
     "CLASSIC_VERBS",
     "say", "walk_to", "place", "hide", "face", "set_state", "set_flag", "clear_flag", "add",
     "set_counter", "give", "take", "go_to", "cutscene", "when", "once", "talk", "end_game",
-    "pause", "play", "stop", "action", "scumm",
+    "pause", "play", "stop", "pan_to", "follow", "action", "scumm",
     "has", "lacks", "is_state", "not_", "all_", "any_",
 ]
 
@@ -752,6 +752,22 @@ class Stop(Action):
 
 
 @dataclass
+class PanTo(Action):
+    to: str | Point | Thing
+    speed: int | None = None
+
+
+@dataclass
+class Follow(Action):
+    actor: Actor | None
+    speed: int | None = None
+
+
+# The camera moves at most 8 pixels a frame.
+CAMERA_SPEEDS = range(1, 9)
+
+
+@dataclass
 class Custom(Action):
     """A game's own action (see `action`): ScummC code, and the flags,
     counters, items and objects it reads and changes."""
@@ -830,7 +846,8 @@ def go_to(room: Room, at: str) -> Action:
 
 
 def cutscene(*actions) -> Action:
-    """Run `actions` with the player's input off (Esc skips to the end)."""
+    """Run `actions` with the player's input off. (Esc doesn't skip it yet:
+    see docs/todo.md.)"""
     a = _made(Cutscene([]))
     a.actions = _actions(actions, a.where)
     return a
@@ -891,6 +908,34 @@ def stop(sound: Sound) -> Action:
     a = _made(Stop(sound))
     if not isinstance(sound, Sound):
         raise StoryError(f"stop: {sound!r} is not a sound (game.sound(...) or game.music(...))", a.where)
+    return a
+
+
+def _camera_speed(what: str, speed, where: str | None) -> None:
+    if speed is not None and (not isinstance(speed, int) or speed not in CAMERA_SPEEDS):
+        raise StoryError(f"{what}: speed {speed!r} is not a whole number of pixels a frame from 1 to 8", where)
+
+
+def pan_to(to, speed: int | None = None) -> Action:
+    """Scroll the camera to a point of the room (its name, or room.at(name)),
+    an object or an actor, and wait until it gets there (as far as the
+    room's edges let it). The camera stays there, not following anyone,
+    until `follow`. Only rooms wider than the screen scroll. `speed` is in
+    pixels a frame, 1 to 8; by default the player's walking speed, so the
+    camera moves as it does following them."""
+    a = _made(PanTo(to, speed))
+    _camera_speed("pan_to", speed, a.where)
+    return a
+
+
+def follow(actor: Actor | None = None, speed: int | None = None) -> Action:
+    """Scroll the camera back to the player (or `actor`), wait until it gets
+    there, and keep following them, at their pace. In rooms wider than the
+    screen the camera follows the player from the moment they enter; this
+    is for after `pan_to`. `speed` is how fast it scrolls back, by default
+    the actor's walking speed."""
+    a = _made(Follow(actor, speed))
+    _camera_speed("follow", speed, a.where)
     return a
 
 
@@ -1097,6 +1142,10 @@ def _act(a: Action) -> str:
         return f"play {a.sound.name}" + (" (and wait)" if a.wait else "") + (" (looping)" if a.loop else "")
     if isinstance(a, Stop):
         return f"stop {a.sound.name}"
+    if isinstance(a, PanTo):
+        return f"camera to {name(a.to)}" + (f" (speed {a.speed})" if a.speed else "")
+    if isinstance(a, Follow):
+        return f"camera follows {a.actor.name if a.actor else 'player'}" + (f" (speed {a.speed})" if a.speed else "")
     if isinstance(a, Custom):
         return f"{a.name}() [changes: {', '.join(name(x) for x in a.changes) or '-'}]"
     return type(a).__name__.lower()

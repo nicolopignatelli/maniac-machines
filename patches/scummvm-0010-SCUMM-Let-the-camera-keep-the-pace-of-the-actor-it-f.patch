@@ -1,0 +1,100 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Sun, 6 Dec 2026 22:51:17 +0100
+Subject: [PATCH] SCUMM: Let the camera keep the pace of the actor it follows
+
+Catching up with the actor it follows, the camera moves 8 pixels a
+frame: as fast as the original games' actors walked. Games built with
+ScummC run more frames a second and their actors walk fewer pixels a
+frame, so the camera races ahead of them and stops, again and again:
+the room lurches rather than scrolls.
+
+Where the room scrolls by pixels (scrollsByPixel(), short of v7, which
+has its own camera), let the camera go each frame only as far as the
+actor walked, or, while they stand, their walking speed: walking on,
+they keep their place on screen while the room scrolls; once they
+stop, the camera centres them at the same pace.
+
+diff --git a/engines/scumm/actor.h b/engines/scumm/actor.h
+index 555d47de64fdd071525cb23db7965c3f48a1ce77..1e393863a7b45c927f66e9b9d8cd1e970f2e07de 100644
+--- a/engines/scumm/actor.h
++++ b/engines/scumm/actor.h
+@@ -255,6 +255,7 @@ public:
+ 
+ 	void putActor(int x, int y, int room);
+ 	void setActorWalkSpeed(uint newSpeedX, uint newSpeedY);
++	uint getWalkSpeedX() const { return _speedx; }
+ protected:
+ 	virtual int calcMovementFactor(const Common::Point& next);
+ 	virtual int actorWalkStep();
+diff --git a/engines/scumm/camera.cpp b/engines/scumm/camera.cpp
+index 29f6e7e57cdc333a76dbc90cb935eebc8b24247a..d94fc760dd067c05b660d8b7f435ef7a2b7ab25c 100644
+--- a/engines/scumm/camera.cpp
++++ b/engines/scumm/camera.cpp
+@@ -90,6 +90,21 @@ void ScummEngine::clampCameraPos(Common::Point *pt) {
+ 	pt->y = CLIP<short>(pt->y, VAR(VAR_CAMERA_MIN_Y), VAR(VAR_CAMERA_MAX_Y));
+ }
+ 
++// How far a camera that scrolls by pixels may go this frame catching up with
++// the actor it follows: as far as the actor walked since the last frame, or,
++// while they stand (or walk up or down), their walking speed. So it keeps
++// their pace: walking on past the screen's edge zone, they keep their place
++// on screen while the room scrolls; once they stop, it centres them at the
++// same pace. (The engine's 8 pixels a frame is as fast as the original
++// games' actors walked; games built with ScummC walk slower per frame.)
++static int cameraPace(CameraData &camera, const Actor *a) {
++	const int x = a->getPos().x;
++	const int walked = camera._paceX < 0 ? 0 : ABS(x - camera._paceX);
++	const int speed = MAX<int>(a->getWalkSpeedX(), 1);
++	camera._paceX = x;
++	return MIN(walked ? walked : speed, MAX(speed, 8));
++}
++
+ void ScummEngine::moveCamera() {
+ 	int pos = camera._cur.x;
+ 	int t;
+@@ -126,6 +141,9 @@ void ScummEngine::moveCamera() {
+ 		int actorx = a->getPos().x;
+ 		t = actorx / 8 - _screenStartStrip;
+ 
++		if (!camera._movingToActor)
++			camera._paceX = actorx;
++
+ 		if (t < camera._leftTrigger || t > camera._rightTrigger) {
+ 			if (snapToX) {
+ 				if (t > 40-5)
+@@ -151,10 +169,11 @@ void ScummEngine::moveCamera() {
+ 	if (snapToX) {
+ 		camera._cur.x = camera._dest.x;
+ 	} else if (byPixel) {
++		const int step = camera._movingToActor ? cameraPace(camera, a) : 8;
+ 		if (camera._cur.x < camera._dest.x)
+-			camera._cur.x = MIN<int>(camera._cur.x + 8, camera._dest.x);
++			camera._cur.x = MIN<int>(camera._cur.x + step, camera._dest.x);
+ 		else if (camera._cur.x > camera._dest.x)
+-			camera._cur.x = MAX<int>(camera._cur.x - 8, camera._dest.x);
++			camera._cur.x = MAX<int>(camera._cur.x - step, camera._dest.x);
+ 	} else {
+ 		if (camera._cur.x < camera._dest.x)
+ 			camera._cur.x += 8;
+diff --git a/engines/scumm/gfx.h b/engines/scumm/gfx.h
+index c4ba35cec0104afe802655a83ca441a6204e641d..1713de83399f754af1d961553802fffcc6c293b2 100644
+--- a/engines/scumm/gfx.h
++++ b/engines/scumm/gfx.h
+@@ -143,6 +143,8 @@ struct CameraData {
+ 	int _leftTrigger, _rightTrigger;
+ 	byte _follows, _mode;
+ 	bool _movingToActor;
++	/** Where the actor the camera catches up with was last frame (see moveCamera()). */
++	int _paceX;
+ 
+ 	void reset() {
+ 		_cur.x = _cur.y = 0;
+@@ -154,6 +156,7 @@ struct CameraData {
+ 		_follows = 0;
+ 		_mode = 0;
+ 		_movingToActor = 0;
++		_paceX = -1;
+ 	}
+ };
+ 

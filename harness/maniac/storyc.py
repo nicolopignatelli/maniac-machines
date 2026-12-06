@@ -42,6 +42,8 @@ DIRS = {"north": "NORTH", "south": "SOUTH", "east": "EAST", "west": "WEST"}
 # times (a 16-bit count): for a loop of a few seconds, days.
 IMUSE_SET_LOOP = 0x109
 LOOPS = 32767
+MAX_ROOM_WIDTH = scenes.MAX_WIDTH
+ENGINE_WALK_SPEED = 8          # pixels a frame across, for actors the story gives no walk_speed
 
 
 class StoryErrors(StoryError):
@@ -171,6 +173,9 @@ class Compiler:
                            f"{lay.view_height} for the room view", room.where)
             if w < st.SCREEN[0]:
                 self.error(f"room {room.name}: its scene is {w} wide, narrower than the screen", room.where)
+            elif w > MAX_ROOM_WIDTH:
+                self.error(f"room {room.name}: its scene is {w} wide; the engine draws rooms up to "
+                           f"{MAX_ROOM_WIDTH}", room.where)
             for obj in room.objects:
                 self.check_object(obj, scene)
             self.check_actions(room.entry, room, "entry")
@@ -317,6 +322,11 @@ class Compiler:
                     self.point(a.at, a.room, a.where)
             elif isinstance(a, st.Cutscene):
                 self.check_actions(a.actions, room, context, True, False)
+            elif isinstance(a, st.PanTo):
+                self.camera_target(a, room)
+            elif isinstance(a, st.Follow):
+                if a.actor is not None and a.actor not in self.game.actors:
+                    self.error(f"follow: {a.actor!r} is not an actor of this game", a.where)
             elif isinstance(a, st.When):
                 self.check_actions(a.then, room, context, in_cutscene, last)
                 self.check_actions(a.otherwise, room, context, in_cutscene, last)
@@ -446,6 +456,36 @@ class Compiler:
         i = bare.index(state)
         return 0 if i == 0 else len(pics) + i
 
+    def camera_target(self, a: st.PanTo, room: st.Room | None) -> str | None:
+        """Where pan_to scrolls the camera's centre: a number (a point, an
+        object's middle) or code (an actor's x); None after an error."""
+        to = a.to
+        if isinstance(to, (str, st.Point)):
+            p = self.point(to, room, a.where)
+            return str(p[1][0]) if p else None
+        if isinstance(to, st.Actor):
+            return f"getObjectX({self.actor_ref(to)})"
+        if isinstance(to, st.Object):
+            scene = self.scenes.get(to.room.name)
+            area = scene["areas"].get(to.area) if scene else None
+            if area is None:
+                return None  # check_object reports it
+            x, _, w, _ = area["rect"]
+            return str(x + w // 2)
+        if isinstance(to, st.Item):
+            self.error(f"pan_to: {to.name} is an item; pan to where it lies (the object room.item(...) "
+                       "returns) or to a point", a.where)
+            return None
+        self.error(f"pan_to: {to!r} is not a point, an object or an actor", a.where)
+        return None
+
+    def walk_speed(self, actor: st.Actor | None) -> int:
+        """How many pixels a frame an actor (the player for None) walks
+        across: what the story set, else the engine's default."""
+        actor = actor or self.game.player
+        speed = actor.walk_speed[0] if actor and actor.walk_speed else ENGINE_WALK_SPEED
+        return min(max(speed, 1), 8)
+
     def actor_ref(self, actor: st.Actor | None) -> str:
         return "VAR_EGO" if actor is None or actor is self.game.player else actor.name
 
@@ -522,6 +562,15 @@ class Compiler:
                 lines.append(f"do breakScript() while(isSoundRunning({self.ref(a.sound)}));")
         elif isinstance(a, st.Stop):
             lines = [f"stopSound({self.ref(a.sound)});"]
+        elif isinstance(a, st.PanTo):
+            x = self.camera_target(a, room)
+            speed = a.speed or self.walk_speed(None)
+            lines = [f"Lib::panTo({x}, {speed});", "do breakScript() while(isScriptRunning(Lib::panTo));"] \
+                if x is not None else []
+        elif isinstance(a, st.Follow):
+            speed = a.speed or self.walk_speed(a.actor)
+            lines = [f"Lib::follow({self.actor_ref(a.actor)}, {speed});",
+                     "do breakScript() while(isScriptRunning(Lib::follow));"]
         elif isinstance(a, st.Pause):
             lines = [f"delay({a.frames * 2});"]
         elif isinstance(a, st.Custom):
@@ -847,6 +896,10 @@ class Compiler:
                 out += ["        verb(int vrb, int objA, int objB) {"] + cases + ["        }"]
             out.append("    }")
         out += ["", "    local script entry() {"]
+        if scene["size"][0] > st.SCREEN[0]:
+            out += [f"        // The scene is {scene['size'][0]} wide, wider than the screen: the camera "
+                    "follows the player.",
+                    "        Lib::cameraOn(VAR_EGO);"]
         if room.music is not None:
             tune = self.ref(room.music)
             others = [m for m in self.game.sounds if isinstance(m, st.Music) and m is not room.music]

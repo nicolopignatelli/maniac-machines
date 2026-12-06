@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Greenhouse walkthrough: inventory, two-object verbs, a dialogue, two rooms.
+# Greenhouse walkthrough: inventory, two-object verbs, a dialogue, two rooms,
+# one of them wider than the screen.
 # Run alone: tools/test greenhouse
 
 wait_idle 300
@@ -33,16 +34,60 @@ click_object cabinet
 wait_idle 1000
 expect said "It's locked."
 
-# Through the door to the garden.
+# Through the door to the garden: 720 wide, the gardener at its far end.
+# The first time, the camera pans to him and back (a cutscene).
+expect game screen.room_w 320
 click_object door
+wait_until 100 game camera.mode pan         # pan_to(gardener)
+wait_until 300 game camera.x 560            # at the player's pace, as far as the room's edge lets it: he stands at 660
+expect game camera.max_x 560                # 720 - half a screen
+expect actor gardener on_screen true
 wait_idle 1000
+expect said "Mind the roses!"
 expect room Garden
+expect game screen.room_w 720
+expect game camera.mode follow              # follow(): back on the player, following
+expect game camera.follows_symbol hero
+expect game camera.x 160
+expect game screen.scroll_x 0
+expect actor gardener on_screen false
+expect object flowerbed on_screen false
 expect actor gardener in_room true
 expect stopped shed_theme                   # each room its tune
 expect playing garden_theme
 expect not_playing shed_theme
 
-# The watering can lies on the grass.
+# Walking right past three quarters of the screen, the room scrolls under
+# the player at their pace: they keep their place on screen. Once they stop,
+# the camera goes on to centre them, at the same pace.
+click 316 120
+wait_until 200 game screen.scroll_x > 3
+expect actor you moving > 0
+expect actor you screen_x 244
+step 1
+expect actor you screen_x 244              # the room scrolls by pixels: no jitter
+step 7
+expect actor you moving > 0
+expect actor you screen_x 244
+wait_until 100 actor you moving 0
+expect game camera.moving true              # still on its way to centre them
+expect game flags.idle false             # so the game doesn't wait for the player yet
+wait_idle 100
+expect game camera.x 316                    # centred on the player
+expect actor you screen_x 160
+
+# The room now stands still 4 pixels off its 8-pixel columns (scroll_x 156).
+# Walking on within the middle of the screen, the player leaves no trail.
+expect game screen.scroll_x 156
+mark behind 330 92 50 32 room
+click 236 120
+wait_idle 1000
+expect actor you x 392
+expect game camera.x 316                    # it had no need to move
+expect unchanged behind
+
+# The watering can lies on the grass, off screen again: walk back to it.
+approach can
 click_verb PickUp
 click_object can
 wait_idle 1000
@@ -50,7 +95,12 @@ expect has can
 expect state Garden::can gone           # the can left the grass
 expect object Garden::can class_names has ClassUntouchable   # and the pointer goes through it
 
-# Talk to the gardener: a dialogue of lines to pick from.
+# Talk to the gardener: off screen, so walk toward him first. The camera
+# follows; idle waits for it to stop.
+approach gardener
+expect actor gardener on_screen true
+expect game camera.moving false
+expect game camera.x > 160
 click_verb TalkTo
 click_object gardener
 wait_idle 1000
@@ -72,7 +122,26 @@ choose "Bye."
 wait_idle 1000
 expect verb Give mode visible               # the verbs are back
 
+# The far end: the camera stops at the room's edge, the player walks on.
+click_room 708 120
+wait_idle 1000
+expect actor you x 708
+expect game camera.x 560
+expect game screen.scroll_x 400
+expect object flowerbed on_screen true
+save far_end
+mark roses 584 84 32 8 room                 # some roses, in room coordinates
+
+# Walking back left past the camera's trigger scrolls the room again; the
+# same spot of the room shows the same roses.
+click_room 470 120
+wait_idle 1000
+expect game screen.scroll_x < 400
+expect unchanged roses
+
 # The key opens the cabinet in the shed, with the gloves inside.
+approach shed_door
+expect object shed_door on_screen true
 click_object shed_door
 wait_idle 1000
 expect room Shed
@@ -86,9 +155,13 @@ expect state cabinet open
 expect lacks key
 expect has gloves
 
-# Give the gloves to the gardener, then water the roses.
+# Give the gloves to the gardener, then water the roses. The pan happened
+# once: back in the garden, the camera is on the player at once.
 click_object door
 wait_idle 1000
+expect game camera.mode follow
+expect game camera.x 160
+approach gardener
 click_verb Give
 click_object gloves
 wait_until 10 verb SentenceLine name "Give the gloves to"
@@ -105,6 +178,14 @@ expect var waterings 1
 expect printed "THE END"
 expect bitvar theEnd 1
 expect idle
+
+# A save made at the far end comes back with its camera.
+load far_end
+wait_idle 100
+expect room Garden
+expect game camera.x 560
+expect game camera.mode follow
+expect actor you x 708
 
 # Back to the start: the save made at the first line.
 load start

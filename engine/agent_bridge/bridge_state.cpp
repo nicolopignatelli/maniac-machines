@@ -54,6 +54,8 @@ void AgentBridge::writeActors(JsonWriter &w) const {
 			continue;
 		const Common::Point p = a->getRealPos();
 		const bool here = a->isInCurrentRoom();
+		int cx, cy;
+		const bool onScreen = roomThingCenter(i, cx, cy) && inRoomView(cx, cy);
 		w.beginObject()
 			.field("id", i).field("name", scummTextToPlain(a->getActorName())).field("room", a->getRoom())
 			.field("in_room", here).field("x", (int)p.x).field("y", (int)p.y)
@@ -61,7 +63,7 @@ void AgentBridge::writeActors(JsonWriter &w) const {
 			.field("facing", a->getFacing()).field("costume", (int)a->_costume).field("moving", (int)a->_moving)
 			.field("top", a->_top + vs.topline).field("bottom", a->_bottom + vs.topline)
 			.field("walkbox", (int)a->_walkbox).field("zplane", here ? (int)a->getClipZPlane() : 0)
-			.field("visible", a->_visible);
+			.field("visible", a->_visible).field("on_screen", onScreen);
 		w.key("scale").beginArray().value((int)a->_scalex).value((int)a->_scaley).endArray();
 		w.field("elevation", a->getElevation()).field("shadow", (int)a->_shadowMode)
 			.field("anim_speed", a->getAnimSpeed()).key("classes");
@@ -83,14 +85,15 @@ void AgentBridge::writeObjects(JsonWriter &w) const {
 		// Where actors walk to for this object. In v6 this comes from the
 		// current state's image hotspot, so ask the engine rather than
 		// reading walk_x/walk_y.
-		int wx, wy;
+		int wx, wy, cx, cy;
 		_vm->getObjectXYPos(od.obj_nr, wx, wy);
+		const bool onScreen = roomThingCenter(od.obj_nr, cx, cy) && inRoomView(cx, cy);
 		w.beginObject()
 			.field("id", (int)od.obj_nr).field("name", objectName(od.obj_nr)).field("state", (int)_vm->getState(od.obj_nr))
 			.field("x", (int)od.x_pos).field("y", (int)od.y_pos).field("w", (int)od.width).field("h", (int)od.height);
 		w.key("screen").beginArray().value(od.x_pos - vs.xstart).value(od.y_pos + vs.topline)
 			.value((int)od.width).value((int)od.height).endArray();
-		w.key("walk").beginArray().value(wx).value(wy).endArray();
+		w.field("on_screen", onScreen).key("walk").beginArray().value(wx).value(wy).endArray();
 		w.field("untouchable", _vm->getClass(od.obj_nr, kObjectClassUntouchable)).key("classes");
 		writeClasses(w, od.obj_nr);
 		w.field("parent", (int)od.parent).field("drawn", objectDrawn(i)).endObject();
@@ -163,6 +166,20 @@ void AgentBridge::writeScripts(JsonWriter &w) const {
 	w.endArray();
 }
 
+// The camera: where its centre is (x, room coordinates) and where it is
+// going, between min_x and max_x (half a screen in from the room's edges).
+// It follows an actor, pans to dest_x on a script's say, or stays put.
+void AgentBridge::writeCamera(JsonWriter &w) const {
+	const CameraData &c = _vm->camera;
+	const char *mode = c._mode == kFollowActorCameraMode ? "follow"
+	                 : c._mode == kPanningCameraMode ? "pan" : "normal";
+	w.beginObject().field("x", (int)c._cur.x).field("y", (int)c._cur.y).field("dest_x", (int)c._dest.x)
+		.field("mode", mode).field("follows", c._mode == kFollowActorCameraMode ? (int)c._follows : 0)
+		.field("min_x", _vm->VAR_CAMERA_MIN_X != 0xFF ? _vm->_scummVars[_vm->VAR_CAMERA_MIN_X] : 0)
+		.field("max_x", _vm->VAR_CAMERA_MAX_X != 0xFF ? _vm->_scummVars[_vm->VAR_CAMERA_MAX_X] : 0)
+		.field("moving", cameraMoving()).endObject();
+}
+
 void AgentBridge::writeState(JsonWriter &w) const {
 	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
 	w.field("mode", _stepped ? "stepped" : "realtime").field("room", (int)_vm->_currentRoom).key("ego");
@@ -172,8 +189,10 @@ void AgentBridge::writeState(JsonWriter &w) const {
 	else
 		w.null();
 	w.key("screen").beginObject().field("w", _vm->_screenWidth).field("h", _vm->_screenHeight)
-		.field("main_top", vs.topline).field("main_h", vs.h).field("scroll_x", vs.xstart).endObject();
-	w.key("camera").beginObject().field("x", (int)_vm->camera._cur.x).field("y", (int)_vm->camera._cur.y).endObject();
+		.field("main_top", vs.topline).field("main_h", vs.h).field("scroll_x", vs.xstart)
+		.field("room_w", (int)_vm->_roomWidth).field("room_h", (int)_vm->_roomHeight).endObject();
+	w.key("camera");
+	writeCamera(w);
 	w.key("mouse").beginObject().field("x", (int)_vm->_mouse.x).field("y", (int)_vm->_mouse.y).endObject();
 	w.key("flags").beginObject().field("idle", isIdle()).field("idle_source", idleSource())
 		.field("userput", (int)_vm->_userPut)

@@ -72,6 +72,11 @@ class GameNamesTest(unittest.TestCase):
         self.assertEqual(reply["object_symbol"], "door")
         self.assertEqual(reply["tinted_by_symbols"], ["light", "9"])
 
+    def test_the_actor_the_camera_follows_is_named(self):
+        reply = self.g.label({"room": 1, "camera": {"x": 160, "mode": "follow", "follows": 1}})
+        self.assertEqual(reply["camera"]["follows_symbol"], "hero")
+        self.assertNotIn("follows_symbol", self.g.label({"camera": {"follows": 0}})["camera"])
+
     def test_expectations_take_names(self):
         self.assertEqual(check_expect(self.g, ["room", "Street"], [], []), "room Street")
         self.assertEqual(check_expect(self.g, ["bitvar", "introDone", "1"], [], []), "bitvar introDone == 1")

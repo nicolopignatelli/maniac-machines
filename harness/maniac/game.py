@@ -79,6 +79,12 @@ class Game:
                 name = self.symbols.name(kind, reply[key], room_name or self._current_room_name())
                 if name:
                     reply[f"{key}_symbol"] = name
+        # The actor the camera follows.
+        cam = reply.get("camera")
+        if isinstance(cam, dict) and cam.get("follows"):
+            name = self.symbols.name("actor", cam["follows"])
+            if name:
+                cam["follows_symbol"] = name
         if reply.get("tinted_by"):
             reply["tinted_by_symbols"] = [self.symbols.name("actor", a) or str(a) for a in reply["tinted_by"]]
         for actor in items("actors"):

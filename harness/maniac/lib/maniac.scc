@@ -314,6 +314,58 @@ room Lib {
         showInterface(1);
     }
 
+    // -- the camera ---------------------------------------------------------------
+    // Only rooms wider than the screen scroll: the camera's centre stays
+    // half a screen in from the room's edges. The room scrolls by single
+    // pixels (the engine, patched for ScummC games): following an actor, at
+    // their pace; panning, at the speed the story asks for.
+
+    // The camera on `act` at once, following them from there: rooms wider
+    // than the screen start so (their entry script calls this for the
+    // player).
+    script cameraOn(int act) {
+        if(getActorRoom(act) != VAR_ROOM) return;
+        setCameraAt(getObjectX(act));
+        cameraFollowActor(act);
+    }
+
+    // Scroll the camera to x (room coordinates), `speed` pixels a frame
+    // (1-8), and return once it stops (callers wait while this runs). It
+    // follows nobody from then on. The engine pans up to 8 pixels a frame;
+    // so the place it pans to moves on `speed` pixels a frame, and the
+    // camera keeps up with it.
+    script panTo(int x, int speed) {
+        int at, last;
+        if(x < VAR_CAMERA_MIN_X) x = VAR_CAMERA_MIN_X;
+        if(x > VAR_CAMERA_MAX_X) x = VAR_CAMERA_MAX_X;
+        at = VAR_CAMERA_POS_X;
+        while(speed < 8 && at != x) {
+            if(at < x) {
+                at += speed;
+                if(at > x) at = x;
+            } else {
+                at -= speed;
+                if(at < x) at = x;
+            }
+            panCameraTo(at);
+            breakScript();
+        }
+        panCameraTo(x);
+        do {
+            last = VAR_CAMERA_POS_X;
+            breakScript();
+        } while(VAR_CAMERA_POS_X != last);
+    }
+
+    // Scroll back to `act`, `speed` pixels a frame, then follow them
+    // (callers wait while this runs).
+    script follow(int act, int speed) {
+        if(getActorRoom(act) != VAR_ROOM) return;
+        panTo(getObjectX(act), speed);
+        do breakScript() while(isScriptRunning(panTo));
+        cameraFollowActor(act);
+    }
+
     // -- the end ------------------------------------------------------------------
 
     // The game is over: the interface goes away and clicks do nothing more

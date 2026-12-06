@@ -16,7 +16,13 @@ and `lacks` for lists (`expect object can class_names has ClassUntouchable`).
 
 `mark NAME X Y W H` remembers what a screen rectangle shows; `expect changed
 NAME` (or `unchanged`) later compares it with what it shows then: the
-colours shown, so a palette change counts.
+colours shown, so a palette change counts. Pixels, regions and marks take
+room coordinates after a `room` word (`expect region 580 88 120 28 room
+layers.object > 0`): the same spot of a scrolling room wherever the camera
+is, as long as it is all on screen.
+
+`approach THING` walks the player toward an object or actor off screen in a
+room wider than the screen, until it is on screen (maniac.driver).
 
 Sound: `expect played NAME` (a script started it at some point), `ended
 NAME` (it ran to its end), `stopped NAME` (a script stopped it), `playing
@@ -187,19 +193,23 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
             raise ExpectationFailed(str(e)) from None
         return _check_field(f"{kind} {ref}", item, field, op, want)
     if kind == "pixel":
-        # expect pixel X Y FIELD [OP] VALUE   (screen coordinates)
-        if len(args) < 5:
-            raise ExpectationFailed("usage: expect pixel X Y FIELD [OP] VALUE")
-        _, field, op, want = _condition(args[3:], "pixel X Y FIELD [OP] VALUE", ref_needed=False)
-        item = g.command(f"pixel {int(args[1])} {int(args[2])}")
-        return _check_field(f"pixel {args[1]} {args[2]}", item, field, op, want)
+        # expect pixel X Y [room] FIELD [OP] VALUE   (screen coordinates, or room ones)
+        usage = "pixel X Y [room] FIELD [OP] VALUE"
+        n = 4 if len(args) > 3 and args[3] == "room" else 3
+        if len(args) < n + 2 or not all(a.lstrip("-").isdigit() for a in args[1:3]):
+            raise ExpectationFailed(f"usage: expect {usage}")
+        _, field, op, want = _condition(args[n:], usage, ref_needed=False)
+        what = "pixel " + " ".join(args[1:n])
+        return _check_field(what, g.command(what), field, op, want)
     if kind == "region":
-        # expect region X Y W H FIELD [OP] VALUE   (screen coordinates)
-        if len(args) < 7 or not all(a.lstrip("-").isdigit() for a in args[1:5]):
-            raise ExpectationFailed("usage: expect region X Y W H FIELD [OP] VALUE")
-        _, field, op, want = _condition(args[5:], "region X Y W H FIELD [OP] VALUE", ref_needed=False)
-        item = g.command("region " + " ".join(args[1:5]))
-        return _check_field("region " + " ".join(args[1:5]), item, field, op, want)
+        # expect region X Y W H [room] FIELD [OP] VALUE   (screen coordinates, or room ones)
+        usage = "region X Y W H [room] FIELD [OP] VALUE"
+        n = 6 if len(args) > 5 and args[5] == "room" else 5
+        if len(args) < n + 2 or not all(a.lstrip("-").isdigit() for a in args[1:5]):
+            raise ExpectationFailed(f"usage: expect {usage}")
+        _, field, op, want = _condition(args[n:], usage, ref_needed=False)
+        what = "region " + " ".join(args[1:n])
+        return _check_field(what, g.command(what), field, op, want)
     if kind in ("playing", "not_playing"):
         # expect playing|not_playing SOUND
         if len(args) != 2:
@@ -255,12 +265,13 @@ class Transcript:
         # Engine warnings: [text, script line, expected by an `expect warned`]
         self.warnings: list[list] = []
         self.line = 0
-        # `mark NAME X Y W H`: the rectangle and the digest of what it showed
+        # `mark NAME X Y W H [room]`: the rectangle and the digest of what it showed
         self.marks: dict[str, tuple[str, str]] = {}
 
     def mark(self, args: list[str]) -> str:
-        if len(args) != 5 or not all(a.lstrip("-").isdigit() for a in args[1:]):
-            raise ExpectationFailed("usage: mark NAME X Y W H")
+        room = len(args) == 6 and args[5] == "room"
+        if len(args) != 5 + room or not all(a.lstrip("-").isdigit() for a in args[1:5]):
+            raise ExpectationFailed("usage: mark NAME X Y W H [room]")
         rect = " ".join(args[1:])
         self.marks[args[0]] = (rect, self.g.command(f"region {rect}")["digest"])
         return f"mark {args[0]} (region {rect})"

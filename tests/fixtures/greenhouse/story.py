@@ -5,7 +5,9 @@ A test fixture for what the story layer offers beyond Knock Knock: the
 classic verb grid, an inventory (an item carried from the start, one lying
 in a room, ones given by actions), two-object verbs (Use ... with,
 Give ... to), a dialogue graph, two rooms with exits, a condition, a
-game action written in ScummC, and a tune per room on General MIDI."""
+game action written in ScummC, a tune per room on General MIDI, and a
+garden wider than the screen: the camera follows the player, and pans to
+the gardener the first time."""
 
 from maniac.story import (
     GIVE,
@@ -17,10 +19,14 @@ from maniac.story import (
     Game,
     VerbGrid,
     action,
+    cutscene,
     end_game,
+    follow,
     give,
     is_state,
     not_,
+    once,
+    pan_to,
     place,
     say,
     set_flag,
@@ -43,6 +49,7 @@ gloves = game.item("gloves", "the gloves")
 can = game.item("can", "the watering can")
 glad = game.flag("gardenerHasGloves")
 key_given = game.flag("keyGiven")
+met = game.flag("gardenerSeen")
 waterings = game.counter("waterings")
 
 note.look("Water the roses. The key is with me. - G.")
@@ -64,7 +71,8 @@ key.on(USE, cabinet,
 shed.exit("door", "the door", to=garden, at="from_shed")
 
 # -- the garden -------------------------------------------------------------------------
-garden.on_enter(place(gardener, "gardener"))
+garden.on_enter(place(gardener, "gardener"),
+                once(met, cutscene(pan_to(gardener), say("Mind the roses!", by=gardener), follow())))
 garden.exit("shed_door", "the shed", to=shed, at="from_garden")
 garden.item(can)
 flowerbed = garden.object("flowerbed", "the roses", look="Thirsty roses.")

@@ -168,11 +168,13 @@ AgentBridge::~AgentBridge() {
 // The frame loop: time control
 
 void AgentBridge::frameBoundary() {
-	// The frame that just ran: its sound, then what it did to sounds.
+	// The frame that just ran: its sound, what it did to sounds, whether it
+	// moved the camera.
 	if (_frame != _soundFrame) {
 		_soundFrame = _frame;
 		mixFrame();
 		updateSounds();
+		updateCamera();
 	}
 
 	for (;;) {
@@ -264,6 +266,33 @@ void AgentBridge::queueAction(const Common::Array<Common::Event> &events) {
 	_inputQueue.push_back(events);
 }
 
+void AgentBridge::updateCamera() {
+	const int x = _vm->camera._cur.x;
+	_cameraMoved = _cameraLastX >= 0 && x != _cameraLastX;
+	_cameraLastX = x;
+}
+
+// The camera need not move every frame while it scrolls: following an actor,
+// it keeps their pace (moveCamera). So whether it is at rest takes where it
+// is going: the actor it catches up with, or its destination
+// (where it pans to), as far as the room's edges let it. (Following an actor into a room's edge,
+// the engine keeps _movingToActor set for good, held at the edge.)
+bool AgentBridge::cameraMoving() const {
+	if (_cameraMoved)
+		return true;
+	const CameraData &c = _vm->camera;
+	int target = c._dest.x;
+	if (c._mode == kFollowActorCameraMode && c._movingToActor && c._follows && c._follows < _vm->_numActors)
+		target = _vm->_actors[c._follows]->getPos().x;
+	if (_vm->VAR_CAMERA_MIN_X != 0xFF)
+		target = MAX<int>(target, _vm->_scummVars[_vm->VAR_CAMERA_MIN_X]);
+	if (_vm->VAR_CAMERA_MAX_X != 0xFF)
+		target = MIN<int>(target, _vm->_scummVars[_vm->VAR_CAMERA_MAX_X]);
+	target = CLIP<int>(target, _vm->_screenWidth / 2, _vm->_roomWidth - _vm->_screenWidth / 2);
+	// Scrolling by columns, it stops in the target's column.
+	return _vm->scrollsByPixel() ? target != c._cur.x : target / 8 != c._cur.x / 8;
+}
+
 Actor *AgentBridge::ego() const {
 	if (_vm->VAR_EGO == 0xFF)
 		return nullptr;
@@ -278,9 +307,11 @@ Actor *AgentBridge::ego() const {
 // idle_source) or a convention of how games are scripted
 // (docs/bridge-protocol.md, Idle): no cutscene, input enabled, nobody
 // talking, no sentence pending and the player's actor standing still.
-// Either way, not while injected input is still queued.
+// Either way, not while injected input is still queued nor while the camera
+// moves: clicks in room coordinates become screen points when they are
+// queued, so the room must hold still under them.
 bool AgentBridge::isIdle() const {
-	if (!_inputQueue.empty())
+	if (!_inputQueue.empty() || cameraMoving())
 		return false;
 	if (_idleVar >= 0) {
 		if (_idleVarIsBit)

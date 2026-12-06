@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """maniac.playtest: expectations, field checks, engine warnings, regions and
-marks, list operators."""
+marks (in screen or room coordinates), list operators."""
 
 import shlex
 import unittest
@@ -157,6 +157,8 @@ class ScreenBridge(FakeBridge):
         if line.startswith("region "):
             return {"pixels": 100, "layers": {"background": 90, "actor": 10}, "actors": {"1": 10},
                     "brightness": {"mean": 40, "min": 0, "max": 200}, "digest": f"d{self.frame}"}
+        if line.startswith("pixel "):
+            return {"index": 7, "layer": "background"}
         return super().command(line)
 
 
@@ -188,6 +190,20 @@ class RegionTest(unittest.TestCase):
             check_expect(g, ["region", "0", "0", "10", "10", "brightness.max", "<", "8"], [], [])
         with self.assertRaisesRegex(ExpectationFailed, "usage"):
             check_expect(g, ["region", "0", "0", "brightness.max", "<", "8"], [], [])
+
+    def test_room_coordinates(self):
+        b = ScreenBridge()
+        g = Game(b, CLASSES)
+        check_expect(g, shlex.split("region 580 88 120 28 room layers.actor 10"), [], [])
+        self.assertEqual(b.sent[-1], "region 580 88 120 28 room")
+        check_expect(g, shlex.split("pixel 600 90 room layer background"), [], [])
+        self.assertEqual(b.sent[-1], "pixel 600 90 room")
+        t = Transcript(g)
+        self.assertEqual(t.mark(["roses", "584", "84", "32", "8", "room"]), "mark roses (region 584 84 32 8 room)")
+        t.expect(["unchanged", "roses"])
+        self.assertEqual(b.sent[-1], "region 584 84 32 8 room")
+        with self.assertRaisesRegex(ExpectationFailed, "usage: mark NAME X Y W H \\[room\\]"):
+            t.mark(["sea", "0", "0", "8", "8", "screen"])
 
     def test_marked_regions_change_or_not(self):
         b = ScreenBridge()

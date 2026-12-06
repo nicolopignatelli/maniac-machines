@@ -24,14 +24,20 @@ done, and say where (a fixture, a module).
   Pinned in the Greenhouse fixture.
 * **Voice with lip sync.** Needs the sound pipeline.
 
-## 2. Scenes: one revision of the scene contract
+## 2. Scenes
 
-Each of these adds to what `assets.py` declares in a `Scene`, so they go
-together and the format changes once:
+* ~~**Rooms wider than the screen**~~: scenes up to 3272 wide scroll by single pixels, the
+  camera following the player (`pan_to` and `follow` in cutscenes); the
+  bridge reports the camera and what is `on_screen`, idle waits for the
+  camera to stop, `pixel`/`region` take room coordinates, and the harness's
+  `approach` walks toward what is off screen. Settled the coordinates: the
+  scene and the story in room coordinates, what is on screen in screen
+  coordinates (docs/bridge-protocol.md#coordinates). It needed no change to
+  the scene format. Pinned in the Greenhouse fixture.
 
-* **Rooms wider than the screen**, with the camera following the player
-  and scenes that scroll. Also settles room versus screen coordinates for
-  everything after it.
+One revision of the scene contract: each of these adds to what `assets.py`
+declares in a `Scene`, so they go together and the format changes once:
+
 * **Actor scaling**: actors smaller further back, from the walkboxes'
   scale slots.
 * **Colour cycling**: animated palettes (fire, water, blinking lights).
@@ -49,6 +55,11 @@ Self-contained additions to the interface; nothing else depends on them:
   from the charset.
 * A right-click alternative verb (Look at, Talk to, Open by default).
 * Scrolling for dialogue nodes with more lines than the interface shows.
+* **Skippable cutscenes.** Esc does nothing today: the compiler emits
+  ScummC's `cutscene` without the `try { } override { }` the engine jumps
+  to. Skipping must still leave the game as the whole cutscene would (states
+  set, items given, actors placed, the camera where `pan_to`/`follow` leave
+  it), so the override has to apply what the skipped actions change.
 * A test game using the compact verb row (`VerbRow`) with an inventory.
 
 ## 5. Solvability

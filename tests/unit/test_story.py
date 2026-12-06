@@ -23,9 +23,11 @@ from maniac.story import (
     cutscene,
     describe,
     end_game,
+    follow,
     give,
     go_to,
     has,
+    pan_to,
     play,
     say,
     set_flag,
@@ -40,10 +42,10 @@ from maniac.storyc import Compiler, StoryErrors, compile_story, story_line
 VIEW = 144  # VerbGrid's room view
 
 
-def write_scene(out: Path, name="hall", height=VIEW, icons=("key",)):
+def write_scene(out: Path, name="hall", height=VIEW, icons=("key",), width=320):
     """A scene with a door (picture "open"), a key lying (picture "here"),
     a window without pictures and two points; and item icons."""
-    s = Scene(name, Image.new("P", (320, height), 3))
+    s = Scene(name, Image.new("P", (width, height), 3))
     s.area("door", (64, 40, 32, 64), hotspot=(80, 120), facing="north",
            pictures={"open": Image.new("P", (32, 64), 5)})
     s.area("key", (160, 120, 8, 8), hotspot=(164, 130), pictures={"here": Image.new("P", (8, 8), 6)})
@@ -281,6 +283,65 @@ class CompilerTest(unittest.TestCase):
         self.assertIn("Lib::endGame();", room)
         story = (self.out / "story.scc").read_text()
         self.assertIn("pickupObject(Items::key, Items);\n        putActorAt(VAR_EGO, 40, 130, Hall);", story)
+
+    def test_wide_rooms_follow_the_player(self):
+        write_scene(self.out, "long", width=640)
+        game, hero, hall = small_game()
+        hero.walk_speed = (4, 2)
+        long = game.room("Long", scene="long")
+        guard = game.actor("guard", "the guard", walk_speed=(3, 1))
+        win = long.object("window", "the window")
+        win.on(LOOK_AT, cutscene(pan_to(guard), say("Halt!", by=guard), pan_to("by_door"), pan_to(win, speed=2),
+                                 follow()))
+        win.on(USE, follow(guard))
+        compile_story(game, self.out)
+        room = (self.out / "room_Long.scc").read_text()
+        entry = room[room.index("local script entry()"):]
+        self.assertIn("// The scene is 640 wide, wider than the screen: the camera follows the player.\n"
+                      "        Lib::cameraOn(VAR_EGO);", entry)
+        # Pans go at the player's walking speed unless they say otherwise;
+        # follow scrolls back at the followed actor's.
+        self.assertIn("Lib::panTo(getObjectX(guard), 4);\n"
+                      "                do breakScript() while(isScriptRunning(Lib::panTo));", room)
+        self.assertIn("Lib::panTo(80, 4);", room)       # the point by_door
+        self.assertIn("Lib::panTo(220, 2);", room)      # the window's middle: 200 + 40 / 2
+        self.assertIn("Lib::follow(VAR_EGO, 4);\n"
+                      "                do breakScript() while(isScriptRunning(Lib::follow));", room)
+        self.assertIn("Lib::follow(guard, 3);", room)
+        self.assertNotIn("cameraOn", (self.out / "room_Hall.scc").read_text())  # as wide as the screen
+        self.assertIn("camera to guard; guard says", describe(game))
+        self.assertIn("camera to window (speed 2)", describe(game))
+        plain, _, _ = small_game()  # the engine's walking speed, without walk_speed
+        self.assertEqual(Compiler(plain, self.out).walk_speed(None), 8)
+        self.assertIn("camera follows player", describe(game))
+
+    def test_camera_actions_are_checked(self):
+        game, hero, hall = small_game()
+        key = game.item("key", "the key", carried=True)
+        win = hall.object("window", "the window")
+        win.on(LOOK_AT, pan_to(key))
+        win.on(USE, pan_to("nowhere"))
+        win.on(GIVE, key, pan_to(3))  # type: ignore[arg-type]
+        errors = self.errors(game)
+        self.assertIn("pan_to: key is an item; pan to where it lies", errors)
+        self.assertIn("has no point 'nowhere'", errors)
+        self.assertIn("pan_to: 3 is not a point, an object or an actor", errors)
+        for bad in (0, 9, 2.5):
+            with self.assertRaisesRegex(StoryError, "pixels a frame from 1 to 8"):
+                pan_to(win, speed=bad)  # type: ignore[arg-type]
+        with self.assertRaisesRegex(StoryError, "follow: speed 0"):
+            follow(speed=0)
+        other, _, _ = small_game()
+        stranger = other.actor("stranger", "a stranger")
+        game2, _, hall2 = small_game()
+        hall2.object("window", "the window").on(USE, follow(stranger))
+        self.assertIn("follow: Actor('stranger') is not an actor of this game", self.errors(game2))
+
+    def test_rooms_have_a_width_limit(self):
+        from maniac.scene import MAX_WIDTH, SceneError
+        with self.assertRaisesRegex(SceneError, "the engine draws rooms up to 3272"):
+            Scene("vast", Image.new("P", (MAX_WIDTH + 8, VIEW), 0))
+        Scene("vast", Image.new("P", (MAX_WIDTH, VIEW), 0))
 
     def test_sounds(self):
         game, hero, hall = small_game()

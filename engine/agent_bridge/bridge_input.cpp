@@ -99,43 +99,56 @@ bool AgentBridge::injectKey(const Common::String &nameIn, Common::String &err) {
 	return true;
 }
 
-bool AgentBridge::objectScreenCenter(int obj, int &x, int &y, Common::String &err) const {
-	VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+bool AgentBridge::roomThingCenter(int obj, int &x, int &y) const {
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
 	if (obj > 0 && obj < _vm->_numActors) {
-		Actor *a = _vm->_actors[obj];
-		if (!a->isInCurrentRoom()) {
-			err = Common::String::format("actor %d is not in the current room", obj);
+		const Actor *a = _vm->_actors[obj];
+		if (!a->isInCurrentRoom())
 			return false;
-		}
 		x = a->getRealPos().x - vs.xstart;
 		y = (a->_top + a->_bottom) / 2 + vs.topline;
 		if (a->_bottom <= a->_top)
 			y = a->getRealPos().y - 20 + vs.topline;
-	} else {
-		int i;
-		for (i = 1; i < _vm->_numLocalObjects; i++)
-			if (_vm->_objs[i].obj_nr == obj)
-				break;
-		if (i >= _vm->_numLocalObjects) {
-			// Not in the room: an inventory item, clicked where a verb shows
-			// its picture (setVerbObject records the object in imgindex).
-			for (int slot = 1; slot < _vm->_numVerbs; slot++) {
-				const VerbSlot &v = _vm->_verbs[slot];
-				if (v.type == kImageVerbType && v.imgindex == obj && v.curmode == 1 && !v.saveid) {
-					x = (v.curRect.left + v.curRect.right) / 2;
-					y = (v.curRect.top + v.curRect.bottom) / 2;
-					return true;
-				}
-			}
-			err = Common::String::format("object %d is not in the current room nor shown by a verb", obj);
+		return true;
+	}
+	for (int i = 1; i < _vm->_numLocalObjects; i++) {
+		const ObjectData &od = _vm->_objs[i];
+		if (od.obj_nr == obj) {
+			x = od.x_pos + od.width / 2 - vs.xstart;
+			y = od.y_pos + od.height / 2 + vs.topline;
+			return true;
+		}
+	}
+	return false;
+}
+
+bool AgentBridge::inRoomView(int sx, int sy) const {
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+	return sx >= 0 && sx < _vm->_screenWidth && sy >= vs.topline && sy < vs.topline + vs.h;
+}
+
+bool AgentBridge::objectScreenCenter(int obj, int &x, int &y, Common::String &err) const {
+	if (!roomThingCenter(obj, x, y)) {
+		if (obj > 0 && obj < _vm->_numActors) {
+			err = Common::String::format("actor %d is not in the current room", obj);
 			return false;
 		}
-		const ObjectData &od = _vm->_objs[i];
-		x = od.x_pos + od.width / 2 - vs.xstart;
-		y = od.y_pos + od.height / 2 + vs.topline;
+		// Not in the room: an inventory item, clicked where a verb shows its
+		// picture (setVerbObject records the object in imgindex).
+		for (int slot = 1; slot < _vm->_numVerbs; slot++) {
+			const VerbSlot &v = _vm->_verbs[slot];
+			if (v.type == kImageVerbType && v.imgindex == obj && v.curmode == 1 && !v.saveid) {
+				x = (v.curRect.left + v.curRect.right) / 2;
+				y = (v.curRect.top + v.curRect.bottom) / 2;
+				return true;
+			}
+		}
+		err = Common::String::format("object %d is not in the current room nor shown by a verb", obj);
+		return false;
 	}
-	if (x < 0 || x >= _vm->_screenWidth || y < vs.topline || y >= vs.topline + vs.h) {
-		err = Common::String::format("object %d is off screen at (%d,%d); scroll the camera first", obj, x, y);
+	if (!inRoomView(x, y)) {
+		err = Common::String::format("object %d is off screen at (%d,%d), scroll_x=%d; walk toward it first",
+		                             obj, x, y, (int)_vm->_virtscr[kMainVirtScreen].xstart);
 		return false;
 	}
 	return true;

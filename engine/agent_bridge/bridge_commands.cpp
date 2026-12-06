@@ -334,11 +334,31 @@ void AgentBridge::cmdText(const BridgeArgs &) {
 	reply(w.endObject());
 }
 
+// A rectangle in room coordinates as a screen rectangle; false (and why)
+// unless the room view shows all of it.
+static bool roomToScreen(const ScummEngine *vm, int &x, int &y, int width, int height, Common::String &err) {
+	const VirtScreen &vs = vm->_virtscr[kMainVirtScreen];
+	const int sx = x - vs.xstart, sy = y + vs.topline;
+	if (sx < 0 || sx + width > vm->_screenWidth || y < 0 || y + height > vs.h) {
+		err = Common::String::format("room (%d,%d) %dx%d is not all on screen (scroll_x=%d, room view %dx%d)",
+		                             x, y, width, height, (int)vs.xstart, vm->_screenWidth, (int)vs.h);
+		return false;
+	}
+	x = sx;
+	y = sy;
+	return true;
+}
+
 void AgentBridge::cmdPixel(const BridgeArgs &a) {
 	Common::String err;
 	JsonWriter w;
 	w.beginObject();
-	if (writePixel(w, a.num(0), a.num(1), err))
+	int x = a.num(0), y = a.num(1);
+	if (a.has(2) && !roomToScreen(_vm, x, y, 1, 1, err)) {
+		replyError(err);
+		return;
+	}
+	if (writePixel(w, x, y, err))
 		reply(w.endObject());
 	else
 		replyError(err);
@@ -478,7 +498,12 @@ void AgentBridge::cmdRegion(const BridgeArgs &a) {
 	Common::String err;
 	JsonWriter w;
 	w.beginObject();
-	if (writeRegion(w, a.num(0), a.num(1), a.num(2), a.num(3), err))
+	int x = a.num(0), y = a.num(1);
+	if (a.has(4) && !roomToScreen(_vm, x, y, a.num(2), a.num(3), err)) {
+		replyError(err);
+		return;
+	}
+	if (writeRegion(w, x, y, a.num(2), a.num(3), err))
 		reply(w.endObject());
 	else
 		replyError(err);

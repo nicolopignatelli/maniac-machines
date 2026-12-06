@@ -15,7 +15,9 @@ areas and points, and the build fails when a name has no match.
     scene.light("light", cone, feet=(96, 175), scale=LIGHT, colors=(first, last))
     scene.save(OUT, palette)
 
-All coordinates are room coordinates. An area is the rectangle the pointer
+All coordinates are room coordinates. A room as wide as the screen (320)
+stays put; a wider one (up to MAX_WIDTH) scrolls, the camera following the
+player (see maniac.story's pan_to and follow). An area is the rectangle the pointer
 finds the object in; its hotspot is where actors stand to use it and its
 facing the direction they then face. Pictures are what the object shows in a
 state other than its first: each is the size of the area, and the area's left
@@ -36,6 +38,10 @@ from .assets import Box, Palette, check_size, coverage, save_bmp, save_zplane, w
 FORMAT = 1
 SUFFIX = ".scene.json"
 FACINGS = ("north", "south", "east", "west")
+# The engine keeps 410 columns of 8 pixels per room (gfxUsageBits), and draws
+# one column past the screen's right edge while it scrolls by pixels: at the
+# far end of the room, column room_width / 8, which must still be one of them.
+MAX_WIDTH = 409 * 8
 
 
 class SceneError(ValueError):
@@ -72,6 +78,9 @@ class Scene:
         check_size(background, f"scene {name}: background")
         if background.mode != "P":
             raise SceneError(f"scene {name}: the background must be a mode 'P' image")
+        if background.width > MAX_WIDTH:
+            raise SceneError(f"scene {name}: the background is {background.width} wide; "
+                             f"the engine draws rooms up to {MAX_WIDTH}")
         self.background = background
         self.zplanes: list[Image.Image] = []
         self.boxes: list[Box] = []

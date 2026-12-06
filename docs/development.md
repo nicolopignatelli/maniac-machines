@@ -210,11 +210,11 @@ The bridge's files, by job:
 
 | File | Job |
 |---|---|
-| `agent_bridge.{h,cpp}` | Lifetime, the frame loop and time control, idleness, events, error and warning handling |
+| `agent_bridge.{h,cpp}` | Lifetime, the frame loop and time control, idleness (the camera at rest included), events, error and warning handling |
 | `agent_bridge_commands.h` | The command table: names, arguments with their kinds, reply fields |
 | `bridge_commands.cpp` | Argument checking, dispatch, `help`, one handler per command |
 | `bridge_transport.cpp` | The socket: clients, command lines in, JSON lines out |
-| `bridge_state.cpp` | Game state: actors, objects, verbs, inventory, scripts |
+| `bridge_state.cpp` | Game state: actors, objects, verbs, inventory, scripts, the camera |
 | `bridge_screen.cpp` | What is on screen: layers, pixels, text, palette |
 | `bridge_input.cpp` | Input queued the way a player's arrives |
 | `bridge_sound.cpp` | What is heard: the sounds playing, mixing each frame's sound, `audio`, `record` |

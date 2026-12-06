@@ -13,6 +13,7 @@ from maniac.assets import Box, Palette, Scene, make_charset, music, save_bmp, sp
 
 OUT = Path(sys.argv[1])
 W, H = 320, 144  # the classic interface leaves 144 rows for the room
+GW = 720         # the garden is wider than the screen: it scrolls
 
 pal = Palette()
 for name, rgb in {
@@ -74,14 +75,14 @@ shed.point("start", (150, 124))
 shed.point("from_garden", (268, 110))
 shed.save(OUT, pal)
 
-# -- the garden ------------------------------------------------------------------------
-garden_bg = Image.new("P", (W, H), P["sky"])
+# -- the garden: 720 wide, the shed at its left end, the roses at its right -----------------
+garden_bg = Image.new("P", (GW, H), P["sky"])
 d = ImageDraw.Draw(garden_bg)
-d.rectangle([0, 80, W, H], fill=P["grass"])
-for x in range(0, W, 12):
+d.rectangle([0, 80, GW, H], fill=P["grass"])
+for x in range(0, GW, 12):
     d.line([x, 80, x + 6, H], fill=P["grass_dk"])
-d.rectangle([180, 92, 299, 115], fill=P["soil"])                 # the flowerbed
-for x in range(188, 296, 16):
+d.rectangle([580, 92, 699, 115], fill=P["soil"])                 # the flowerbed
+for x in range(588, 696, 16):
     d.ellipse([x, 84, x + 8, 92], fill=P["rose"])
     d.line([x + 4, 92, x + 4, 100], fill=P["leaf"])
 d.rectangle([0, 30, 39, 99], fill=P["plank"])                    # the shed, at the edge
@@ -91,12 +92,12 @@ ImageDraw.Draw(can_here).rectangle([2, 4, 13, 15], fill=P["can"])
 garden_bg.paste(P["grass"], (120, 112, 136, 128))
 
 garden = Scene("garden", garden_bg)
-garden.walkboxes([Box.rect(8, 104, 311, 140)])
+garden.walkboxes([Box.rect(8, 104, GW - 9, 140)])
 garden.area("shed_door", (8, 52, 32, 48), hotspot=(28, 108), facing="west")
-garden.area("flowerbed", (180, 88, 120, 28), hotspot=(220, 120), facing="north")
+garden.area("flowerbed", (580, 88, 120, 28), hotspot=(620, 120), facing="north")
 garden.area("can", (120, 112, 16, 16), hotspot=(128, 132), pictures={"here": can_here})
 garden.point("from_shed", (40, 116))
-garden.point("gardener", (260, 130))
+garden.point("gardener", (660, 130))
 garden.save(OUT, pal)
 
 # -- inventory icons --------------------------------------------------------------------

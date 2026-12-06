@@ -66,7 +66,7 @@ struct BridgeArgs {
 };
 
 /** The protocol version, sent in `hello` and `help`; clients check it. */
-enum { kBridgeProtocol = 4 };
+enum { kBridgeProtocol = 5 };
 
 class AgentBridge : public EngineObserver {
 public:
@@ -108,6 +108,10 @@ private:
 	Actor *ego() const;
 	/** Forget what earlier draws put on screen (a game was loaded). */
 	void forgetDraws();
+	/** After a frame: whether the camera moved during it. */
+	void updateCamera();
+	/** The camera moved during the last frame or still has somewhere to go. */
+	bool cameraMoving() const;
 
 	// bridge_transport.cpp
 	void acceptClient(int timeoutMs);
@@ -145,6 +149,7 @@ private:
 	void writeVerbs(JsonWriter &w) const;
 	void writeInventory(JsonWriter &w) const;
 	void writeScripts(JsonWriter &w) const;
+	void writeCamera(JsonWriter &w) const;
 	Common::String objectName(int obj) const;
 	/** The classes (1-32) an object or actor is in, as an array. */
 	void writeClasses(JsonWriter &w, int obj) const;
@@ -173,6 +178,11 @@ private:
 	void injectClick(int x, int y, bool right);
 	bool injectKey(const Common::String &name, Common::String &err);
 	bool objectScreenCenter(int obj, int &x, int &y, Common::String &err) const;
+	/** Where click_object clicks an object or actor of the current room
+	 *  (screen coordinates, maybe off screen); false if it is not in the room. */
+	bool roomThingCenter(int obj, int &x, int &y) const;
+	/** Whether a screen point is in the room view as shown. */
+	bool inRoomView(int sx, int sy) const;
 
 	// bridge_sound.cpp
 	void initSound();
@@ -216,6 +226,10 @@ private:
 	Common::String _saveLoadFile;
 
 	Common::Array<Common::String> _events;
+
+	/** The camera's position after the last frame, and whether that frame moved it. */
+	int _cameraLastX = -1;
+	bool _cameraMoved = false;
 
 	/** The frame _frame's sound was accounted for (mixed, its events sent). */
 	uint32 _soundFrame = 0;

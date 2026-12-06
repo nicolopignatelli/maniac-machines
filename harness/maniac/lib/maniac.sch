@@ -54,6 +54,9 @@ room Lib {
     script hideChoices();
     script endDialogue();
     script endGame();
+    script cameraOn(int act);
+    script panTo(int x, int speed);
+    script follow(int act, int speed);
     // The engine's hooks, and helpers: not for stories to call.
     script inputHandler(int area, int cmd, int btn);
     script sentenceHandler(int vrb, int objA, int objB);

@@ -155,7 +155,10 @@ Three settings decide how a walk looks, and they have to agree:
 
 * **Frame rate.** Stories run at 30 frames a second.
 * **Walk speed.** `walk_speed=(x, y)` is how many pixels the actor moves per
-  frame, horizontally and vertically.
+  frame, horizontally and vertically. Without it actors
+  walk the engine's 8 by 2, very fast at 30 frames a second. In a room wider
+  than the screen the camera keeps the pace of the actor it follows, and
+  pans default to the player's speed.
 * **Animation speed.** `anim_speed=n` shows the next picture of the current
   animation every *n* frames. Without it the animation advances on every
   frame: far too fast for a walk cycle, the legs blur.
@@ -171,7 +174,23 @@ picture every 3 frames. Four pictures per cycle is the useful minimum.
 
 `game.room(name, scene)` takes its picture, walkboxes and geometry from the
 scene `assets.py` wrote (`SCENE.scene.json`, see [Scenes](#scenes)). Each
-room's scene must be as high as the interface leaves for the room view.
+room's scene must be as high as the interface leaves for the room view, and
+at least as wide as the screen (320).
+
+A scene wider than the screen (up to 3272) makes a room that scrolls: the
+camera follows the player from the moment they enter. Once they pass three
+quarters of the screen it scrolls at their pace, so they keep their place on
+screen while the room moves under them, and when they stop it goes on to
+centre them at the same pace. It stops at the room's edges (its centre stays
+half a screen in from them) while the player walks on. `pan_to(...)` shows
+something elsewhere in the room, `follow()` brings the camera back to the
+player (see the actions below). Greenhouse's garden is 720 wide, and pans to
+the gardener the first time the player comes in:
+
+```python
+garden.on_enter(place(gardener, "gardener"),
+                once(met, cutscene(pan_to(gardener), say("Mind the roses!", by=gardener), follow())))
+```
 
 * `room.object(name, label, area=name, states=None, look=None)`: something
   to click, at the scene's area of that name. `states` name its states, the
@@ -213,11 +232,13 @@ Actions:
 | `add(counter, n)`, `set_counter(counter, n)` | Counters: `game.counter(name)`. |
 | `give(item)` / `take(item)` | The player gets / loses an item. |
 | `go_to(room, point)` | Enter another room. Nothing can follow it: leaving a room ends its scripts. |
-| `cutscene(actions...)` | Run with the player's input off. |
+| `cutscene(actions...)` | Run with the player's input off. (Esc doesn't skip cutscenes yet.) |
 | `when(cond, actions..., otherwise=[...])` | Conditions: a flag, `has(item)`, `lacks(item)`, `is_state(obj, s)`, `counter.at_least(n)`, `not_`, `all_`, `any_`. |
 | `once(flag, actions...)` | The first time only (the flag remembers). |
 | `talk(dialogue)` | Run a dialogue until it ends. |
 | `pause(seconds)` | Wait. |
+| `pan_to(point_or_thing, speed=None)` | Scroll the camera to a point, an object or an actor of a wide room and wait until it gets there (or to the room's edge). It stays there until `follow`. `speed` is in pixels a frame (1-8), by default the player's walking speed. |
+| `follow(actor=None, speed=None)` | Scroll the camera back to the player (or `actor`), wait, and follow them from there. `speed` as for `pan_to`, by default the actor's walking speed. |
 | `play(sound, wait=False, loop=False)` / `stop(sound)` | Start a sound effect or tune (`game.sound`, `game.music`), and with `wait=True` go on once it has played; a tune can loop / stop it. See [Sounds and music](#sounds-and-music). |
 | `end_game(text="THE END")` | Put the interface away, print the text, ignore clicks from then on. |
 
@@ -340,7 +361,8 @@ scene.light("light", cone, feet=(96, 175), scale=LIGHT, colors=lit)   # see Ligh
 scene.save(OUT, palette)                       # street.bmp, ..., street.scene.json
 ```
 
-All coordinates are room coordinates. An area is the rectangle the pointer
+All coordinates are room coordinates, also in a scene wider than the screen
+(see [Rooms, objects and exits](#rooms-objects-and-exits)). An area is the rectangle the pointer
 finds the object in; its hotspot is where actors stand to use it and
 `facing` the way they then face. An area with pictures must have its left
 edge, width and height on multiples of 8 (the engine draws objects in
@@ -612,9 +634,9 @@ names `cursorPrintBegin/At/Color/Center/End` and `cursorPrint("...")`.
 
 `wait_idle`, `wait_until` and `expect idle` need to know when the game is
 ready for the next action. By default the harness goes by a convention:
-input is enabled, no cutscene runs, nobody talks, no sentence is pending and
-the player's actor stands still. Stories follow it (also during dialogues
-and after the end).
+input is enabled, no cutscene runs, nobody talks, no sentence is pending,
+the player's actor stands still and the camera doesn't move. Stories follow
+it (also during dialogues and after the end).
 
 A game that waits for the player in other ways can decide itself: declare a
 variable or bit variable named `awaitingPlayer` and keep it nonzero exactly
@@ -638,6 +660,7 @@ expect object door drawn true
 click_verb Use
 click_object key              # an item: clicked in the inventory
 click_object cabinet          # "Use the key with the cabinet"
+approach gardener             # in a wide room: walk toward him until he is on screen
 choose "Who are you?"         # a dialogue line
 expect not_offered "Who are you?"
 expect printed "THE END"
@@ -674,6 +697,9 @@ at the beginning of a word, outside quotes; quote arguments with spaces.
   ClassUntouchable`).
 * `mark NAME X Y W H`, then `expect changed NAME` or `expect unchanged
   NAME`: whether a rectangle of the screen shows something else now.
+  `pixel`, `region` and `mark` take room coordinates after a `room` word
+  (`expect region 580 88 120 28 room ...`), for a spot of a scrolling room
+  wherever the camera is; it must be on screen.
 * `warned TEXT`: the engine warned. Any engine warning no `expect warned`
   accounts for fails the playtest.
 * `wait_until MAX EXPECTATION` runs the game a frame at a time until the
@@ -684,6 +710,16 @@ at the beginning of a word, outside quotes; quote arguments with spaces.
   playing sound's `frames`, `plays`, `kind`. `audio [FRAMES] FIELD ...`:
   what was heard over the last FRAMES frames (default 1): `peak`, `rms`,
   `silent`.
+
+**Rooms wider than the screen.** `click_object` only clicks what is on
+screen (objects and actors report `on_screen`), as a player can. `approach
+THING` walks there the way a player does: it clicks the floor near the
+screen's edge on the thing's side and waits, until the thing is on screen.
+Approach before picking a verb: clicking the floor drops a half-built
+sentence. The camera is in the state (`expect game camera.x 560`,
+`camera.mode follow`, `camera.follows_symbol hero`, `screen.scroll_x`;
+see [Coordinates](bridge-protocol.md#coordinates)), and `maniac look` shows
+it and marks what is off screen.
 
 **Rendering.** What the engine drew is part of the state, so rendering is
 asserted like anything else: whether scenery hides an actor (`expect actor
