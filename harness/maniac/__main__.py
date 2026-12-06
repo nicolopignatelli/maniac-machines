@@ -158,22 +158,22 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
         if not g.state()["flags"]["idle"]:
             raise ExpectationFailed("expected the game to be idle (player in control)")
         return "idle"
-    if kind == "actor":
-        # expect actor NAME|ID FIELD VALUE   (FIELD is any key of the bridge's actor state)
+    if kind in ("actor", "verb", "object"):
+        # expect actor|verb|object REF FIELD VALUE   (FIELD: any key of the bridge's state)
         if len(args) < 4:
-            raise ExpectationFailed("usage: expect actor NAME|ID FIELD VALUE")
-        who, field, want = " ".join(args[1:-2]), args[-2], args[-1]
+            raise ExpectationFailed(f"usage: expect {kind} REF FIELD VALUE")
+        ref, field, want = " ".join(args[1:-2]), args[-2], args[-1]
         try:
-            actor = g.actor(who)
+            item = g.find(kind, ref)
         except BridgeError as e:
             raise ExpectationFailed(str(e)) from None
-        if field not in actor:
-            raise ExpectationFailed(f"actors have no field {field!r}; fields: {', '.join(actor)}")
-        got = json.dumps(actor[field]).strip('"')  # true/false like the protocol, not True/False
-        if got.lower() != want.lower():
-            raise ExpectationFailed(f"expected actor {who} {field} == {want}, got {got}")
-        return f"actor {who} {field} == {got}"
-    raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, printed, state, actor, idle)")
+        if field not in item:
+            raise ExpectationFailed(f"{kind}s have no field {field!r}; fields: {', '.join(item)}")
+        got = item[field] if isinstance(item[field], str) else json.dumps(item[field])
+        if got.strip().lower() != want.strip().lower():  # true/false like the protocol; case-insensitive
+            raise ExpectationFailed(f"expected {kind} {ref} {field} == {want}, got {got}")
+        return f"{kind} {ref} {field} == {got.strip()}"
+    raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, printed, state, actor, verb, object, idle)")
 
 
 def play(s: Session, script: Path, keep_going: bool) -> int:

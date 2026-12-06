@@ -100,6 +100,7 @@ static Common::String scummTextToPlain(const byte *msg) {
 			case 1: // newline
 				out += ' ';
 				break;
+			case 4: case 5: case 6: case 7: // %i %v %n %s: unexpanded, 16-bit argument
 			case 9: case 12: case 13: case 14: // 16-bit argument
 				for (int i = 0; i < 2 && *msg; i++) msg++;
 				break;
@@ -601,20 +602,29 @@ Common::String AgentBridge::verbsJson() const {
 		const VerbSlot &v = _vm->_verbs[slot];
 		if (!v.verbid)
 			continue;
+		// The text as drawn: the engine expands %v{} %n{} %s{} %i{} codes
+		// (sentence lines, dialogue choices) when it draws the verb.
 		Common::String name;
 		if (v.type == kTextVerbType) {
 			const byte *p = _vm->getResourceAddress(rtVerb, slot);
-			if (p)
-				name = scummTextToPlain(p);
+			if (p) {
+				byte buf[512];
+				_vm->convertMessageToString(p, buf, sizeof(buf));
+				name = scummTextToPlain(buf);
+			}
 		}
 		if (!first)
 			out += ",";
 		first = false;
-		const char *mode = v.curmode == 1 ? "visible" : (v.curmode == 2 ? "dimmed" : "hidden");
+		// Verbs put away with saveVerbs keep their mode but are not drawn.
+		const char *mode = v.saveid ? "hidden" : v.curmode == 1 ? "visible" : (v.curmode == 2 ? "dimmed" : "hidden");
 		out += Common::String::format(
-			"{\"id\":%d,\"slot\":%d,\"name\":%s,\"mode\":\"%s\",\"key\":%d,\"rect\":[%d,%d,%d,%d],\"image\":%s}",
+			"{\"id\":%d,\"slot\":%d,\"name\":%s,\"mode\":\"%s\",\"key\":%d,\"rect\":[%d,%d,%d,%d],\"image\":%s,"
+			"\"highlighted\":%s,\"color\":%d,\"hicolor\":%d,\"dimcolor\":%d,\"bkcolor\":%d,\"charset\":%d,\"center\":%s}",
 			v.verbid, slot, jstr(name).c_str(), mode, v.key,
-			v.curRect.left, v.curRect.top, v.curRect.width(), v.curRect.height(), v.type == kImageVerbType ? "true" : "false");
+			v.curRect.left, v.curRect.top, v.curRect.width(), v.curRect.height(), v.type == kImageVerbType ? "true" : "false",
+			_vm->_verbMouseOver == slot ? "true" : "false", v.color, v.hicolor, v.dimcolor, v.bkcolor, v.charset_nr,
+			v.center ? "true" : "false");
 	}
 	return out + "]";
 }

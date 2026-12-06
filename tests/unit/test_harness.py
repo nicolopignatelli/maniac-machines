@@ -171,6 +171,23 @@ class ExpectActorTest(unittest.TestCase):
             self.expect("actor you depth 1")
 
 
+class ExpectVerbTest(unittest.TestCase):
+    g = Game(FakeBridge({18: "the door"}, verbs=[
+        {"id": 2, "name": "Look at", "mode": "visible"},
+        {"id": 9, "name": "Look at the door  ", "mode": "visible"},  # a sentence line
+    ]), SYMBOLS)
+
+    def expect(self, line):
+        return check_expect(self.g, shlex.split(line), [], [])
+
+    def test_verbs_and_objects_by_symbol_text_or_id(self):
+        self.expect('verb LookAt mode visible')
+        self.expect('verb 9 name "look at the door"')  # trailing blanks and case ignored
+        self.expect('object door id 18')
+        with self.assertRaisesRegex(ExpectationFailed, "got Look at the door"):
+            self.expect('verb 9 name "Open the door"')
+
+
 class BuildErrorsTest(unittest.TestCase):
     def test_game_without_scripts(self):
         with tempfile.TemporaryDirectory() as d:

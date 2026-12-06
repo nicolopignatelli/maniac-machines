@@ -9,6 +9,12 @@ expect has scanner
 expect idle
 screenshot
 click_verb 9                  # Examine
+wait_idle 100                 # delivers the click
+expect verb 9 highlighted true    # the pointer is on it
+expect verb 16 name "Examine"     # the sentence line, as drawn
+mouse 116 76                  # over the plant
+wait_idle 100
+expect verb 16 name "Examine plant"
 click_object 34               # plant
 wait_idle 2000
 expect said "small object behind this plant"

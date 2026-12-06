@@ -90,6 +90,13 @@ still queued; `step` delivers queued input as it runs.
   each reports its `walkbox` and the `zplane` the engine clips it against
   when drawing: 0 means in front of all scenery, *n* means hidden behind the
   pixels of the room's z-plane *n* (it follows the walkbox's mask).
+* Verbs report `name`, the text as the engine draws it: codes such as
+  `%v{verb} %n{object}` in a sentence line or a dialogue choice are expanded.
+  Also `mode` (`visible`, `dimmed`, or `hidden`, which includes verbs put
+  away with `saveVerbs`), `rect` in screen coordinates, `highlighted` (the
+  pointer is on it, so it is drawn in `hicolor`), the colours `color`,
+  `hicolor`, `dimcolor`, `bkcolor`, its `charset`, `key` and `image` (an
+  image verb rather than text).
 
 ## Harness CLI
 
@@ -143,7 +150,9 @@ expect room Hall              # rooms, variables, objects... by name or number
 expect var coins 3
 expect bitvar doorLocked 0
 expect lacks crowbar
-expect actor you zplane 1     # any field of the actor's state, by name or id
+expect actor you zplane 1     # any field of an actor's state
+expect verb 16 name "Examine plant"   # ...of a verb: here, a sentence line
+expect object door state 1    # ...or of an object
 expect idle
 screenshot
 ```

@@ -91,17 +91,26 @@ class Game:
             return sym
         return _by_display_name(st["objects"], ref, "object")["id"]
 
+    def find(self, kind: str, ref: str) -> dict:
+        """The state of an actor, verb or object, by number, symbol or display name."""
+        key = {"actor": "actors", "verb": "verbs", "object": "objects"}[kind]
+        st = self.state()
+        items = st[key]
+        if ref.lstrip("-").isdigit():
+            want = int(ref)
+        else:
+            kinds = ("object", "actor") if kind == "object" else kind
+            want = self._symbol(kinds, ref, self.room_name(st))
+        if want is not None:
+            for i in items:
+                if i["id"] == want:
+                    return i
+            raise BridgeError(f"{kind} {ref} is not {'active' if kind == 'actor' else 'here'}")
+        return _by_display_name(items, ref, kind)
+
     def actor(self, ref: str) -> dict:
         """An actor's state, by number, symbol or display name."""
-        actors = self.state()["actors"]
-        sym = None if ref.isdigit() else self._symbol("actor", ref)
-        want = int(ref) if ref.isdigit() else sym
-        if want is not None:
-            for a in actors:
-                if a["id"] == want:
-                    return a
-            raise BridgeError(f"actor {ref} is not active")
-        return _by_display_name(actors, ref, "actor")
+        return self.find("actor", ref)
 
     def verb_id(self, ref: str) -> int:
         """A verb: number, symbol or the text it shows."""
