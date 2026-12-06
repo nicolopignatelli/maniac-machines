@@ -33,13 +33,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 __all__ = [
-    "Game", "Room", "Object", "Item", "Actor", "Flag", "Counter", "Dialogue", "Node", "Option",
+    "Game", "Room", "Object", "Item", "Actor", "Flag", "Counter", "Dialogue", "Node", "Option", "Sound",
+    "Music",
     "Verb", "Cursor", "Colors", "Interface", "VerbRow", "VerbGrid", "StoryError", "Point",
     "WALK_TO", "LOOK_AT", "PICK_UP", "USE", "OPEN", "CLOSE", "PUSH", "PULL", "TALK_TO", "GIVE",
     "CLASSIC_VERBS",
     "say", "walk_to", "place", "hide", "face", "set_state", "set_flag", "clear_flag", "add",
     "set_counter", "give", "take", "go_to", "cutscene", "when", "once", "talk", "end_game",
-    "pause", "action", "scumm",
+    "pause", "play", "stop", "action", "scumm",
     "has", "lacks", "is_state", "not_", "all_", "any_",
 ]
 
@@ -353,6 +354,31 @@ class Actor(Thing):
         self.ignore_boxes = ignore_boxes
 
 
+class Sound:
+    """A sound effect. Its file is NAME.voc in the build (written by
+    assets.py with maniac.assets.sound), or NAME.voc or NAME.wav shipped
+    with the game."""
+
+    kind = "effect"
+    files = (".voc", ".wav")
+
+    def __init__(self, name: str, where: str | None):
+        self.where = where
+        self.name = _ident("sound", name, where)
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({self.name!r})"
+
+
+class Music(Sound):
+    """A tune, played by iMUSE, SCUMM's music system. Its file is NAME.mid
+    in the build (written by assets.py with maniac.assets.music) or shipped
+    with the game."""
+
+    kind = "music"
+    files = (".mid",)
+
+
 @dataclass(eq=False)
 class Flag:
     """Something that is true or false, like "the intro has been played"."""
@@ -401,6 +427,10 @@ class Room:
         self.scene = _ident("scene", scene, where)
         self.objects: list[Object] = []
         self.entry: list[Action] = []
+        # The tune that plays in this room, looping: entering starts it
+        # unless it plays already, stopping any other tune. None leaves the
+        # music as it is.
+        self.music: Music | None = None
 
     def object(self, name: str, label: str, area: str | None = None, states: list[str] | None = None,
                look: str | None = None) -> Object:
@@ -708,6 +738,18 @@ class Pause(Action):
 
 
 @dataclass
+class Play(Action):
+    sound: Sound
+    wait: bool
+    loop: bool = False
+
+
+@dataclass
+class Stop(Action):
+    sound: Sound
+
+
+@dataclass
 class Custom(Action):
     """A game's own action (see `action`): ScummC code, and the flags,
     counters, items and objects it reads and changes."""
@@ -829,6 +871,27 @@ def pause(seconds: float) -> Action:
     return _made(Pause(max(1, round(seconds * 30))))
 
 
+def play(sound: Sound, wait: bool = False, loop: bool = False) -> Action:
+    """Start `sound` and go on; with wait=True, go on once it has played.
+    Music can loop (loop=True) until it is stopped."""
+    a = _made(Play(sound, wait, loop))
+    if not isinstance(sound, Sound):
+        raise StoryError(f"play: {sound!r} is not a sound (game.sound(...) or game.music(...))", a.where)
+    if loop and not isinstance(sound, Music):
+        raise StoryError(f"play: only music loops; {sound.name} is a sound effect", a.where)
+    if loop and wait:
+        raise StoryError("play: a looping tune never ends, so it can't be waited for", a.where)
+    return a
+
+
+def stop(sound: Sound) -> Action:
+    """Stop `sound` if it is playing."""
+    a = _made(Stop(sound))
+    if not isinstance(sound, Sound):
+        raise StoryError(f"stop: {sound!r} is not a sound (game.sound(...) or game.music(...))", a.where)
+    return a
+
+
 def scumm(code: str, needs=(), changes=(), name: str = "scumm") -> Action:
     """A game's own action as ScummC code, used once. Prefer `action` for
     anything used twice. `needs` and `changes` list the flags, counters,
@@ -878,6 +941,7 @@ class Game:
         self.flags: list[Flag] = []
         self.counters: list[Counter] = []
         self.dialogues: list[Dialogue] = []
+        self.sounds: list[Sound] = []
         self.player: Actor | None = None
         self.start_room: Room | None = None
         self.start_at: str | None = None
@@ -935,6 +999,22 @@ class Game:
         self.dialogues.append(d)
         return d
 
+    def sound(self, name: str) -> Sound:
+        """A sound effect, from NAME.voc (or NAME.wav): see Sound."""
+        where = _where()
+        self._claim(name, where, "sound:")
+        snd = Sound(name, where)
+        self.sounds.append(snd)
+        return snd
+
+    def music(self, name: str) -> Music:
+        """A tune, from NAME.mid: see Music. `room.music = tune` plays it in a room."""
+        where = _where()
+        self._claim(name, where, "sound:")
+        tune = Music(name, where)
+        self.sounds.append(tune)
+        return tune
+
     def start(self, room: Room, at: str | None = None) -> None:
         """Where the game begins: `room`, with the player at its point `at`
         (or wherever the room's entry actions put them)."""
@@ -951,6 +1031,8 @@ class Game:
             return f"{thing.room.name}::{thing.name}"
         if isinstance(thing, Item):
             return f"Items::{thing.name}"
+        if isinstance(thing, Sound):
+            return f"Sounds::{thing.name}"
         if isinstance(thing, (Actor, Flag, Counter, Room)):
             return thing.name
         if isinstance(thing, Verb):
@@ -1003,6 +1085,10 @@ def _act(a: Action) -> str:
         return f"dialogue {a.dialogue.name}"
     if isinstance(a, EndGame):
         return f'the end ("{a.text}")'
+    if isinstance(a, Play):
+        return f"play {a.sound.name}" + (" (and wait)" if a.wait else "") + (" (looping)" if a.loop else "")
+    if isinstance(a, Stop):
+        return f"stop {a.sound.name}"
     if isinstance(a, Custom):
         return f"{a.name}() [changes: {', '.join(name(x) for x in a.changes) or '-'}]"
     return type(a).__name__.lower()
@@ -1042,6 +1128,8 @@ def describe(game: Game) -> str:
 
     for room in game.rooms:
         out.append(f"room {room.name} (scene {room.scene})")
+        if room.music:
+            out.append(f"    music: {room.music.name}")
         if room.entry:
             out.append("    on enter: " + "; ".join(_act(a) for a in room.entry))
         for obj in room.objects:
@@ -1058,6 +1146,9 @@ def describe(game: Game) -> str:
     for actor in game.actors:
         out.append(f"actor {actor.name} \"{actor.label}\"" + (f" costume {actor.costume}" if actor.costume else ""))
         out += handlers(actor, "    ")
+    if game.sounds:
+        out.append("sounds: " + ", ".join(snd.name + (" (music)" if isinstance(snd, Music) else "")
+                                          for snd in game.sounds))
     for d in game.dialogues:
         out.append(f"dialogue {d.name}")
         for n in d.nodes:

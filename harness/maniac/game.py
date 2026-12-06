@@ -14,7 +14,8 @@ from .bridge import BridgeError
 from .symbols import SymbolError, Symbols
 
 # Lists in bridge replies, and the symbol type of their "id"/"number".
-_LABELLED = {"objects": "object", "actors": "actor", "verbs": "verb", "inventory": "object"}
+_LABELLED = {"objects": "object", "actors": "actor", "verbs": "verb", "inventory": "object",
+             "sounds": "sound"}
 
 
 def _norm(name: str) -> str:
@@ -172,6 +173,14 @@ class Game:
         want = text.strip().lower()
         return [v for v in self.state()["verbs"]
                 if v["mode"] == "visible" and v["name"].strip().lower() == want]
+
+    def sound_id(self, ref: str) -> int:
+        """A sound: number or symbol."""
+        return self.number("sound", ref)
+
+    def sound_name(self, number: int) -> str:
+        """A sound's symbol, else its number."""
+        return self.symbols.name("sound", number) or str(number)
 
     def number(self, kinds, ref: str) -> int:
         """A variable, bit variable, room, script... given by number or symbol."""

@@ -14,8 +14,10 @@ from maniac.story import (
     hide,
     once,
     place,
+    play,
     say,
     set_state,
+    stop,
     walk_to,
 )
 
@@ -31,8 +33,12 @@ hero = game.actor("hero", "you", costume="hero", walk_speed=(2, 1), anim_speed=3
 host = game.actor("host", talk_color=14, ignore_boxes=True)  # behind the door: never seen, only heard
 game.player = hero
 intro_done = game.flag("introDone")
+knock = game.sound("knock")  # knock.voc, made by assets.py
+hum = game.sound("hum")
+theme = game.music("theme")  # theme.mid, made by assets.py
 
 street = game.room("Street", scene="street")
+street.music = theme  # loops while the player is in the street
 street.on_enter(
     place(host, "host"),
     place(hero, "start"),  # the intro walk passes behind the street lamp
@@ -40,12 +46,13 @@ street.on_enter(
 )
 
 lamp = street.object("lamp", "the street lamp")  # painted into the background
-lamp.on(LOOK_AT, say("It hums. Somewhere a moth is very happy."))
+lamp.on(LOOK_AT, play(hum), say("It hums. Somewhere a moth is very happy."), stop(hum))
 lamp.on(USE, say("It's bolted to the pavement."))
 
 door = street.object("door", "the door", states=["closed", "open"])
 door.on(LOOK_AT, say("A sturdy wooden door. The porch light is on."))
 door.on(USE, cutscene(
+    play(knock, wait=True),
     say("Knock knock."),
     say("Who's there?", by=host),
     say("..."),

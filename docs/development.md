@@ -192,7 +192,8 @@ Commit messages become the patch descriptions, so explain *why*.
 
 The engine knows the bridge only as an *observer*: our ScummVM patch adds
 `engines/scumm/observer.h`, an interface the engine calls at a few points
-(start of init, each frame, talk, printed text, room entered), and has its
+(start of init, each frame, talk, printed text, room entered, saves and
+loads, sounds started and stopped), and has its
 `module.mk` include the object list in `engine/agent_bridge/module.mk`.
 `tools/bootstrap` links each file of `engine/agent_bridge/` into
 `engines/scumm/agent_bridge/` of the tree (a real directory, so build output
@@ -214,9 +215,18 @@ The bridge's files, by job:
 | `bridge_state.cpp` | Game state: actors, objects, verbs, inventory, scripts |
 | `bridge_screen.cpp` | What is on screen: layers, pixels, text, palette |
 | `bridge_input.cpp` | Input queued the way a player's arrives |
+| `bridge_sound.cpp` | What is heard: the sounds playing, mixing each frame's sound, `audio`, `record` |
 | `bridge_png.cpp` | Screenshots |
 | `bridge_json.h` | `JsonWriter`: all JSON is built with it, never by hand |
 | `bridge_util.{h,cpp}` | Shared helpers: command-line tokens, numbers, SCUMM text as plain text |
+
+Sound is mixed by the bridge in stepped sessions: another patch makes the
+SDL backend open no audio device when `SCUMM_AGENT_MIXER=manual` is set
+(`maniac start` sets it for stepped sessions), and after each frame the
+bridge calls the mixer for as many samples as the frame lasts in game time.
+So sound keeps pace with the game however fast it is stepped, and the bridge
+can measure it (see
+[What is heard](bridge-protocol.md#what-is-heard)).
 
 The bridge is a `friend` of `ScummEngine`, so it can read engine state
 directly. It is compiled with `FORBIDDEN_SYMBOL_ALLOW_ALL` because it uses

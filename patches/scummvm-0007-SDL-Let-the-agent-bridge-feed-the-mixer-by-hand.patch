@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Sun, 6 Dec 2026 18:46:17 +0100
+Subject: [PATCH] SDL: Let the agent bridge feed the mixer by hand
+
+With SCUMM_AGENT_MIXER=manual in the environment the backend opens no
+audio device and uses the null mixer manager. The Maniac Machines agent
+bridge then mixes each frame's worth of sound itself, so sound advances
+with game time: a game stepped faster or slower than real time hears
+(and measures) the same thing, and a script waiting for a sound to end
+waits the same number of frames on every run.
+
+diff --git a/backends/platform/sdl/sdl.cpp b/backends/platform/sdl/sdl.cpp
+index f2c4e5149d1e09e1cd16d4f6a1dec9978be32a31..11b8e803f1fb09dd68d3c3b19504e108c4cb719d 100644
+--- a/backends/platform/sdl/sdl.cpp
++++ b/backends/platform/sdl/sdl.cpp
+@@ -60,6 +60,8 @@
+ #include "graphics/cursorman.h"
+ #include "graphics/renderer.h"
+ 
++#include <stdlib.h>	// for getenv()
++#include <string.h>
+ #include <time.h>	// for getTimeAndDate()
+ 
+ #ifdef USE_DETECTLANG
+@@ -366,6 +368,16 @@ void OSystem_SDL::initBackend() {
+ 	if (_savefileManager == nullptr)
+ 		_savefileManager = new DefaultSaveFileManager();
+ 
++	// SCUMM_AGENT_MIXER=manual asks for no audio device: whoever drives the
++	// engine (the Maniac Machines agent bridge) feeds the mixer itself,
++	// calling its mixCallback() as game time passes, so sound keeps pace
++	// with the game however fast it is run.
++	const char *agentMixer = getenv("SCUMM_AGENT_MIXER");
++	if (_mixerManager == nullptr && agentMixer && !strcmp(agentMixer, "manual")) {
++		_mixerManager = new NullMixerManager();
++		_mixerManager->init();
++	}
++
+ 	if (_mixerManager == nullptr) {
+ 		_mixerManager = new SdlMixerManager();
+ 		// Setup and start mixer

@@ -190,6 +190,8 @@ void AgentBridge::writeState(JsonWriter &w) const {
 	writeInventory(w);
 	w.key("text");
 	writeText(w);
+	w.key("sounds");
+	writeSounds(w);
 }
 
 } // End of namespace Scumm

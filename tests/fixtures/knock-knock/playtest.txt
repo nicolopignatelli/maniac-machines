@@ -3,10 +3,15 @@
 # Run alone: tools/test knock-knock
 #
 # Rendering is checked from what the engine drew (actor `drawn`, `pixel`,
-# `text`, verbs), so no step needs a screenshot to be judged.
+# `text`, verbs), and sound from what the engine played and mixed (`playing`,
+# `audio`), so no step needs a screenshot or a listen to be judged.
 
+# The street's music starts with the room and loops (theme.mid, made by assets.py).
+step 1
+expect played theme
+expect sound theme kind music
 # The intro: the hero walks in, four poses per stride, a new one every 3 frames.
-step 6
+step 5
 expect actor hero drawn.limbs.0.1 2
 step 3
 expect actor hero drawn.limbs.0.1 3
@@ -34,6 +39,8 @@ expect text pixels 0                    # his line is gone
 mark street 0 0 320 144                 # nothing moves while he waits...
 step 30
 expect unchanged street                 # ...so the picture stays the same
+expect playing theme                    # only the music is heard
+expect audio 30 rms > 0
 
 # The lamp's light: a translucent actor that relights what is under it.
 expect actor light drawn.translucent true
@@ -66,6 +73,16 @@ click_verb Use
 click_object lamp
 wait_idle 2000
 expect said "bolted to the pavement"
+click_verb LookAt
+click_object lamp
+wait_until 600 playing hum              # it hums while he talks about it...
+expect sound hum kind effect
+expect audio peak > 0
+wait_until 600 said "It hums."
+wait_idle 2000
+expect stopped hum                      # ...and stops once he is done
+expect not_playing hum
+expect playing theme                    # the music plays on
 
 click_room 96 170                       # in front of the lamp
 wait_idle 3000
@@ -78,7 +95,18 @@ expect actor hero drawn.visible 300     # light doesn't hide him
 mark door 208 80 32 56                  # the door, closed
 click_verb Use
 click_object door
-wait_until 600 said "Knock knock."
+# He knocks first: two raps (knock.voc, made by assets.py), then a pause
+# until the knock has played (play(knock, wait=True)).
+wait_until 600 playing knock
+expect sound knock kind effect
+expect audio peak > 10000               # the first rap
+step 2
+expect audio peak < 10000               # between the raps: only the music
+step 3
+expect audio peak > 10000               # the second
+wait_until 10 ended knock
+expect not_playing knock
+wait_until 1 said "Knock knock."        # the next frame, he speaks
 expect text pixels > 0                  # the line is on screen...
 expect text colors.1 15                 # ...in the hero's talk colour
 wait_until 600 object door state_name open
@@ -94,5 +122,6 @@ expect state door closed                # again, behind the hero
 expect actor hero in_room false
 expect verb Use mode hidden             # the verbs are put away
 expect bitvar theEnd 1
+expect sound theme frames > 900         # it has looped (its eight bars last 626 frames)
 expect idle
 screenshot

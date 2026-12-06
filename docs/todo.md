@@ -9,9 +9,20 @@ done, and say where (a fixture, a module).
 
 ## 1. Sound and music
 
-* **Sound and music.** A build pipeline for sounds and music (ScummC's
-  `.voc` and `.mid` resources), story actions to play them, and bridge
-  events so playtests can check what was played. Design first.
+* ~~**Sound effects**~~: `maniac.assets.sound` (synthesis, WAV input,
+  VOC output), `game.sound`, `play`/`stop`, the bridge mixing each frame's
+  sound in stepped sessions (`sounds`, `audio`, `record`, sound events).
+  Pinned in the Knock Knock fixture.
+* ~~**Music**~~: `maniac.assets.music` (tunes from notes) and shipped
+  `.mid` files, prepared for iMUSE (one track, a loop point); `game.music`,
+  `room.music` and `play(tune, loop=True)` looping through iMUSE; AdLib by
+  the Nuked OPL emulator. Pinned in the Knock Knock fixture.
+* **A second music driver**: FluidLite with a General MIDI SoundFont,
+  chosen per game (`Game(..., music="gm")`, default `"adlib"`) and per
+  session (`maniac start --music`). Dependencies for every platform;
+  compare the SoundFonts' licenses and sizes first. Check whether its
+  output is the same on every platform; if not, GM playtests check levels,
+  not digests.
 * **Voice with lip sync.** Needs the sound pipeline.
 
 ## 2. Scenes: one revision of the scene contract

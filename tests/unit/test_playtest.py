@@ -204,5 +204,71 @@ class RegionTest(unittest.TestCase):
             t.mark(["sea", "0", "0"])
 
 
+SOUNDS = Symbols([
+    {"type": "room", "name": "Street", "id": 1},
+    {"type": "sound", "name": "knock", "id": 1, "room": "Sounds"},
+    {"type": "sound", "name": "theme", "id": 2, "room": "Sounds"},
+])
+
+
+class SoundBridge(FakeBridge):
+    """The theme plays; the knock started, ended, and was stopped once."""
+
+    def __init__(self):
+        super().__init__()
+        self.pending = [
+            {"type": "sound", "frame": 5, "sound": 1, "kind": "effect", "action": "start"},
+            {"type": "sound", "frame": 9, "sound": 1, "kind": "effect", "action": "end"},
+            {"type": "sound", "frame": 12, "sound": 2, "kind": "music", "action": "start"},
+        ]
+
+    def state(self):
+        return dict(super().state(), sounds=[{"id": 2, "kind": "music", "since": 12, "frames": 30, "plays": 1}])
+
+    def command(self, line):
+        self.sent.append(line)
+        if line == "events":
+            out, self.pending = self.pending, []
+            return {"events": out}
+        if line.startswith("audio"):
+            frames = int(line.split()[1])
+            return {"frames": frames, "peak": 0 if frames > 10 else 900, "rms": 120, "silent": frames > 10}
+        return super().command(line)
+
+
+class SoundTest(unittest.TestCase):
+    def test_what_was_played(self):
+        t = Transcript(Game(SoundBridge(), SOUNDS))
+        self.assertEqual(t.expect(["played", "knock"]), "played knock (frame 5)")
+        self.assertEqual(t.expect(["ended", "1"]), "ended 1 (frame 9)")
+        t.expect(["played", "theme"])
+        with self.assertRaisesRegex(ExpectationFailed, r"knock was not stopped; sound so far: knock start \(frame 5\)"):
+            t.expect(["stopped", "knock"])
+        with self.assertRaisesRegex(ExpectationFailed, "no sound called 'bell'"):
+            t.expect(["played", "bell"])
+
+    def test_what_plays_now(self):
+        g = Game(SoundBridge(), SOUNDS)
+        self.assertEqual(g.state()["sounds"][0]["symbol"], "theme")
+        check_expect(g, ["playing", "theme"], [], [])
+        check_expect(g, ["not_playing", "knock"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "expected knock to be playing; playing: theme"):
+            check_expect(g, ["playing", "knock"], [], [])
+        self.assertIn("(30)", check_expect(g, ["sound", "theme", "frames", ">=", "30"], [], []))
+        check_expect(g, ["sound", "theme", "kind", "music"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "sound knock is not playing"):
+            check_expect(g, ["sound", "knock", "frames", "1"], [], [])
+
+    def test_what_was_heard(self):
+        b = SoundBridge()
+        g = Game(b, SOUNDS)
+        check_expect(g, ["audio", "peak", ">", "0"], [], [])
+        self.assertEqual(b.sent[-1], "audio 1")
+        check_expect(g, ["audio", "30", "silent", "true"], [], [])
+        self.assertEqual(b.sent[-1], "audio 30")
+        with self.assertRaisesRegex(ExpectationFailed, "usage: expect audio"):
+            check_expect(g, ["audio", "30"], [], [])
+
+
 if __name__ == "__main__":
     unittest.main()

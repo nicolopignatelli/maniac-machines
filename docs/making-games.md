@@ -36,21 +36,23 @@ may change.
 | `assets.py` | Draws the scenes, costumes, icons, cursor and font into the output directory, and describes each scene's areas and points (see [Assets](#5-assets-from-code)). |
 | `*.scost` | Costume (actor animation) definitions; `assets.py` may write them too. |
 | `*.scc`, `*.sch` | ScummC scripts and headers, for what a story can't say yet (optional; see [Below the story](#6-below-the-story-scummc)). |
-| hand-made assets | `.bmp .gif .box .voc .mid .char .cost` files are copied to the output directory, keeping subdirectories. |
+| hand-made assets | `.bmp .gif .box .voc .wav .mid .char .cost` files are copied to the output directory, keeping subdirectories. |
 | `playtest.txt` | A walkthrough the harness can replay (see [Playtests](#7-playtests)). |
 
 `maniac build GAME_DIR [-o OUT]` runs, in order: `assets.py OUT`, the story
 compiler (it checks `story.py` against the scenes and writes ScummC sources
 into `OUT`), ScummC's `char` for any charset nothing made, `cost` for every
 `.scost` (yours and those `assets.py` wrote; a name written both ways is an
-error), `scc` for the standard library, the generated sources and yours, and
+error), `soun` for every sound (from `NAME.voc`, or a shipped `NAME.wav`
+converted first; music from `NAME.mid`; see [Sound effects](#sound-effects)
+and [Music](#music)), `scc` for the standard library, the generated sources and yours, and
 `sld` to link. A failing step prints what went wrong: a story mistake with
 its `story.py` line, a tool's exact command and output. The JSON printed on
 success lists the steps and any `warnings`.
 
 Everything lands in the output directory (`build/games/NAME/` by default):
 the game data (`scummc6.000`, `scummc6.001`), what `assets.py` wrote, the
-generated ScummC (`story.sch`, `story.scc`, `items.scc`, `room_NAME.scc`),
+generated ScummC (`story.sch`, `story.scc`, `items.scc`, `sounds.scc`, `room_NAME.scc`),
 `symbols.json` (the number of every name, see [Playtests](#7-playtests)) and
 the license of any bundled font used.
 
@@ -216,6 +218,7 @@ Actions:
 | `once(flag, actions...)` | The first time only (the flag remembers). |
 | `talk(dialogue)` | Run a dialogue until it ends. |
 | `pause(seconds)` | Wait. |
+| `play(sound, wait=False, loop=False)` / `stop(sound)` | Start a sound effect or tune (`game.sound`, `game.music`), and with `wait=True` go on once it has played; a tune can loop / stop it. See [Sounds and music](#sounds-and-music). |
 | `end_game(text="THE END")` | Put the interface away, print the text, ignore clicks from then on. |
 
 ### Items and the inventory
@@ -257,6 +260,32 @@ node again. A `once` line isn't offered after it was picked (a flag
 `DIALOGUE_saidN` remembers); a `when` line only while its condition holds.
 The build checks that every node is reachable, every `to` exists, some line
 ends the dialogue and no node has more lines than the interface shows.
+
+### Sounds and music
+
+`game.sound(name)` declares a sound effect; its file is `NAME.voc`, written
+by `assets.py` (see [Sound effects](#sound-effects)) or shipped with the game
+(a `NAME.wav` is converted). `game.music(name)` declares a tune; its file is
+`NAME.mid`, written by `assets.py` (see [Music](#music)) or shipped. The
+build checks that each has its file, of its kind. Actions play them:
+
+```python
+knock = game.sound("knock")
+hum = game.sound("hum")
+theme = game.music("theme")
+street.music = theme                 # loops while the player is in the street
+door.on(USE, cutscene(play(knock, wait=True), say("Knock knock."), ...))
+lamp.on(LOOK_AT, play(hum), say("It hums."), stop(hum))
+```
+
+* `play` starts a sound and goes on; with `wait=True` the next action waits
+  until it has played (the knock, then the line). Starting a sound that
+  plays already starts it again over itself. Sounds play from any room.
+* `room.music = tune`: entering the room starts the tune, looping, unless
+  it plays already, and stops any other tune. A room without music leaves
+  the music as it is. `play(tune, loop=True)` loops a tune from an action;
+  `stop(tune)` stops it.
+* Effects and music play at once, mixed: the knock over the street theme.
 
 ### Game actions in ScummC
 
@@ -450,6 +479,73 @@ make_charset(OUT / "text.char", "press-start-2p", 8, style="outline", line_gap=2
 * A bitmap font in ScummC's BMP layout (`NAME.bmp`) is compiled automatically
   when nothing else made `NAME.char`.
 
+### Sound effects
+
+`maniac.assets.sound` makes sound effects from code: waves to build,
+shape, join and layer, written as the VOC files the engine plays.
+
+```python
+from maniac.assets import sound
+
+def rap(seed):
+    body = sound.noise(0.05, seed=seed).lowpass(700).envelope(attack=0.002, release=0.045)
+    thump = sound.sweep(160, 70, 0.05, volume=0.8).envelope(attack=0.002, release=0.045)
+    return sound.mix(body, thump)
+
+sound.save_voc((rap(1) + sound.silence(0.12) + rap(2)).normalize(0.9), OUT / "knock.voc")
+```
+
+* Make: `tone(freq, seconds, shape=)` (sine, square, triangle, saw),
+  `sweep(start, end, seconds)` (a glide), `noise(seconds, seed=, color=)`
+  (white or brown), `silence(seconds)`, `read_wav(path)`.
+* Shape: `envelope(attack, decay, sustain, release)`, `gain`, `normalize`,
+  `fade_in`, `fade_out`, `lowpass(hz)` (muffle), `highpass(hz)` (thin),
+  `cut(start, end)`, `repeat(times, gap=)`, `resample(rate)`.
+* Combine: `a + b` plays one after the other; `mix(a, (0.05, b))` layers
+  them, each starting when its offset says.
+* `save_voc(wave, path, rate=None)` writes what SCUMM v6 plays: 8-bit mono
+  at 11025 or 22050 Hz (the default). It refuses a wave that would clip:
+  `normalize()` it. 11025 Hz halves the size of low sounds (a hum).
+* Noise is seeded, so a rebuild writes the same file.
+
+A shipped `NAME.wav` (PCM, any rate, any number of channels) is converted
+by the build; a shipped `NAME.voc` must be one block of 8-bit PCM, which
+the build checks.
+
+### Music
+
+`maniac.assets.music` writes tunes as MIDI files, from notes:
+
+```python
+from maniac.assets import music
+
+theme = music.Song(tempo=92)
+theme.part("Acoustic Bass", volume=96).play("D2:1 F2 A2 C3  G1 B1 D2 F2")
+piano = theme.part("Electric Piano 1", volume=64)
+piano.play("r:1 F3+A3+C4:1 r:1 F3+A3+C4:1  r:1 F3+B3+D4:1 r:1 F3+B3+D4:1")
+drums = theme.drums(volume=48)
+drums.play("ride:1 ride:0.67 ride:0.33 " * 8)
+drums.at(0).play("r:1 hat_pedal:1 " * 8, velocity=40)   # layered: back to beat 0
+theme.save(OUT / "theme.mid")
+```
+
+* Notes are `NOTE:BEATS`: `C4:1` (C4 is middle C), `F#3:0.5`, `Bb2:2`; a
+  note without `:BEATS` takes the last length; `r` rests; `+` makes a chord.
+* `song.part(instrument, volume=)`: a General MIDI instrument by name
+  (`music.INSTRUMENTS`) or number; up to 15 parts. `song.drums()`: General
+  MIDI percussion by name (`kick`, `snare`, `hat`, `ride`, ...: `music.DRUMS`).
+* Each part plays its notes one after another; `rest(beats)` skips,
+  `at(beat)` moves to a beat, to layer a second line on the same part.
+* The song lasts whole bars up to its last note (or `length` beats), and a
+  looping tune goes back to the start there.
+* The music plays on an emulated AdLib (FM synthesis), which renders the
+  General MIDI instruments with its own sounds, the way SCUMM games of the
+  early 90s sounded on most PCs.
+
+A shipped `NAME.mid` (type 0 or 1) works too. The build prepares every MIDI
+file for iMUSE, SCUMM's music system: one track, with a beat of silence after
+its end, so the loop goes back to the start before the track ends.
+
 ## 6. Below the story: ScummC
 
 Stories compile to ScummC, the C-like language of the
@@ -569,6 +665,12 @@ at the beginning of a word, outside quotes; quote arguments with spaces.
   accounts for fails the playtest.
 * `wait_until MAX EXPECTATION` runs the game a frame at a time until the
   expectation holds, instead of guessing a number of frames.
+* `played SOUND`, `ended SOUND`, `stopped SOUND` (sound effects and
+  music alike): a script started the sound, it ran to its end, a script stopped it (so far, like `said`).
+  `playing SOUND`, `not_playing SOUND`: now. `sound SOUND FIELD ...`: a
+  playing sound's `frames`, `plays`, `kind`. `audio [FRAMES] FIELD ...`:
+  what was heard over the last FRAMES frames (default 1): `peak`, `rms`,
+  `silent`.
 
 **Rendering.** What the engine drew is part of the state, so rendering is
 asserted like anything else: whether scenery hides an actor (`expect actor
@@ -578,6 +680,17 @@ rectangle shows (`expect region 0 0 320 144 brightness.max < 8`: pixels per
 layer, actor and colour, brightness), where text is and in which colours
 (`expect text ...`). See
 [What is on screen](bridge-protocol.md#what-is-on-screen).
+
+**Sound.** So is what is heard. In a stepped session the bridge mixes each
+frame's sound itself, as long as the frame lasts in game time, so a sound
+lasts the same number of frames on every run, music included: Knock Knock
+pins the two raps of its knock over the street theme frame by frame
+(`expect audio peak > 10000`, `step 2`, `expect audio peak < 10000`), and
+that the theme has looped (`expect sound theme frames > 900`). To hear the result,
+`tools/maniac do record start` and `record stop` write a WAV file (in
+`runs/current/sounds/` without a path); a windowed realtime session
+(`maniac start --window --realtime`) plays through the speakers. See
+[What is heard](bridge-protocol.md#what-is-heard).
 
 The full command and expectation reference is in
 [bridge-protocol.md](bridge-protocol.md#playtest-scripts).
@@ -596,8 +709,8 @@ The full command and expectation reference is in
 * **Engine warnings** (the engine let a script do something wrong) are
   events: `look` shows them, playtests fail on them.
 * **What is running**: `tools/maniac do scripts` lists the live script slots
-  by name; `do events` drains dialogue, printed text, room changes and
-  warnings; `do var NAME` reads any variable.
+  by name; `do events` drains dialogue, printed text, room changes, sounds
+  and warnings; `do sounds` lists the sounds playing; `do var NAME` reads any variable.
 * **The game never becomes idle**: see [Idle](#idle-when-the-game-waits-for-the-player).
 
 ## 9. Pitfalls

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from maniac import music, sound
 from maniac.assets import Palette, Scene
 from maniac.story import (
     GIVE,
@@ -25,9 +26,11 @@ from maniac.story import (
     give,
     go_to,
     has,
+    play,
     say,
     set_flag,
     set_state,
+    stop,
     take,
     talk,
     when,
@@ -278,6 +281,70 @@ class CompilerTest(unittest.TestCase):
         self.assertIn("Lib::endGame();", room)
         story = (self.out / "story.scc").read_text()
         self.assertIn("pickupObject(Items::key, Items);\n        putActorAt(VAR_EGO, 40, 130, Hall);", story)
+
+    def test_sounds(self):
+        game, hero, hall = small_game()
+        sound.save_voc(sound.tone(800, 0.1), self.out / "bell.voc")
+        bell = game.sound("bell")
+        window = hall.object("window", "the window")
+        window.on(USE, play(bell, wait=True), say("Ding."))
+        window.on(LOOK_AT, play(bell), stop(bell))
+        compile_story(game, self.out)
+        self.assertIn("room Sounds { sound bell; }", (self.out / "story.sch").read_text())
+        self.assertIn('sound bell = "bell.soun";', (self.out / "sounds.scc").read_text())
+        room = (self.out / "room_Hall.scc").read_text()
+        self.assertIn("startSound(Sounds::bell);\n"
+                      "            do breakScript() while(isSoundRunning(Sounds::bell));", room)
+        self.assertIn("stopSound(Sounds::bell);", room)
+        self.assertIn("sounds: bell", describe(game))
+        self.assertIn("play bell (and wait)", describe(game))
+
+    def test_sounds_are_checked(self):
+        game, hero, hall = small_game()
+        sound.save_voc(sound.tone(800, 0.1), self.out / "bell.voc")
+        game.sound("bell")
+        with self.assertRaisesRegex(StoryError, "already used"):
+            game.sound("bell")
+        with self.assertRaisesRegex(StoryError, "is not a sound"):
+            play("bell")  # type: ignore[arg-type]
+        other, _, _ = small_game()
+        horn = other.sound("horn")
+        hall.object("window", "the window").on(USE, play(horn))
+        errors = self.errors(game)
+        self.assertIn("Sound('horn') is not a sound of this game", errors)
+
+    def test_sound_files_are_checked(self):
+        game, hero, hall = small_game()
+        game.sound("bell")
+        game.music("theme")
+        (self.out / "theme.voc").write_bytes(sound.voc_bytes(sound.tone(100, 0.1)))
+        errors = self.errors(game)
+        self.assertIn("effect bell: no bell.voc; write it in assets.py with maniac.assets.sound", errors)
+        self.assertIn("theme.voc is a sound effect (game.sound), but theme is declared as music", errors)
+
+    def test_music_loops_in_its_room(self):
+        game, hero, hall = small_game()
+        song = music.Song()
+        song.part("Vibraphone").play("C4:8")
+        song.save(self.out / "theme.mid")
+        song.length = 1
+        song.parts[0].notes.clear()
+        song.save(self.out / "jingle.mid")
+        theme, jingle = game.music("theme"), game.music("jingle")
+        hall.music = theme
+        hall.object("window", "the window").on(LOOK_AT, play(jingle), stop(theme))
+        compile_story(game, self.out)
+        room = (self.out / "room_Hall.scc").read_text()
+        self.assertIn("        unless(isSoundRunning(Sounds::theme)) {\n"
+                      "            stopSound(Sounds::jingle);\n"
+                      "            startSound(Sounds::theme);\n"
+                      "            soundKludge([ 265, Sounds::theme, 32767, 1, 0, 9, 0 ]);", room)
+        self.assertIn("music: theme", describe(game))
+        with self.assertRaisesRegex(StoryError, "only music loops"):
+            play(game.sound("bell"), loop=True)
+        hall.object("door", "the door").on(USE, play(jingle, loop=True))
+        sound.save_voc(sound.tone(800, 0.1), self.out / "bell.voc")
+        self.assertIn("jingle.mid is too short to loop", self.errors(game))
 
 
 if __name__ == "__main__":

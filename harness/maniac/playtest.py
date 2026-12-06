@@ -18,6 +18,13 @@ and `lacks` for lists (`expect object can class_names has ClassUntouchable`).
 NAME` (or `unchanged`) later compares it with what it shows then: the
 colours shown, so a palette change counts.
 
+Sound: `expect played NAME` (a script started it at some point), `ended
+NAME` (it ran to its end), `stopped NAME` (a script stopped it), `playing
+NAME` / `not_playing NAME` (now), `expect sound NAME FIELD [OP] VALUE` (a
+playing sound's fields: frames, plays, kind) and `expect audio [FRAMES]
+FIELD [OP] VALUE` (what was heard over the last FRAMES frames, default 1:
+peak, rms, silent; stepped sessions only).
+
 `wait_until MAX_FRAMES EXPECTATION` runs the game a frame at a time until the
 expectation holds (`wait_until 600 object door state 1`), and fails if it
 still doesn't after MAX_FRAMES.
@@ -103,6 +110,13 @@ def _check_field(what: str, item: dict, path: str, op: str, want: str) -> str:
     return f"{what} {path} {op} {want} ({got.strip()})"
 
 
+def _sound(g: Game, ref: str) -> int:
+    try:
+        return g.sound_id(ref)
+    except BridgeError as e:
+        raise ExpectationFailed(str(e)) from None
+
+
 def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) -> str:
     """Check one `expect` line. Things are named by number, by their symbol in
     the sources or by the name the player sees (see maniac.game)."""
@@ -186,6 +200,35 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
         _, field, op, want = _condition(args[5:], "region X Y W H FIELD [OP] VALUE", ref_needed=False)
         item = g.command("region " + " ".join(args[1:5]))
         return _check_field("region " + " ".join(args[1:5]), item, field, op, want)
+    if kind in ("playing", "not_playing"):
+        # expect playing|not_playing SOUND
+        if len(args) != 2:
+            raise ExpectationFailed(f"usage: expect {kind} SOUND")
+        num = _sound(g, args[1])
+        sounds = g.state()["sounds"]
+        if any(x["id"] == num for x in sounds) != (kind == "playing"):
+            now = ", ".join(x.get("symbol") or str(x["id"]) for x in sounds) or "nothing"
+            raise ExpectationFailed(f"expected {args[1]} {'' if kind == 'playing' else 'not '}to be playing; "
+                                    f"playing: {now}")
+        return f"{kind} {args[1]}"
+    if kind == "sound":
+        # expect sound SOUND FIELD [OP] VALUE   (a sound that is playing)
+        ref, field, op, want = _condition(args[1:], "sound SOUND FIELD [OP] VALUE", ref_needed=True)
+        num = _sound(g, ref)
+        item = next((x for x in g.state()["sounds"] if x["id"] == num), None)
+        if item is None:
+            raise ExpectationFailed(f"sound {ref} is not playing")
+        return _check_field(f"sound {ref}", item, field, op, want)
+    if kind == "audio":
+        # expect audio [FRAMES] FIELD [OP] VALUE   (the sound mixed over the last FRAMES frames)
+        rest = args[1:]
+        frames = rest.pop(0) if rest and rest[0].isdigit() else "1"
+        _, field, op, want = _condition(rest, "audio [FRAMES] FIELD [OP] VALUE", ref_needed=False)
+        try:
+            item = g.command(f"audio {frames}")
+        except BridgeError as e:
+            raise ExpectationFailed(str(e)) from None
+        return _check_field(f"audio {frames}", item, field, op, want)
     if kind == "game":
         # expect game FIELD [OP] VALUE   (any field of the whole state: flags.idle, room_name, ...)
         _, field, op, want = _condition(args[1:], "game FIELD [OP] VALUE", ref_needed=False)
@@ -196,16 +239,19 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
         return _check_field("text", g.state()["text"], field, op, want)
     raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, "
                             "printed, state, offered, not_offered, actor, verb, object, pixel, region, text, game, "
-                            "idle, warned, changed, unchanged)")
+                            "idle, warned, changed, unchanged, played, ended, stopped, playing, not_playing, "
+                            "sound, audio)")
 
 
 class Transcript:
-    """What has been said, printed and warned so far, from the bridge's event log."""
+    """What has been said, printed, played and warned so far, from the bridge's event log."""
 
     def __init__(self, g: Game):
         self.g = g
         self.said: list[str] = []
         self.printed: list[str] = []
+        # Sound events: (sound number, action: start, stop or end, frame)
+        self.sounds: list[tuple[int, str, int]] = []
         # Engine warnings: [text, script line, expected by an `expect warned`]
         self.warnings: list[list] = []
         self.line = 0
@@ -227,6 +273,8 @@ class Transcript:
                 self.printed.append(e["text"])
             elif e["type"] == "warning":
                 self.warnings.append([e["text"], self.line, False])
+            elif e["type"] == "sound":
+                self.sounds.append((e["sound"], e["action"], e["frame"]))
 
     def expect(self, args: list[str]) -> str:
         self.update()
@@ -239,6 +287,16 @@ class Transcript:
             for w in hits:
                 w[2] = True
             return f"warned {want!r}"
+        if args[:1] in (["played"], ["ended"], ["stopped"]):
+            if len(args) != 2:
+                raise ExpectationFailed(f"usage: expect {args[0]} SOUND")
+            action = {"played": "start", "ended": "end", "stopped": "stop"}[args[0]]
+            num = _sound(self.g, args[1])
+            frames = [f for n, a, f in self.sounds if n == num and a == action]
+            if not frames:
+                heard = ", ".join(f"{self.g.sound_name(n)} {a} (frame {f})" for n, a, f in self.sounds[-6:])
+                raise ExpectationFailed(f"{args[1]} was not {args[0]}; sound so far: {heard or 'none'}")
+            return f"{args[0]} {args[1]} (frame {frames[-1]})"
         if args[:1] in (["changed"], ["unchanged"]):
             if len(args) != 2 or args[1] not in self.marks:
                 raise ExpectationFailed(f"usage: expect {args[0]} NAME, after `mark NAME X Y W H`; marks: "

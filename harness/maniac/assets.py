@@ -18,6 +18,10 @@ SCUMM v6 conventions worth knowing:
   `layout_floor` builds both for props standing on a floor.
 - Text is drawn with a charset; make one from a TrueType font with
   `make_charset` (see maniac.charset).
+- Sound effects are VOC files; make them with `maniac.assets.sound`
+  (synthesised, or read from WAV files) and declare them in the story
+  (`game.sound`). Music is MIDI files: `maniac.assets.music` writes them
+  from notes (`game.music`).
 - Translucency (light, shadows) is an actor in shadow mode: its pixels don't
   paint their own colour but recolour what is under them through the room's
   shadow table, which `setRoomShadow(r, g, b, first, last)` builds from the
@@ -35,6 +39,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from . import music, sound  # noqa: F401  (maniac.assets.music and .sound, for asset scripts)
 from .charset import font_path, make_charset  # noqa: F401  (re-exported for asset scripts)
 
 # The 16 EGA colours. SCUMM games conventionally keep them at indices 0-15,

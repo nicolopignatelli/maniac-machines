@@ -13,8 +13,10 @@ from maniac.assets import (
     Scene,
     layout_floor,
     make_charset,
+    music,
     paste,
     save_bmp,
+    sound,
     sprite,
 )
 
@@ -328,3 +330,38 @@ scene.save(OUT, pal)
 # reads over any background.
 make_charset(OUT / "text.char", "press-start-2p", 8, style="outline", line_gap=2,
              outline_color=0)
+
+# -- sound -----------------------------------------------------------------------
+# Two raps on wood: each a burst of muffled noise over a short falling thump.
+def rap(seed: int) -> sound.Wave:
+    body = sound.noise(0.05, seed=seed).lowpass(700).envelope(attack=0.002, release=0.045)
+    thump = sound.sweep(160, 70, 0.05, volume=0.8).envelope(attack=0.002, release=0.045)
+    return sound.mix(body, thump)
+
+
+sound.save_voc((rap(1) + sound.silence(0.12) + rap(2)).normalize(0.9), OUT / "knock.voc")
+
+# The lamp's hum: mains hum, a low buzz and its octave, swelling in and out.
+hum = sound.mix(sound.tone(60, 3.0, shape="saw", volume=0.5).lowpass(400),
+                sound.tone(120, 3.0, volume=0.3))
+sound.save_voc(hum.envelope(attack=0.3, release=0.5).normalize(0.5), OUT / "hum.voc", rate=11025)
+
+# -- music -----------------------------------------------------------------------
+# The street at night: eight bars of slow jazz that loop. Dm7 G7 Cmaj7 A7,
+# Dm7 G7 Em7-A7 Dm7-G7: a walking bass, piano chords on the off-beats, a
+# vibraphone tune and a soft ride cymbal.
+theme = music.Song(tempo=92)
+theme.part("Acoustic Bass", volume=96).play(
+    "D2:1 F2 A2 C3  G1 B1 D2 F2  C2 E2 G2 B2  A1 C#2 E2 G2 "
+    "D2 F2 A2 C3  G1 B1 D2 F2  E2 G2 A1 C#2  D2 F2 G1 B1")
+piano = theme.part("Electric Piano 1", volume=64)
+for chord in ["F3+A3+C4", "F3+B3+D4", "E3+G3+B3", "E3+G3+C#4",
+              "F3+A3+C4", "F3+B3+D4", "D3+G3+B3", "F3+A3+C4"]:
+    piano.play(f"r:1 {chord}:1 r:1 {chord}:1")
+theme.part("Vibraphone", volume=84).play(
+    "F4:1 A4 C5:1.5 A4:0.5  B4:1 G4 F4:2  E4:1 G4 B4 C5  C#5:1.5 A4:0.5 E4:2 "
+    "D4:1 F4 A4 C5  B4:1.5 A4:0.5 G4:1 F4  E4:1 G4 C#5 A4  D4:3 r:1")
+drums = theme.drums(volume=48)
+drums.play("ride:1 ride:0.67 ride:0.33 " * 16)          # a swung ride, bar after bar
+drums.at(0).play("r:1 hat_pedal:1 " * 16, velocity=40)  # the hi-hat on 2 and 4
+theme.save(OUT / "theme.mid")

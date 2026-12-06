@@ -20,8 +20,8 @@
 /* Agent bridge
  *
  * Lets an external agent drive a running SCUMM game over a Unix domain
- * socket: step the engine frame by frame, inject input, read game state and
- * what is on screen, take screenshots and collect events.
+ * socket: step the engine frame by frame, inject input, read game state,
+ * what is on screen and what is heard, take screenshots and collect events.
  *
  * Enabled only when the SCUMM_AGENT_SOCKET environment variable is set.
  * Protocol: one text command per line in, one JSON object per line out.
@@ -35,6 +35,7 @@
  *   bridge_state.cpp     game state: actors, objects, verbs, inventory, scripts
  *   bridge_screen.cpp    what is on screen: layers, pixels, text, palette
  *   bridge_input.cpp     input injected as a player's
+ *   bridge_sound.cpp     what is heard: sounds playing, the mixed output
  *   bridge_png.cpp       screenshots
  */
 
@@ -65,7 +66,7 @@ struct BridgeArgs {
 };
 
 /** The protocol version, sent in `hello` and `help`; clients check it. */
-enum { kBridgeProtocol = 3 };
+enum { kBridgeProtocol = 4 };
 
 class AgentBridge : public EngineObserver {
 public:
@@ -86,6 +87,8 @@ public:
 	void onPrint(int slot, const byte *text) override;
 	void onRoomEntered(int room) override;
 	bool onSaveLoad(bool save, int slot, bool success, const Common::String &file) override;
+	void onSoundStart(int sound) override;
+	void onSoundStop(int sound) override;
 
 	void onWarning(const char *msg);
 	void onFatalError(const char *msg);
@@ -171,6 +174,21 @@ private:
 	bool injectKey(const Common::String &name, Common::String &err);
 	bool objectScreenCenter(int obj, int &x, int &y, Common::String &err) const;
 
+	// bridge_sound.cpp
+	void initSound();
+	/** After a frame: sound events, and which sounds still play. */
+	void updateSounds();
+	/** After a frame: mix its sound (when the bridge feeds the mixer). */
+	void mixFrame();
+	const char *soundKind(int sound) const;
+	void pushSoundEvent(int sound, const char *action);
+	int findSound(int sound) const;
+	void writeSounds(JsonWriter &w) const;
+	bool writeAudio(JsonWriter &w, int frames, Common::String &err) const;
+	bool startRecording(const Common::String &path, Common::String &err);
+	void writeRecording(uint samples);
+	bool stopRecording(JsonWriter &w, Common::String &err);
+
 	// bridge_png.cpp
 	bool screenshot(const Common::String &path, Common::String &err);
 
@@ -197,6 +215,33 @@ private:
 	Common::String _saveLoadFile;
 
 	Common::Array<Common::String> _events;
+
+	/** The frame _frame's sound was accounted for (mixed, its events sent). */
+	uint32 _soundFrame = 0;
+	/** What scripts did to sounds during the frame: N started, -N stopped, 0 all stopped. */
+	Common::Array<int> _soundLog;
+	struct PlayingSound {
+		int id;
+		uint32 since; ///< the frame it (last) started
+		int plays;    ///< times started while it kept playing, 1 at first
+	};
+	Common::Array<PlayingSound> _sounds;
+	/** SCUMM_AGENT_MIXER=manual: the bridge feeds the mixer, one frame at a time. */
+	bool _manualMixer = false;
+	int _frameTicks = 0; ///< length of the frame running, in 1/60 s
+	uint64 _ticksMixed = 0, _samplesMixed = 0;
+	Common::Array<int16> _mixBuffer;
+	struct AudioFrame {
+		uint32 frame, samples;
+		int peak;
+		uint64 squares, digest;
+	};
+	/** The last frames' measurements: a ring, _audioCount of them ending before _audioNext. */
+	Common::Array<AudioFrame> _audioFrames;
+	uint _audioNext = 0, _audioCount = 0;
+	/** A WAV file being written (`record`); defined in bridge_sound.cpp. */
+	struct Recording;
+	Recording *_record = nullptr;
 	/** Injected input, one action (e.g. move+press+release) released per frame. */
 	Common::Array<Common::Array<Common::Event> > _inputQueue;
 	mutable Common::Array<int16> _textMask;

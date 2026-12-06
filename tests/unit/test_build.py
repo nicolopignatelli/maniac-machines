@@ -4,12 +4,14 @@
 import json
 import tempfile
 import unittest
+import wave
 from pathlib import Path
 
 from PIL import Image
 
+from maniac import music, sound
 from maniac.assets import Box, Palette, save_bmp, write_boxes
-from maniac.build import BuildError, add_states, build, charset_command, clean_out_dir
+from maniac.build import BuildError, add_states, build, charset_command, clean_out_dir, sound_command
 from maniac.symbols import Symbols
 from maniac.toolchain import TOOLCHAIN
 from scumm_formats import read_index
@@ -133,9 +135,6 @@ class BuildErrorsTest(unittest.TestCase):
             self.assertIn("make_charset", str(cm.exception))
 
 
-if __name__ == "__main__":
-    unittest.main()
-
 
 class CleanOutDirTest(unittest.TestCase):
     def test_a_rebuild_keeps_the_saves(self):
@@ -149,3 +148,50 @@ class CleanOutDirTest(unittest.TestCase):
             clean_out_dir(out)
             self.assertEqual(sorted(p.name for p in out.iterdir()), ["saves"])
             self.assertEqual((out / "saves" / "abc" / "maniac.s01").read_bytes(), b"save")
+
+
+class SoundCommandTest(unittest.TestCase):
+    def test_a_missing_sound_explains_how_to_make_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            with self.assertRaises(BuildError) as cm:
+                sound_command("knock", Path(d))
+            self.assertIn("maniac.assets.sound", str(cm.exception))
+
+    def test_a_shipped_wav_becomes_a_voc(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            with wave.open(str(out / "bell.wav"), "wb") as f:
+                f.setnchannels(1)
+                f.setsampwidth(2)
+                f.setframerate(44100)
+                f.writeframes(b"\x00\x10" * 882)
+            cmd = sound_command("bell", out)
+            self.assertEqual(cmd[1:3], ["-voc", str(out / "bell.voc")])
+            info = sound.check_voc((out / "bell.voc").read_bytes())
+            self.assertEqual((info.rate, info.samples), (22050, 441))
+
+    def test_a_voc_the_engine_cannot_play_is_refused(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            data = bytearray(sound.voc_bytes(sound.tone(100, 0.01)))
+            data[26 + 5] = 4  # packed
+            (out / "hiss.voc").write_bytes(bytes(data))
+            with self.assertRaisesRegex(BuildError, "hiss.voc: packed"):
+                sound_command("hiss", out)
+
+    def test_music_is_prepared_for_imuse(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            song = music.Song()
+            song.part(0).play("C4:4")
+            song.save(out / "theme.mid")
+            cmd = sound_command("theme", out)
+            self.assertEqual(cmd[1:3], ["-midi", str(out / "theme.imuse.mid")])
+            self.assertEqual((out / "theme.imuse.mid").read_bytes(), music.prepare(song.midi()).smf)
+            sound.save_voc(sound.tone(100, 0.1), out / "theme.voc")
+            with self.assertRaisesRegex(BuildError, "keep one"):
+                sound_command("theme", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

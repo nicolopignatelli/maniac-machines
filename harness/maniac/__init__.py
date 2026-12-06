@@ -8,7 +8,8 @@ layers it builds on (tests/unit/test_repository.py checks this):
     runtime    session bridge game driver          runs and observes a game
                playtest summary
     build      build storyc                        compiles a game's sources
-    authoring  assets charset scene story          what games' assets.py and story.py import
+    authoring  assets charset music scene sound    what games' assets.py and story.py import
+               story
     base       toolchain symbols                   paths; the symbol table format
 
 Authoring and runtime don't know about each other or about building: an
@@ -26,7 +27,9 @@ LAYERS = {
     "session": "runtime", "saves": "runtime", "bridge": "runtime", "game": "runtime",
     "driver": "runtime", "playtest": "runtime", "summary": "runtime",
     "build": "build", "storyc": "build",
-    "assets": "authoring", "charset": "authoring", "scene": "authoring", "story": "authoring",
+    "assets": "authoring", "charset": "authoring", "scene": "authoring", "sound": "authoring",
+    "music": "authoring",
+    "story": "authoring",
     "toolchain": "base", "symbols": "base",
 }
 USES = {

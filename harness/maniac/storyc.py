@@ -10,6 +10,7 @@ point the story names must exist), then writes, into the output directory:
     story.scc        the Story room: main, the interface, the hooks the
                      library calls, actor handlers and dialogues
     items.scc        the Items room: what the player can carry
+    sounds.scc       the Sounds room: the sound effects and music
     room_NAME.scc    one per room: its picture, objects and entry actions
 
 The generated code is meant to be read: when the game misbehaves, it shows
@@ -24,6 +25,7 @@ from pathlib import Path
 
 from PIL import Image
 
+from . import music
 from . import scene as scenes
 from . import story as st
 from .story import StoryError
@@ -36,6 +38,10 @@ MAX_ACTION_VERBS = 38          # 2..39: the library's verbs start at 40
 MAX_ACTORS = 15                # actors are 1..15 (0 is no actor); objects start above LIB_ACTORS
 ANGLES = {"north": 0, "east": 90, "south": 180, "west": 270}
 DIRS = {"north": "NORTH", "south": "SOUTH", "east": "EAST", "west": "WEST"}
+# iMUSE's setLoop (a player command: 0x100 + 9) repeats a tune this many
+# times (a 16-bit count): for a loop of a few seconds, days.
+IMUSE_SET_LOOP = 0x109
+LOOPS = 32767
 
 
 class StoryErrors(StoryError):
@@ -67,6 +73,7 @@ class Compiler:
         self.scenes: dict[str, dict] = {}
         self.layout: st.Layout | None = None
         self.preps: dict[str, str] = {}       # preposition -> hidden verb name
+        self.loops: dict[str, tuple[int, int]] = {}  # tune -> its loop point (beat, tick), as iMUSE counts
 
     # -- checks ---------------------------------------------------------------
 
@@ -108,6 +115,7 @@ class Compiler:
 
     def check(self) -> None:
         g = self.game
+        self.check_sounds()  # first: actions check the loop points it reads
         if g.player is None:
             self.error("the game has no player: set game.player = game.actor(...)", g.where)
         if g.start_room is None:
@@ -170,7 +178,8 @@ class Compiler:
             if not icon.is_file():
                 self.error(f"item {item.name}: no icon {item.icon} (draw it in assets.py)", item.where)
             else:
-                iw, ih = Image.open(icon).size
+                with Image.open(icon) as im:
+                    iw, ih = im.size
                 sw, sh = lay.slot_size
                 if iw > sw or ih > sh or iw % 8 or ih % 8:
                     self.error(f"item {item.name}: its icon is {iw}x{ih}; it must fit the inventory slots "
@@ -201,6 +210,55 @@ class Compiler:
                 if h.target is not None and not isinstance(h.target, st.Item) and not isinstance(thing, st.Item):
                     self.error(f"{h.verb.label} {thing.name} {h.verb.prep} {h.target.name}: a two-object "
                                "sentence starts with something the player carries (an item)", h.where)
+
+    def check_sounds(self) -> None:
+        """Every sound has its file, of its kind; every tune that loops, a loop point."""
+        g = self.game
+        for snd in g.sounds:
+            found = [ext for ext in (".voc", ".wav", ".mid") if (self.out / f"{snd.name}{ext}").is_file()]
+            other = [ext for ext in found if ext not in snd.files]
+            if other:
+                kind = "music (game.music)" if ".mid" in other else "a sound effect (game.sound)"
+                self.error(f"{snd.name}{other[0]} is {kind}, but {snd.name} is declared as "
+                           f"{'music' if isinstance(snd, st.Music) else 'a sound effect'}", snd.where)
+            elif not found:
+                how = ("write it in assets.py with maniac.assets.music, or add it to the game"
+                       if isinstance(snd, st.Music) else
+                       "write it in assets.py with maniac.assets.sound (save_voc), or add NAME.voc or "
+                       "NAME.wav to the game")
+                self.error(f"{snd.kind} {snd.name}: no {snd.name}{snd.files[0]}; {how}", snd.where)
+            elif isinstance(snd, st.Music):
+                try:
+                    prepared = music.prepare((self.out / f"{snd.name}.mid").read_bytes())
+                except music.MusicError as e:
+                    self.error(f"{snd.name}.mid: {e}", snd.where)
+                    continue
+                # iMUSE loops only from a point more than one beat in.
+                if prepared.loop_point[0] < 3:
+                    self.loops[snd.name] = (0, 0)
+                else:
+                    self.loops[snd.name] = prepared.loop_point
+        for room in g.rooms:
+            if room.music is None:
+                continue
+            if not isinstance(room.music, st.Music) or room.music not in g.sounds:
+                self.error(f"room {room.name}: music {room.music!r} is not a tune of this game (game.music(...))",
+                           room.where)
+            else:
+                self.check_loop(room.music, room.where)
+
+    def check_loop(self, tune: st.Music, where: str | None) -> None:
+        if self.loops.get(tune.name) == (0, 0):
+            self.error(f"{tune.name}.mid is too short to loop: iMUSE loops tunes of more than two beats", where)
+
+    def play_lines(self, tune: st.Sound, loop: bool) -> list[str]:
+        ref = self.ref(tune)
+        lines = [f"startSound({ref});"]
+        if loop:
+            beat, tick = self.loops[tune.name]
+            lines.append(f"soundKludge([ {IMUSE_SET_LOOP}, {ref}, {LOOPS}, 1, 0, {beat}, {tick} ]);"
+                         "  // loop: back to the start at its end")
+        return lines
 
     def things(self) -> list[st.Thing]:
         g = self.game
@@ -272,6 +330,10 @@ class Compiler:
                 self.error("talk can't start a dialogue from inside one; use the node's lines", a.where)
             elif isinstance(a, st.Custom):
                 self.check_custom(a)
+            elif isinstance(a, (st.Play, st.Stop)) and a.sound not in self.game.sounds:
+                self.error(f"{a.sound!r} is not a sound of this game (game.sound(...) or game.music(...))", a.where)
+            elif isinstance(a, st.Play) and a.loop:
+                self.check_loop(a.sound, a.where)  # type: ignore[arg-type]
 
     def check_own_take(self, item: st.Item, actions: list[st.Action]) -> None:
         """take(item) in the item's own handler stops that handler (the
@@ -453,6 +515,12 @@ class Compiler:
             lines = ["Lib::endGame();", "cursorPrintBegin();", f"cursorPrintAt({x}, {y});",
                      f"cursorPrintColor({a.color});", "cursorPrintCenter();", "cursorPrintEnd();",
                      f"cursorPrint({_q(a.text)});"]
+        elif isinstance(a, st.Play):
+            lines = self.play_lines(a.sound, a.loop)
+            if a.wait:
+                lines.append(f"do breakScript() while(isSoundRunning({self.ref(a.sound)}));")
+        elif isinstance(a, st.Stop):
+            lines = [f"stopSound({self.ref(a.sound)});"]
         elif isinstance(a, st.Pause):
             lines = [f"delay({a.frames * 2});"]
         elif isinstance(a, st.Custom):
@@ -551,6 +619,8 @@ class Compiler:
             lines.append(f"room {room.name} {{{objs} }}")
         if g.items:
             lines.append(f"room Items {{{''.join(f' object {i.name};' for i in g.items)} }}")
+        if g.sounds:
+            lines.append(f"room Sounds {{{''.join(f' sound {snd.name};' for snd in g.sounds)} }}")
         return "\n".join(lines) + "\n"
 
     def story_room(self) -> str:
@@ -729,6 +799,15 @@ class Compiler:
         out.append("}")
         return "\n".join(out) + "\n"
 
+    def sounds_room(self) -> str:
+        out = ["// SPDX-License-Identifier: GPL-3.0-or-later", "// Generated by maniac build. Do not edit.", "",
+               '#include "story.sch"', "",
+               "// The sounds: a room only holds them; any room's scripts play them.", "room Sounds {"]
+        for snd in self.game.sounds:
+            out.append(f'    sound {snd.name} = "{snd.name}.soun";  // {snd.where}')
+        out.append("}")
+        return "\n".join(out) + "\n"
+
     def room_file(self, room: st.Room) -> str:
         scene = self.scenes[room.name]
         out = ["// SPDX-License-Identifier: GPL-3.0-or-later", "// Generated by maniac build. Do not edit.", "",
@@ -767,6 +846,14 @@ class Compiler:
                 out += ["        verb(int vrb, int objA, int objB) {"] + cases + ["        }"]
             out.append("    }")
         out += ["", "    local script entry() {"]
+        if room.music is not None:
+            tune = self.ref(room.music)
+            others = [m for m in self.game.sounds if isinstance(m, st.Music) and m is not room.music]
+            out += [f"        // The room's music, looping, unless it plays already ({room.where}).",
+                    f"        unless(isSoundRunning({tune})) {{"]
+            out += [f"            stopSound({self.ref(m)});" for m in others]
+            out += [f"            {ln}" for ln in self.play_lines(room.music, True)]
+            out.append("        }")
         for name, light in scene["lights"].items():
             r, g, b = light["scale"]
             first, last = light["colors"]
@@ -787,6 +874,8 @@ class Compiler:
         files = {"story.sch": self.header(), "story.scc": self.story_room()}
         if self.game.items:
             files["items.scc"] = self.items_room()
+        if self.game.sounds:
+            files["sounds.scc"] = self.sounds_room()
         for room in self.game.rooms:
             files[f"room_{room.name}.scc"] = self.room_file(room)
         paths = []

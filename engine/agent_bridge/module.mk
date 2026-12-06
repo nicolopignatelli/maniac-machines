@@ -9,6 +9,7 @@ AGENT_BRIDGE_OBJS := \
 	agent_bridge/bridge_input.o \
 	agent_bridge/bridge_png.o \
 	agent_bridge/bridge_screen.o \
+	agent_bridge/bridge_sound.o \
 	agent_bridge/bridge_state.o \
 	agent_bridge/bridge_transport.o \
 	agent_bridge/bridge_util.o

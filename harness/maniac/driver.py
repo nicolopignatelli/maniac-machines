@@ -42,7 +42,9 @@ class Driver:
 
     def run(self, line: str) -> dict:
         """Execute one command line: names become numbers (maniac.game), and
-        `screenshot [PATH]` also writes an upscaled copy; `choose TEXT`
+        `screenshot [PATH]` also writes an upscaled copy; `record start
+        [PATH]` records to the session's runs/.../sounds/NNNN.wav without a
+        path; `choose TEXT`
         clicks the dialogue line (any visible verb) showing TEXT; `save NAME`
         and `load NAME` name saves instead of numbering their slots."""
         toks = shlex.split(line)
@@ -53,6 +55,10 @@ class Driver:
         toks = translate(self.game, toks)
         if toks and toks[0] == "screenshot":
             return self.screenshot(Path(toks[1]) if len(toks) > 1 else None)
+        if toks[:2] == ["record", "start"]:
+            # The engine resolves a relative path from its own directory.
+            path = Path(toks[2]).resolve() if len(toks) > 2 else self.session.next_recording()
+            return self.game.command(shlex.join(["record", "start", str(path)]))
         return self.game.command(shlex.join(toks))
 
     def choose(self, text: str) -> dict:

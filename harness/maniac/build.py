@@ -15,7 +15,8 @@ A game directory holds:
 `build()` runs, in order: assets.py, the story compiler (when there is a
 story.py; it writes its .scc files into the output directory), char (for
 every "NAME.char" the scripts mention that assets.py did not make), cost (for
-every .scost, in the game or written by assets.py), scc (for every .scc,
+every .scost, in the game or written by assets.py), soun (for every
+"NAME.soun" the scripts mention, from NAME.voc, NAME.wav or NAME.mid), scc (for every .scc,
 with the standard library when the story or a script includes maniac.sch)
 and sld, which also writes symbols.json: the number of every name in the
 scripts (see maniac.symbols). Everything lands in the output directory,
@@ -33,6 +34,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import music, sound
 from . import story as story_model
 from .assets import check_costume
 from .storyc import LIB, LIB_SOURCE, StoryError, compile_story, story_line
@@ -40,7 +42,7 @@ from .symbols import FILE as SYMBOLS_FILE
 from .toolchain import BIN, HARNESS, ROOT, SCUMMC_INCLUDE
 
 INCLUDE = SCUMMC_INCLUDE
-ASSET_SUFFIXES = {".bmp", ".gif", ".box", ".voc", ".mid", ".char", ".cost"}
+ASSET_SUFFIXES = {".bmp", ".gif", ".box", ".voc", ".wav", ".mid", ".char", ".cost"}
 
 
 class BuildError(Exception):
@@ -92,6 +94,37 @@ def charset_command(name: str, dirs: list[Path]) -> list[str]:
             f'assets.py with maniac.assets.make_charset(OUT / "{name}.char", ...), or add '
             f"{name}.bmp (a bitmap font) to the game."))
     return [str(BIN / "char"), "-ochar", str(dirs[0] / f"{name}.char"), "-ibmp", str(bmp)]
+
+
+def sound_command(name: str, out_dir: Path) -> list[str]:
+    """Pack out_dir/NAME.voc into out_dir/NAME.soun, a sound resource. A
+    NAME.wav (shipped with the game) is converted to NAME.voc first. Music,
+    NAME.mid, is packed as maniac.music.prepare makes it (NAME.imuse.mid)."""
+    voc, wav, mid = out_dir / f"{name}.voc", out_dir / f"{name}.wav", out_dir / f"{name}.mid"
+    if mid.is_file():
+        if voc.is_file() or wav.is_file():
+            raise BuildError("soun", [], f"{name}: both {mid.name} and a VOC or WAV; keep one")
+        prepared = out_dir / f"{name}.imuse.mid"
+        try:
+            prepared.write_bytes(music.prepare(mid.read_bytes()).smf)
+        except music.MusicError as e:
+            raise BuildError("soun", [], f"{mid.name}: {e}") from None
+        return [str(BIN / "soun"), "-midi", str(prepared), "-o", str(out_dir / f"{name}.soun")]
+    if not voc.is_file():
+        if not wav.is_file():
+            raise BuildError("soun", [], (
+                f'"{name}.soun" is used but nothing makes it. Write {name}.voc in assets.py with '
+                f'maniac.assets.sound (save_voc) or {name}.mid with maniac.assets.music, or add '
+                f'{name}.wav, {name}.voc or {name}.mid to the game.'))
+        try:
+            sound.save_voc(sound.read_wav(wav), voc)
+        except sound.SoundError as e:
+            raise BuildError("soun", [], f"{wav.name}: {e}") from None
+    try:
+        sound.check_voc(voc.read_bytes())
+    except sound.SoundError as e:
+        raise BuildError("soun", [], f"{voc.name}: {e}") from None
+    return [str(BIN / "soun"), "-voc", str(voc), "-o", str(out_dir / f"{name}.soun")]
 
 
 def clean_out_dir(out_dir: Path) -> None:
@@ -171,6 +204,15 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
                       "-I", str(out_dir), "-header", str(out_dir / f"{name}_anim.sch"),
                       "-prefix", f"{name}_anim_", str(scost)], out_dir)
         res.steps.append(f"cost {name}")
+
+    # Sounds: every "NAME.soun" the scripts refer to is packed from its VOC
+    # or MIDI file (made by assets.py or shipped), or a shipped WAV.
+    wanted = set()
+    for src in sources:
+        wanted |= set(re.findall(r'"([\w.-]+)\.soun"', src.read_text()))
+    for name in sorted(wanted):
+        _run("soun", sound_command(name, out_dir), out_dir)
+        res.steps.append(f"soun {name}")
 
     for src in sources:
         try:

@@ -24,6 +24,8 @@
 
 #include <string.h>
 
+#include "audio/mixer.h"
+#include "common/system.h"
 #include "engines/engine.h"
 
 #include "scumm/agent_bridge/agent_bridge.h"
@@ -480,6 +482,44 @@ void AgentBridge::cmdRegion(const BridgeArgs &a) {
 		reply(w.endObject());
 	else
 		replyError(err);
+}
+
+void AgentBridge::cmdSounds(const BridgeArgs &) {
+	JsonWriter w;
+	w.beginObject().key("sounds");
+	writeSounds(w);
+	reply(w.endObject());
+}
+
+void AgentBridge::cmdAudio(const BridgeArgs &a) {
+	Common::String err;
+	JsonWriter w;
+	w.beginObject();
+	if (writeAudio(w, a.num(0, 1), err))
+		reply(w.endObject());
+	else
+		replyError(err);
+}
+
+void AgentBridge::cmdRecord(const BridgeArgs &a) {
+	Common::String err;
+	JsonWriter w;
+	w.beginObject();
+	if (a.str(0) == "start") {
+		if (!a.has(1)) {
+			replyError("record start needs the path of the WAV file to write");
+			return;
+		}
+		if (startRecording(a.str(1), err))
+			reply(w.field("path", a.str(1)).field("samples", 0).field("rate", g_system->getMixer()->getOutputRate())
+				.field("ms", 0).endObject());
+		else
+			replyError(err);
+	} else if (stopRecording(w, err)) {
+		reply(w.endObject());
+	} else {
+		replyError(err);
+	}
 }
 
 // Save and load go through the engine's own requests, as its menu does, and

@@ -12,8 +12,8 @@ in a purpose-built [ScummVM](https://www.scummvm.org/).
 > game description layer and the agent control loop work end to end:
 > [Knock Knock](tests/fixtures/knock-knock), a tiny original game described
 > in a few dozen lines of Python, with art, walkboxes and font all generated
-> from code, is built, played and verified by the harness. Sound and music
-> are next. It runs on macOS (Apple Silicon) and Linux (x86_64, aarch64).
+> from code, is built, played and verified by the harness, sound effects
+> and music included. It runs on macOS (Apple Silicon) and Linux (x86_64, aarch64).
 
 ## Why
 
@@ -162,8 +162,8 @@ Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),
 1. ~~A minimal original game produced end to end, with generated art~~
    ([Knock Knock](tests/fixtures/knock-knock)).
 2. Asset pipeline: ~~palettes, room images, walk boxes, costumes, fonts,
-   z-planes (actors walking behind scenery), translucent light and shadow~~;
-   sounds and music still to come.
+   z-planes (actors walking behind scenery), translucent light and shadow,
+   sound effects, music~~.
 3. ~~A game description layer the agent edits, compiled to ScummC sources, with a
    standard library for verbs, inventory and dialogue~~ (`maniac.story`).
 4. Solvability checks on the puzzle graph and automated walkthroughs.

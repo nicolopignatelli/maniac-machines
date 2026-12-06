@@ -42,6 +42,8 @@ tools/linux tools/bootstrap|tools/test   # the same on Linux, in Docker (own too
   docs/bridge-protocol.md#what-is-on-screen) and pin it down in playtests.
   If something can only be checked by looking at a screenshot, that is a gap
   in the harness: extend the bridge. Screenshots remain for judging the art.
+  Sound likewise: `sounds`, sound events and `audio` (see
+  docs/bridge-protocol.md#what-is-heard); recordings are for the ear.
 * Toolkit changes come with tests (tests/README.md): unit tests for logic and
   file formats, a fixture playtest for behaviour across the whole pipeline.
 * Games are user data and live outside the repository (`games/` in the

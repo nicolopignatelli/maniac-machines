@@ -69,6 +69,11 @@ class Session:
         n = len(list(shots.glob("*@1x.png"))) + 1
         return shots / f"{n:04d}"
 
+    def next_recording(self) -> Path:
+        sounds = self.run / "sounds"
+        sounds.mkdir(exist_ok=True)
+        return sounds / f"{len(list(sounds.glob('*.wav'))) + 1:04d}.wav"
+
 
 GAME_FILES = {"scummc6.000": "scummc6", "tentacle.000": "tentacle"}
 
@@ -119,6 +124,11 @@ def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid:
         general.update(gfx_mode="surfacesdl", vsync="false")
     target = {  # the target's name, saves.TARGET, names the save files
         "engineid": "scumm",
+        # Music on the emulated AdLib (FM synthesis of the General MIDI
+        # instruments), by the Nuked OPL emulator: integer arithmetic, so
+        # the same samples on every platform we have compared.
+        "music_driver": "adlib",
+        "opl_driver": "nuked",
         "gameid": gameid,
         "path": str(game_dir),
         "description": "Maniac Machines session",
@@ -134,6 +144,13 @@ def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid:
     env = dict(os.environ)
     env["SCUMM_AGENT_SOCKET"] = sock
     env["SCUMM_AGENT_START"] = "realtime" if realtime else "stepped"
+    if not realtime:
+        # No audio device: the bridge mixes each frame's sound itself, so it
+        # keeps pace with the stepped game and can be measured (`audio`).
+        # Realtime sessions play through the audio device instead.
+        env["SCUMM_AGENT_MIXER"] = "manual"
+    else:
+        env.pop("SCUMM_AGENT_MIXER", None)
     if headless:
         for k in ("SDL_VIDEO_DRIVER", "SDL_VIDEODRIVER"):
             env[k] = "dummy"

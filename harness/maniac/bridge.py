@@ -13,7 +13,7 @@ import socket
 import time
 
 # The protocol this client speaks; the engine says which it speaks in `hello`.
-PROTOCOL = 3
+PROTOCOL = 4
 
 
 class BridgeError(RuntimeError):

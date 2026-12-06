@@ -41,8 +41,12 @@ and writes `gfx_mode=surfacesdl` and `vsync=false` to the session's ScummVM conf
 * **realtime** mode: the game runs at normal speed; commands are served
   between frames.
 
-Game logic is deterministic in stepped mode given the same inputs and `seed`
-(audio playback timing is not).
+Game logic is deterministic in stepped mode given the same inputs and `seed`,
+and so is sound: a stepped session has no audio device, and the bridge mixes
+each frame's sound itself, as long as the frame lasts in game time (see
+[What is heard](#what-is-heard)). A sound lasts the same number of frames on
+every run, however fast the game is stepped. Realtime sessions play sound
+through the audio device, to be listened to.
 
 ## Input
 
@@ -74,17 +78,20 @@ arguments before running a command, and a reply's error says what was wrong.
 | `step [N]` |  | Runs N frames (default 1), replies after the last one. |
 | `idle_source convention\|var\|bitvar [N]` | `idle_source` | What says the game waits for the player: the convention, or game variable (or bit variable) N being nonzero. `tools/maniac` sets it when it connects (see [Idle](#idle)). |
 | `wait_idle [MAX]` | `idle` | Runs frames until the game waits for the player (see [Idle](#idle)) for 2 consecutive frames, or MAX frames pass (default 600; `idle:false`). |
-| `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text` | Full snapshot. |
+| `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text sounds` | Full snapshot. |
 | `actors` | `actors` | Subset of `state`. |
 | `objects` | `objects` | Subset of `state`. |
 | `verbs` | `verbs` | Subset of `state`. |
 | `inventory` | `inventory` | Subset of `state`. |
 | `scripts` | `scripts` | Live script slots. |
-| `events` | `events` | Drains the event log; every event has a `frame`: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`, `{"type":"save"\|"load","slot","ok","file"}` (every save and load, also a player's from the menu), `{"type":"warning","text"}` (the engine let a script do something wrong, e.g. start the code of an object that isn't there; warnings from before the client connected are kept for it). |
+| `events` | `events` | Drains the event log; every event has a `frame`: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`, `{"type":"save"\|"load","slot","ok","file"}` (every save and load, also a player's from the menu), `{"type":"sound","sound","kind","action"}` (a sound starts, is stopped or ends: see [What is heard](#what-is-heard)), `{"type":"warning","text"}` (the engine let a script do something wrong, e.g. start the code of an object that isn't there; warnings from before the client connected are kept for it). |
 | `text` | `text` | Text in the room view, as in `state`. |
 | `pixel X Y` | `x y index rgb layer` | What is on screen at a point (screen coordinates): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). |
 | `region X Y W H` | `x y w h pixels layers tinted actors objects indices brightness digest` | What is on screen in a rectangle (screen coordinates; it must be on screen): see [What is on screen](#what-is-on-screen). |
 | `palette` | `palette shadow` | The 256 colours in use, and the shadow table translucent actors map colours through. |
+| `sounds` | `sounds` | The sounds playing, as in `state`: see [What is heard](#what-is-heard). |
+| `audio [FRAMES]` | `frames samples rate ms peak rms silent digest` | The sound mixed during the last FRAMES frames (default 1, at most 3600). Stepped sessions only: see [What is heard](#what-is-heard). |
+| `record start\|stop [PATH]` | `path samples rate ms` | `record start PATH` writes everything mixed from then on to a WAV file (16-bit stereo); `record stop` finishes it. Stepped sessions only. |
 | `screenshot PATH` | `path` | Writes the current frame as an RGB PNG at native resolution (cursor not included). |
 | `mouse X Y` | `x y` | Queues a pointer move (screen coordinates). |
 | `click X Y [right]` | `x y` | Queues a move, then a press + release on the following frame. |
@@ -185,6 +192,44 @@ doesn't need a screenshot:
   it is inside one). In the room view, `tinted_by` lists the translucent
   actors recolouring the point, whatever the layer.
 
+### What is heard
+
+The engine tells the bridge when a script starts or stops a sound (a patch,
+see `patches/`); after each frame the bridge also asks it which sounds still
+play, so a sound that ran out is reported too.
+
+* `sounds` (also in `state`) lists the sounds playing, in the order they
+  started: `id` (the sound resource), `kind` (`effect`: digitised sound, a
+  VOC; `music`: MIDI played by iMUSE, the music system; `unknown`), `since` (the
+  frame it started), `frames` (how many frames it has played, counting that
+  one) and `plays` (how many times it was started while it kept playing).
+  The harness adds each one's `symbol`.
+* Sound events: `action` is `start` (a script started it, or started it
+  again; or it started some other way, such as music that resumed with a
+  loaded game), `stop` (a script stopped it, or all sounds) or `end` (it
+  ran to its end). A sound started during a frame that is shorter than the
+  frame starts and ends in that frame.
+* `audio [FRAMES]` measures what was mixed, both channels, over the last
+  FRAMES frames: `samples` per channel at `rate` (`ms` of game time),
+  `peak` and `rms` level (0-32767), `silent` (the peak is 0), and `digest`,
+  a hash of the samples: equal digests, same sound. This is the mixer's
+  output, with every sound playing at its volume, so it tells whether
+  something was heard, not which sound it was: `sounds` says that.
+* `record start PATH` and `record stop` write what is mixed to a WAV file,
+  for listening to the result (how it sounds is for the ear, as a
+  screenshot is for the eye; that it plays is for `sounds` and `audio`).
+
+The bridge mixes the sound itself when the engine is started with
+`SCUMM_AGENT_MIXER=manual` (another patch: the backend then opens no audio
+device), which `maniac start` does for stepped sessions. After each frame
+it mixes as many samples as the frame lasts in game time (`VAR_TIMER_NEXT`
+ticks of 1/60 s). `audio` and `record` need it; `sounds` and the events
+work in any session. Music is played on the emulated AdLib by the Nuked OPL
+emulator (`maniac start` writes `music_driver=adlib` and `opl_driver=nuked`
+into the session's configuration), which computes in integers: 30 seconds
+of Knock Knock recorded on macOS (arm64) and Linux (aarch64) are the same
+file, sample for sample.
+
 ## Harness CLI
 
 `tools/maniac` wraps the protocol: `do` sends commands, `look` summarises
@@ -220,7 +265,8 @@ actors standing in a named walkbox; `state_name` on objects of a story
 (the build adds the story's state names to `symbols.json`); and on `pixel`
 replies `actor_symbol`, `object_symbol`, `verb_symbol` and
 `tinted_by_symbols`; `class_names` on objects, actors and inventory items
-(the class symbol, `ClassUntouchable`, else its number).
+(the class symbol, `ClassUntouchable`, else its number); a `symbol` on the
+sounds playing.
 
 ### Saves
 
@@ -270,17 +316,23 @@ choose "Who are you?"         # click the visible verb showing this text: a dial
 expect offered "Bye."         # a visible verb shows this text (expect not_offered: none does)
 wait_until 600 object door state 1    # run frames until it holds (at most 600)
 expect warned "not in room"   # an engine warning; any other one fails the playtest
+expect played knock           # a script started the sound (by symbol or number)
+expect playing theme          # it plays now (expect not_playing: it doesn't)
+expect ended knock            # it ran to its end (expect stopped: a script stopped it)
+expect sound knock frames < 10        # fields of a sound playing
+expect audio peak > 0         # what was heard during the last frame...
+expect audio 30 silent true   # ...or the last 30
 expect idle
 screenshot
 ```
 
 * `#` starts a comment at the beginning of a word, outside quotes, so
   `expect said "Item #3"` works.
-* `said` and `printed` look at everything said or printed since the playtest
-  began, so an earlier line can satisfy a later expectation; check soon after
-  the step that causes it.
+* `said`, `printed`, `played`, `ended` and `stopped` look at everything said,
+  printed or played since the playtest began, so an earlier line can satisfy
+  a later expectation; check soon after the step that causes it.
 * `var` and `bitvar` compare for equality; the field checks (`actor`, `verb`,
-  `object`, `pixel`, `region`, `text`, `game`) take an operator: `==`, `!=`,
+  `object`, `pixel`, `region`, `text`, `game`, `sound`, `audio`) take an operator: `==`, `!=`,
   `<`, `<=`, `>`, `>=`, or `has` and `lacks` for a list.
 * `changed` and `unchanged` compare the colours a rectangle shows now with
   those it showed at its `mark`.

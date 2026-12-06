@@ -143,12 +143,19 @@ AgentBridge::AgentBridge(ScummEngine *vm, int listenFd, const Common::String &pa
 	// Record what each actor and text draw puts on screen, so the bridge can
 	// tell what is visible where (bridge_screen.cpp).
 	_vm->_traceDraws = true;
+	initSound();
 }
 
 AgentBridge::~AgentBridge() {
 	if (s_activeBridge == this) {
 		s_activeBridge = nullptr;
 		Common::setLogWatcher(nullptr);
+	}
+	if (_record) {
+		JsonWriter w;
+		Common::String err;
+		if (!stopRecording(w, err))
+			warning("agent bridge: %s", err.c_str());
 	}
 	if (_clientFd >= 0)
 		close(_clientFd);
@@ -161,6 +168,13 @@ AgentBridge::~AgentBridge() {
 // The frame loop: time control
 
 void AgentBridge::frameBoundary() {
+	// The frame that just ran: its sound, then what it did to sounds.
+	if (_frame != _soundFrame) {
+		_soundFrame = _frame;
+		mixFrame();
+		updateSounds();
+	}
+
 	for (;;) {
 		acceptClient(0);
 
@@ -239,6 +253,10 @@ void AgentBridge::letFrameRun() {
 		}
 		_inputQueue.remove_at(0);
 	}
+	// How long the frame lasts in game time: what the main loop reads right
+	// after this returns (ScummEngine::go).
+	const int next = _vm->VAR_TIMER_NEXT != 0xFF ? _vm->_scummVars[_vm->VAR_TIMER_NEXT] : 4;
+	_frameTicks = MAX(next, 1);
 	_frame++;
 }
 
