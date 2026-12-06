@@ -190,25 +190,73 @@ LEGS_TOGETHER = [
     ".....WWWWWWWW...",
     ".....WWWWWWWW...",
 ]
-LEGS_APART = [
+# The walk cycle: four poses, one stride per leg. B is the near leg, b the far
+# one (darker, drawn behind). In the contact poses the feet are 12 px apart,
+# so one cycle covers two steps, 24 px; knockknock.scc picks the walk and
+# animation speeds that make the feet keep pace with the ground.
+NEAR_LEG_FORWARD = [  # contact: near foot lands in front
     "....BBBBBBBB....",
-    "....BBBBBBBBB...",
-    "...BBBB..BBBB...",
-    "...BBB....BBB...",
-    "..BBB......BBB..",
-    "..BBb......BBB..",
-    ".BBb........BBB.",
-    ".BBb........BBB.",
-    ".BBb........BBB.",
-    ".BBb........BBB.",
+    "....bbbBBBBBB...",
+    "...bbb..BBBBB...",
+    "...bbb...BBBB...",
+    "..bbb.....BBB...",
+    "..bbb.....BBBB..",
+    ".bbb.......BBB..",
+    ".bbb.......BBB..",
+    ".bbb........BBB.",
+    ".bbb........BBB.",
+    "WWW.........WWWW",
+    "WW..........WWWW",
+]
+FAR_LEG_PASSING = [  # passing: near leg carries the weight, far leg swings through
+    "....BBBBBBBB....",
+    ".....BBBBBB.....",
+    ".....BBBBBBb....",
+    ".....BBBBBBbb...",
+    ".....BBBBBBbb...",
+    ".....BBBBBBb....",
+    ".....BBBBBB.....",
+    "....bBBBBBB.....",
+    "...bbBBBBBB.....",
+    ".WWWbBBBBBB.....",
+    ".....WWWWWWWW...",
+    ".....WWWWWWWW...",
+]
+FAR_LEG_FORWARD = [  # contact: far foot lands in front
+    "....BBBBBBBB....",
+    "....BBBBBBbbb...",
+    "...BBBB..bbbb...",
+    "...BBB....bbb...",
+    "..BBB......bbb..",
+    "..BBB......bbb..",
+    ".BBB........bbb.",
+    ".BBB........bbb.",
+    ".BBB........bbb.",
+    ".BBB........bbb.",
     "WWWW........WWWW",
     "WWW.........WWWW",
+]
+NEAR_LEG_PASSING = [  # passing: far leg carries the weight, near leg swings through
+    "....BBBBBBBB....",
+    ".....bBBBBBB....",
+    ".....bbBBBBBB...",
+    ".....bbbBBBBB...",
+    ".....bbbBBBBB...",
+    ".....bbBBBBB....",
+    ".....bBBBBb.....",
+    "....BBBBbbb.....",
+    "...BBBbbbbb.....",
+    ".WWW.bbbbbb.....",
+    ".....WWWWWWWW...",
+    ".....WWWWWWWW...",
 ]
 frames = {
     "stand": HEAD + BODY + LEGS_TOGETHER,
     "talk": TALK_HEAD + BODY + LEGS_TOGETHER,
-    "walk_00": HEAD + BODY + LEGS_TOGETHER,
-    "walk_01": HEAD + BODY + LEGS_APART,
+    "walk_00": HEAD + BODY + NEAR_LEG_FORWARD,
+    "walk_01": HEAD + BODY + FAR_LEG_PASSING,
+    "walk_02": HEAD + BODY + FAR_LEG_FORWARD,
+    "walk_03": HEAD + BODY + NEAR_LEG_PASSING,
 }
 hero_pal = HERO + [(0, 0, 0)] * (16 - len(HERO))
 for name, rows in frames.items():

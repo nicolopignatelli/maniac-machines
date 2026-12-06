@@ -145,6 +145,37 @@ and draw the frames with values 1, 2, 3, ... (`save_bmp(..., ncolors=16)`).
 `walk`, `stand`, `talkStart`, `talkStop` — for directions `E W N S`.
 `flags = FLIP;` lets the engine mirror east-facing frames for west.
 
+### Walking: speed and animation
+
+Three settings decide how a walk looks, and they have to agree with each
+other:
+
+* **Frame rate.** `VAR_TIMER_NEXT` is how many 60 Hz ticks each game frame
+  lasts: 2 gives 30 frames a second, 4 (the default) gives 15.
+* **Walk speed.** `setActorWalkSpeed(x, y)` is how many pixels the actor moves
+  per frame, horizontally and vertically.
+* **Animation speed.** `setActorAnimSpeed(n)` makes the actor's costume show
+  the next picture of its current animation every *n* frames. The default, 0,
+  advances it on every frame, which is far too fast for a walk cycle at
+  30 frames a second: a two-picture cycle then swaps the legs 30 times a
+  second while the actor itself moves at a normal pace.
+
+Choose the animation speed so the feet keep pace with the ground. One cycle
+of the walk animation covers two steps; if the feet are *s* pixels apart in
+the stride pictures, a cycle should take `2s / x` frames, so
+
+    n = 2s / (x * pictures in the cycle)
+
+Knock Knock's hero has a four-picture cycle (near leg forward, far leg
+passing, far leg forward, near leg passing) with feet 12 px apart, walks 2 px
+a frame at 30 frames a second, and so uses `setActorAnimSpeed(3)`: a new
+picture every 3 frames, 10 a second. Four pictures per cycle is the useful
+minimum; with two, the legs only snap between together and apart.
+
+The animation speed applies to every animation of that actor, talking
+included. `initActor()` resets both speeds (walk speed to 8, 2; animation
+speed to 0), so set them after it.
+
 ### Walkboxes
 
 Actors walk inside boxes. `write_boxes(OUT / "street.box", [Box.rect(8, 166, 312, 196)])`
@@ -205,6 +236,9 @@ The full command and expectation list is in
 
 * `voice` is a ScummC keyword (it declares sounds); don't name an actor that.
 * Image sizes and object positions must be multiples of 8.
+* Legs a blur while the actor walks at a normal pace: no animation speed is
+  set, so the walk cycle advances every frame. See
+  [Walking](#walking-speed-and-animation).
 * Global scripts must live inside a `room` block; `local script` belongs to
   that room only.
 * Object and actor ids come from the linker; scripts use symbols, playtests

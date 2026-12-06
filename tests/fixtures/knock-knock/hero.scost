@@ -22,8 +22,10 @@ anim stand = {
 };
 
 anim walk = {
-    E = { body(walk_00, walk_01) LOOP }; W = { body(walk_00, walk_01) LOOP };
-    N = { body(walk_00, walk_01) LOOP }; S = { body(walk_00, walk_01) LOOP };
+    E = { body(walk_00, walk_01, walk_02, walk_03) LOOP };
+    W = { body(walk_00, walk_01, walk_02, walk_03) LOOP };
+    N = { body(walk_00, walk_01, walk_02, walk_03) LOOP };
+    S = { body(walk_00, walk_01, walk_02, walk_03) LOOP };
 };
 
 anim talkStart = {

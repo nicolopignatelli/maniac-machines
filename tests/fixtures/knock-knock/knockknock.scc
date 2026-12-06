@@ -137,7 +137,11 @@ room Street {
         setActorCostume(heroCost);
         setActorName("you");
         setActorTalkColor(15);
+        // 30 frames a second (VAR_TIMER_NEXT = 2), 2 px a frame: 60 px a
+        // second. One walk cycle covers 24 px (two 12 px steps), i.e. 12
+        // frames; with four poses that is a new pose every 3 frames.
         setActorWalkSpeed(2, 1);
+        setActorAnimSpeed(3);
         VAR_EGO = hero;
 
         egoPrintBegin();
