@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""maniac.playtest: expectations, field checks, engine warnings."""
+"""maniac.playtest: expectations, field checks, engine warnings, regions and
+marks, list operators."""
 
 import shlex
 import unittest
@@ -8,6 +9,7 @@ from fakes import SYMBOLS, ActorBridge, FakeBridge
 
 from maniac.game import Game
 from maniac.playtest import ExpectationFailed, Transcript, check_expect, field_value, strip_comment
+from maniac.symbols import Symbols
 
 
 class ExpectActorTest(unittest.TestCase):
@@ -128,6 +130,78 @@ class CommentTest(unittest.TestCase):
     def test_an_unclosed_quote_is_an_error(self):
         with self.assertRaisesRegex(ExpectationFailed, "cannot read the line"):
             strip_comment('expect said "oops')
+
+
+CLASSES = Symbols([
+    {"type": "room", "name": "Street", "id": 1},
+    {"type": "object", "name": "can", "id": 18, "room": "Street"},
+    {"type": "class", "name": "ClassUntouchable", "id": 32},
+])
+
+
+class ScreenBridge(FakeBridge):
+    """Answers `region` with a picture that changes when `step` runs."""
+
+    def __init__(self):
+        super().__init__(objects={18: "the can"})
+        self.objs[0]["classes"] = [5, 32]
+        self.frame = 0
+
+    def command(self, line):
+        self.sent.append(line)
+        if line == "events":
+            return {"events": []}
+        if line == "step":
+            self.frame += 1
+            return {}
+        if line.startswith("region "):
+            return {"pixels": 100, "layers": {"background": 90, "actor": 10}, "actors": {"1": 10},
+                    "brightness": {"mean": 40, "min": 0, "max": 200}, "digest": f"d{self.frame}"}
+        return super().command(line)
+
+
+class ClassNamesTest(unittest.TestCase):
+    def test_classes_are_named_by_their_symbol_else_their_number(self):
+        g = Game(ScreenBridge(), CLASSES)
+        self.assertEqual(g.state()["objects"][0]["class_names"], ["5", "ClassUntouchable"])
+
+    def test_has_and_lacks(self):
+        g = Game(ScreenBridge(), CLASSES)
+        self.assertIn("has ClassUntouchable",
+                      check_expect(g, ["object", "can", "class_names", "has", "ClassUntouchable"], [], []))
+        check_expect(g, ["object", "can", "classes", "has", "5"], [], [])
+        check_expect(g, ["object", "can", "classes", "lacks", "1"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "expected"):
+            check_expect(g, ["object", "can", "classes", "lacks", "32"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "needs a list"):
+            check_expect(g, ["object", "can", "name", "has", "can"], [], [])
+
+
+class RegionTest(unittest.TestCase):
+    def test_fields_of_a_region(self):
+        b = ScreenBridge()
+        g = Game(b, CLASSES)
+        self.assertIn("(10)", check_expect(g, ["region", "0", "0", "10", "10", "layers.actor", ">", "0"], [], []))
+        self.assertEqual(b.sent[-1], "region 0 0 10 10")
+        check_expect(g, ["region", "0", "0", "10", "10", "actors.1", "10"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "got 200"):
+            check_expect(g, ["region", "0", "0", "10", "10", "brightness.max", "<", "8"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "usage"):
+            check_expect(g, ["region", "0", "0", "brightness.max", "<", "8"], [], [])
+
+    def test_marked_regions_change_or_not(self):
+        b = ScreenBridge()
+        t = Transcript(Game(b, CLASSES))
+        t.mark(["sky", "0", "0", "320", "40"])
+        self.assertEqual(t.expect(["unchanged", "sky"]), "unchanged sky")
+        with self.assertRaisesRegex(ExpectationFailed, "to change"):
+            t.expect(["changed", "sky"])
+        b.command("step")
+        self.assertEqual(t.expect(["changed", "sky"]), "changed sky")
+        with self.assertRaisesRegex(ExpectationFailed, "marks: sky"):
+            t.expect(["changed", "sea"])
+        with self.assertRaisesRegex(ExpectationFailed, "usage: mark"):
+            t.mark(["sea", "0", "0"])
 
 
 if __name__ == "__main__":

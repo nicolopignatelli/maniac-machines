@@ -17,6 +17,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
+#include "common/hashmap.h"
 #include "common/system.h"
 #include "graphics/paletteman.h"
 #include "graphics/surface.h"
@@ -238,59 +239,164 @@ void AgentBridge::writeText(JsonWriter &w) const {
 	w.endArray().endObject();
 }
 
-bool AgentBridge::writePixel(JsonWriter &w, int sx, int sy, Common::String &err) const {
-	if (sx < 0 || sy < 0 || sx >= _vm->_screenWidth || sy >= _vm->_screenHeight) {
-		err = Common::String::format("(%d,%d) is off screen (%dx%d)", sx, sy, _vm->_screenWidth, _vm->_screenHeight);
-		return false;
+AgentBridge::Layer AgentBridge::layerAt(int sx, int sy, int &who, Common::Array<int> *tints) const {
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+	who = 0;
+	if (textAt(sx, sy))
+		return kLayerText;
+	if (sy < vs.topline || sy >= vs.topline + vs.h) {
+		for (int slot = 1; slot < _vm->_numVerbs; slot++) {
+			const VerbSlot &v = _vm->_verbs[slot];
+			if (v.verbid && v.curmode && !v.saveid && v.curRect.contains(sx, sy))
+				who = v.verbid;
+		}
+		return kLayerVerbs;
 	}
+	if (const Actor *a = actorAt(sx, sy, tints, 0)) {
+		who = a->_number;
+		return kLayerActor;
+	}
+	if ((who = objectAt(sx, sy)))
+		return kLayerObject;
+	return kLayerBackground;
+}
+
+static const char *const kLayerNames[] = {"background", "object", "actor", "text", "verbs"};
+
+// The screen as shown: a palette index (-1 on a true-colour screen) and the
+// colour of every pixel of a rectangle, read in one lock.
+static bool readScreen(int x, int y, int width, int height, Common::Array<int> &index, Common::Array<byte> &rgb,
+		Common::String &err) {
 	Graphics::Surface *s = g_system->lockScreen();
 	if (!s) {
 		err = "lockScreen failed";
 		return false;
 	}
-	int index = -1;
-	byte rgb[3] = {0, 0, 0};
-	if (s->format.bytesPerPixel == 1) {
-		index = *(const byte *)s->getBasePtr(sx, sy);
-		g_system->getPaletteManager()->grabPalette(rgb, index, 1);
-	} else {
-		uint32 c = s->format.bytesPerPixel == 2 ? *(const uint16 *)s->getBasePtr(sx, sy) : *(const uint32 *)s->getBasePtr(sx, sy);
-		s->format.colorToRGB(c, rgb[0], rgb[1], rgb[2]);
-	}
+	byte palette[256 * 3];
+	if (s->format.bytesPerPixel == 1)
+		g_system->getPaletteManager()->grabPalette(palette, 0, 256);
+	index.resize(width * height);
+	rgb.resize(width * height * 3);
+	for (int j = 0; j < height; j++)
+		for (int i = 0; i < width; i++) {
+			const int k = j * width + i;
+			byte *c = &rgb[3 * k];
+			if (s->format.bytesPerPixel == 1) {
+				index[k] = *(const byte *)s->getBasePtr(x + i, y + j);
+				memcpy(c, palette + 3 * index[k], 3);
+			} else {
+				const void *p = s->getBasePtr(x + i, y + j);
+				const uint32 v = s->format.bytesPerPixel == 2 ? *(const uint16 *)p : *(const uint32 *)p;
+				index[k] = -1;
+				s->format.colorToRGB(v, c[0], c[1], c[2]);
+			}
+		}
 	g_system->unlockScreen();
+	return true;
+}
 
-	w.field("x", sx).field("y", sy).field("index", index);
+bool AgentBridge::writePixel(JsonWriter &w, int sx, int sy, Common::String &err) const {
+	if (sx < 0 || sy < 0 || sx >= _vm->_screenWidth || sy >= _vm->_screenHeight) {
+		err = Common::String::format("(%d,%d) is off screen (%dx%d)", sx, sy, _vm->_screenWidth, _vm->_screenHeight);
+		return false;
+	}
+	Common::Array<int> index;
+	Common::Array<byte> rgb;
+	if (!readScreen(sx, sy, 1, 1, index, rgb, err))
+		return false;
+	w.field("x", sx).field("y", sy).field("index", index[0]);
 	w.key("rgb").beginArray().value((int)rgb[0]).value((int)rgb[1]).value((int)rgb[2]).endArray();
 
 	// Who drew it: the topmost layer at this point.
-	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
 	Common::Array<int> tints;
-	const bool inRoom = sy >= vs.topline && sy < vs.topline + vs.h;
-	if (textAt(sx, sy)) {
-		w.field("layer", "text");
-	} else if (!inRoom) {
-		w.field("layer", "verbs");
-		int verb = 0;
-		for (int slot = 1; slot < _vm->_numVerbs; slot++) {
-			const VerbSlot &v = _vm->_verbs[slot];
-			if (v.verbid && v.curmode && !v.saveid && v.curRect.contains(sx, sy))
-				verb = v.verbid;
-		}
-		if (verb)
-			w.field("verb", verb);
-	} else if (const Actor *a = actorAt(sx, sy, &tints, 0)) {
-		w.field("layer", "actor").field("actor", (int)a->_number);
-	} else if (int obj = objectAt(sx, sy)) {
-		w.field("layer", "object").field("object", obj);
-	} else {
-		w.field("layer", "background");
-	}
-	if (inRoom && !tints.empty()) {
+	int who;
+	const Layer layer = layerAt(sx, sy, who, &tints);
+	w.field("layer", kLayerNames[layer]);
+	if (layer == kLayerActor)
+		w.field("actor", who);
+	else if (layer == kLayerObject)
+		w.field("object", who);
+	else if (layer == kLayerVerbs && who)
+		w.field("verb", who);
+	if (!tints.empty()) {
 		w.key("tinted_by").beginArray();
 		for (uint k = 0; k < tints.size(); k++)
 			w.value(tints[k]);
 		w.endArray();
 	}
+	return true;
+}
+
+// Many pixels at once, for what changes many of them: fades (brightness),
+// colour cycling (the same indices showing other colours: the digest),
+// scrolling, actors and objects moving.
+bool AgentBridge::writeRegion(JsonWriter &w, int x, int y, int width, int height, Common::String &err) const {
+	if (width <= 0 || height <= 0 || x < 0 || y < 0 || x + width > _vm->_screenWidth || y + height > _vm->_screenHeight) {
+		err = Common::String::format("%dx%d at (%d,%d) is not on screen (%dx%d)", width, height, x, y,
+			_vm->_screenWidth, _vm->_screenHeight);
+		return false;
+	}
+	Common::Array<int> index;
+	Common::Array<byte> rgb;
+	if (!readScreen(x, y, width, height, index, rgb, err))
+		return false;
+
+	uint32 layers[kLayerCount] = {}, tinted = 0;
+	Common::Array<int> tints;
+	Common::HashMap<int, uint32> actors, objects;
+	uint32 indices[256] = {};
+	uint32 sum = 0;
+	int lo = 255, hi = 0;
+	uint64 digest = 14695981039346656037ULL; // FNV-1a over the colours shown, row by row
+	for (int j = 0; j < height; j++)
+		for (int i = 0; i < width; i++) {
+			const int k = j * width + i;
+			int who;
+			tints.clear();
+			const Layer layer = layerAt(x + i, y + j, who, &tints);
+			layers[layer]++;
+			if (!tints.empty())
+				tinted++;
+			if (layer == kLayerActor)
+				actors[who]++;
+			else if (layer == kLayerObject)
+				objects[who]++;
+			if (index[k] >= 0)
+				indices[index[k]]++;
+			const byte *c = &rgb[3 * k];
+			const int luma = (299 * c[0] + 587 * c[1] + 114 * c[2] + 500) / 1000;
+			sum += luma;
+			lo = MIN(lo, luma);
+			hi = MAX(hi, luma);
+			for (int b = 0; b < 3; b++) {
+				digest ^= c[b];
+				digest *= 1099511628211ULL;
+			}
+		}
+
+	const uint32 n = width * height;
+	w.field("x", x).field("y", y).field("w", width).field("h", height).field("pixels", n);
+	w.key("layers").beginObject();
+	for (int l = 0; l < kLayerCount; l++)
+		w.field(kLayerNames[l], layers[l]);
+	w.endObject().field("tinted", tinted);
+	// Keyed by number, in ascending order.
+	const Common::HashMap<int, uint32> *maps[] = {&actors, &objects};
+	const char *const mapNames[] = {"actors", "objects"};
+	for (int m = 0; m < 2; m++) {
+		w.key(mapNames[m]).beginObject();
+		for (int id = 0; id < _vm->_numGlobalObjects; id++)
+			if (maps[m]->contains(id))
+				w.field(Common::String::format("%d", id).c_str(), maps[m]->getVal(id));
+		w.endObject();
+	}
+	w.key("indices").beginObject();
+	for (int c = 0; c < 256; c++)
+		if (indices[c])
+			w.field(Common::String::format("%d", c).c_str(), indices[c]);
+	w.endObject();
+	w.key("brightness").beginObject().field("mean", (int)((sum + n / 2) / n)).field("min", lo).field("max", hi).endObject();
+	w.field("digest", Common::String::format("%08x%08x", (uint32)(digest >> 32), (uint32)digest));
 	return true;
 }
 

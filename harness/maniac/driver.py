@@ -17,6 +17,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import saves
 from .bridge import Bridge, BridgeError
 from .game import Game, declare_idle, translate
 from .session import Session
@@ -42,10 +43,13 @@ class Driver:
     def run(self, line: str) -> dict:
         """Execute one command line: names become numbers (maniac.game), and
         `screenshot [PATH]` also writes an upscaled copy; `choose TEXT`
-        clicks the dialogue line (any visible verb) showing TEXT."""
+        clicks the dialogue line (any visible verb) showing TEXT; `save NAME`
+        and `load NAME` name saves instead of numbering their slots."""
         toks = shlex.split(line)
         if toks and toks[0] == "choose":
             return self.choose(" ".join(toks[1:]))
+        if toks and toks[0] in ("save", "load"):
+            return self.save_or_load(toks[0], " ".join(toks[1:]))
         toks = translate(self.game, toks)
         if toks and toks[0] == "screenshot":
             return self.screenshot(Path(toks[1]) if len(toks) > 1 else None)
@@ -57,6 +61,32 @@ class Driver:
             offered = [v["name"] for v in self.game.state()["verbs"] if v["mode"] == "visible" and v["name"]]
             raise BridgeError(f"no visible line {text!r}; on screen: {offered}")
         return self.game.command(f"click_verb {shown[0]['id']}")
+
+    @property
+    def saves_dir(self) -> Path:
+        return Path(self.session.saves_dir) if self.session.saves_dir \
+            else saves.saves_dir(Path(self.session.game_dir))
+
+    def save_or_load(self, what: str, name: str) -> dict:
+        """Save under a name (replacing a save of that name), or load the save
+        of that name, in this build's saves (maniac.saves)."""
+        try:
+            if what == "save":
+                slot = saves.slot_for(self.saves_dir, name)
+                reply = self.game.command(shlex.join(["save", str(slot), name]))
+            else:
+                found = saves.find(self.saves_dir, name)
+                if found is None:
+                    older = saves.in_other_builds(Path(self.session.game_dir), name)
+                    known = [s.name for s in saves.list_saves(self.saves_dir)]
+                    raise BridgeError(f"no save {name!r} for this build of the game; saves: {known or 'none'}"
+                                      + (" (one from an earlier build exists, but this build can't load it)"
+                                         if older else ""))
+                reply = self.game.command(f"load {found.slot}")
+        except saves.SaveError as e:
+            raise BridgeError(str(e)) from None
+        reply["name"] = name
+        return reply
 
     def screenshot(self, path: Path | None = None) -> dict:
         """PATH.png upscaled for viewing, PATH@1x.png at native resolution;

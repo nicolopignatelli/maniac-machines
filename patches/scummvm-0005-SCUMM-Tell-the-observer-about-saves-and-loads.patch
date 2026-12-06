@@ -1,0 +1,57 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Sun, 6 Dec 2026 18:21:37 +0100
+Subject: [PATCH] SCUMM: Tell the observer about saves and loads
+
+A tool driving the engine from outside (Maniac Machines' agent bridge)
+saves and loads through the engine's own requests, the way the menu does,
+and needs the outcome: whether it worked and the file. The engine also
+shows a dialog about the outcome, which waits for a player; a tool that
+steps the engine frame by frame would wait forever.
+
+The observer now hears of every save and load, however it was asked for,
+and when it says it asked for one itself the engine shows no dialog.
+
+diff --git a/engines/scumm/observer.h b/engines/scumm/observer.h
+index b25f588c8a865ec33787c3f7c99868ec149bce55..ace27998ebd379bd47a082e29eff50f3f5d92cc1 100644
+--- a/engines/scumm/observer.h
++++ b/engines/scumm/observer.h
+@@ -23,6 +23,7 @@
+ #define SCUMM_OBSERVER_H
+ 
+ #include "common/scummsys.h"
++#include "common/str.h"
+ 
+ namespace Scumm {
+ 
+@@ -48,6 +49,13 @@ public:
+ 	virtual void onPrint(int slot, const byte *text) = 0;
+ 	/** A room has been entered. */
+ 	virtual void onRoomEntered(int room) = 0;
++	/**
++	 * A save (save true) or a load has been done, however it was asked for
++	 * (a script, the menu, the observer). Returns true if the observer asked
++	 * for it: the engine then shows no dialog about the outcome, which would
++	 * wait for a player.
++	 */
++	virtual bool onSaveLoad(bool save, int slot, bool success, const Common::String &file) = 0;
+ };
+ 
+ /**
+diff --git a/engines/scumm/scumm.cpp b/engines/scumm/scumm.cpp
+index fb4759dec271468218950cd5603f91d8091a5fd5..ef99e5bfed3e2468886a6966ad2abdceb5d4d75a 100644
+--- a/engines/scumm/scumm.cpp
++++ b/engines/scumm/scumm.cpp
+@@ -3503,7 +3503,11 @@ void ScummEngine::scummLoop_handleSaveLoad() {
+ 		if (_game.version == 6 && VAR_POST_SAVELOAD_SCRIPT != 0xFF && _currentRoom != 0)
+ 			runScript(VAR(VAR_POST_SAVELOAD_SCRIPT), 0, 0, nullptr);
+ 
+-		if (!success) {
++		const bool observerAsked = _observer &&
++			_observer->onSaveLoad(_saveLoadFlag == 1, _saveLoadSlot, success, filename);
++		if (observerAsked) {
++			// The observer reports the outcome itself.
++		} else if (!success) {
+ 			Common::U32String buf = Common::U32String::format(errMsg, filename.c_str());
+ 
+ 			GUI::MessageDialog dialog(buf);

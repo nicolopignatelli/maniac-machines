@@ -23,8 +23,8 @@ their story.py imports), the playtest language (maniac.playtest) and the
 # module -> layer, and which layers each layer may import from
 LAYERS = {
     "__main__": "cli",
-    "session": "runtime", "bridge": "runtime", "game": "runtime", "driver": "runtime",
-    "playtest": "runtime", "summary": "runtime",
+    "session": "runtime", "saves": "runtime", "bridge": "runtime", "game": "runtime",
+    "driver": "runtime", "playtest": "runtime", "summary": "runtime",
     "build": "build", "storyc": "build",
     "assets": "authoring", "charset": "authoring", "scene": "authoring", "story": "authoring",
     "toolchain": "base", "symbols": "base",

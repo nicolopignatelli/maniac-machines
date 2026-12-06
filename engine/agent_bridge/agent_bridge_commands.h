@@ -25,8 +25,8 @@
  *
  * Arguments, space separated: NAME:kind is required, [NAME:kind] optional,
  * [word] an optional literal word. Kinds: int; object, verb, var, bitvar
- * (numbers the harness can also take as names); path; key; or a|b|c, one of
- * those words.
+ * (numbers the harness can also take as names); path; key; text (quote it
+ * if it has spaces); or a|b|c, one of those words.
  */
 
 BRIDGE_COMMAND(ping, cmdPing, "", "pong", "Checks the connection.")
@@ -45,6 +45,7 @@ BRIDGE_COMMAND(scripts, cmdScripts, "", "scripts", "Running script slots.")
 BRIDGE_COMMAND(events, cmdEvents, "", "events", "Drains the event log: talk, print, room, warning.")
 BRIDGE_COMMAND(text, cmdText, "", "text", "Text in the room view.")
 BRIDGE_COMMAND(pixel, cmdPixel, "X:int Y:int", "x y index rgb layer", "What is on screen at a point (screen coordinates) and the layer that drew it.")
+BRIDGE_COMMAND(region, cmdRegion, "X:int Y:int W:int H:int", "x y w h pixels layers tinted actors objects indices brightness digest", "What is on screen in a rectangle (screen coordinates): pixels per layer, tinted by translucent actors, per actor, object and palette index; brightness, and a digest of the colours shown.")
 BRIDGE_COMMAND(palette, cmdPalette, "", "palette shadow", "The colours in use, and the shadow table.")
 BRIDGE_COMMAND(screenshot, cmdScreenshot, "PATH:path", "path", "Writes the current frame as an RGB PNG at native resolution (no cursor).")
 BRIDGE_COMMAND(mouse, cmdMouse, "X:int Y:int", "x y", "Queues a pointer move (screen coordinates).")
@@ -58,3 +59,5 @@ BRIDGE_COMMAND(setvar, cmdSetVar, "N:var V:int", "var value", "Sets a global var
 BRIDGE_COMMAND(bitvar, cmdBitVar, "N:bitvar", "bitvar value", "Reads a bit variable.")
 BRIDGE_COMMAND(setbitvar, cmdSetBitVar, "N:bitvar V:int", "bitvar value", "Sets a bit variable.")
 BRIDGE_COMMAND(seed, cmdSeed, "N:int", "seed", "Reseeds the engine's random numbers.")
+BRIDGE_COMMAND(save, cmdSave, "SLOT:int [NAME:text]", "slot file", "Saves the game in a slot (1-99) at the next frame, the way the engine's menu does; NAME is its description.")
+BRIDGE_COMMAND(load, cmdLoad, "SLOT:int", "slot file", "Loads the game saved in a slot at the next frame. Queued input is dropped.")

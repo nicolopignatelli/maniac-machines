@@ -65,7 +65,7 @@ struct BridgeArgs {
 };
 
 /** The protocol version, sent in `hello` and `help`; clients check it. */
-enum { kBridgeProtocol = 2 };
+enum { kBridgeProtocol = 3 };
 
 class AgentBridge : public EngineObserver {
 public:
@@ -85,12 +85,13 @@ public:
 	void onTalk(int actor, const byte *text) override;
 	void onPrint(int slot, const byte *text) override;
 	void onRoomEntered(int room) override;
+	bool onSaveLoad(bool save, int slot, bool success, const Common::String &file) override;
 
 	void onWarning(const char *msg);
 	void onFatalError(const char *msg);
 
 private:
-	enum Pending { kPendingNone, kPendingStep, kPendingIdle };
+	enum Pending { kPendingNone, kPendingStep, kPendingIdle, kPendingSaveLoad };
 
 	AgentBridge(ScummEngine *vm, int listenFd, const Common::String &path, bool stepped);
 
@@ -102,6 +103,8 @@ private:
 	/** "convention", or "var N" / "bitvar N": what isIdle() goes by. */
 	Common::String idleSource() const;
 	Actor *ego() const;
+	/** Forget what earlier draws put on screen (a game was loaded). */
+	void forgetDraws();
 
 	// bridge_transport.cpp
 	void acceptClient(int timeoutMs);
@@ -140,6 +143,8 @@ private:
 	void writeInventory(JsonWriter &w) const;
 	void writeScripts(JsonWriter &w) const;
 	Common::String objectName(int obj) const;
+	/** The classes (1-32) an object or actor is in, as an array. */
+	void writeClasses(JsonWriter &w, int obj) const;
 
 	// bridge_screen.cpp: what is on screen, layer by layer (screen coordinates)
 	bool actorDrawn(const Actor *a) const;
@@ -153,7 +158,11 @@ private:
 	int objectAt(int sx, int sy) const;
 	void writeActorDraw(JsonWriter &w, const Actor *a) const;
 	void writeText(JsonWriter &w) const;
+	enum Layer { kLayerBackground, kLayerObject, kLayerActor, kLayerText, kLayerVerbs, kLayerCount };
+	/** The topmost layer at an on-screen point; `who` is its actor, object or verb (0 if none). */
+	Layer layerAt(int sx, int sy, int &who, Common::Array<int> *tints) const;
 	bool writePixel(JsonWriter &w, int sx, int sy, Common::String &err) const;
+	bool writeRegion(JsonWriter &w, int x, int y, int width, int height, Common::String &err) const;
 	void writePalette(JsonWriter &w) const;
 
 	// bridge_input.cpp
@@ -180,6 +189,12 @@ private:
 	/** A game variable that says when the game waits for the player, or -1 (the convention). */
 	int _idleVar = -1;
 	bool _idleVarIsBit = false;
+
+	/** A save or load the bridge asked for: 1 save, 2 load, 0 none; then its outcome. */
+	int _saveLoadAsked = 0;
+	int _saveLoadSlot = 0;
+	bool _saveLoadDone = false, _saveLoadOk = false;
+	Common::String _saveLoadFile;
 
 	Common::Array<Common::String> _events;
 	/** Injected input, one action (e.g. move+press+release) released per frame. */

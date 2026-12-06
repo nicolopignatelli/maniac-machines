@@ -7,6 +7,7 @@
   maniac do CMD [CMD ...]                         send bridge commands (one per arg)
   maniac look [--shot]                            compact summary of the state and what is drawn
   maniac play SCRIPT [--keep-going]               run a playtest script
+  maniac saves [GAME_DIR]                         the saves of a built game (default: the session's)
   maniac log [-n N]                               tail the engine log
   maniac stop                                     end the session
 
@@ -20,7 +21,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import story
+from . import saves, story
 from .bridge import BridgeError, EngineFatal
 from .build import BuildError, build
 from .driver import SHOT_SCALE, drive
@@ -59,6 +60,9 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("script", type=Path)
     sp.add_argument("--keep-going", action="store_true")
 
+    sp = sub.add_parser("saves", help="list a built game's saves, for its current build")
+    sp.add_argument("game_dir", type=Path, nargs="?", help="compiled game data (default: the session's game)")
+
     sp = sub.add_parser("log", help="tail the engine log")
     sp.add_argument("-n", type=int, default=40)
 
@@ -84,6 +88,17 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if a.cmd == "stop":
             stop_current()
+            return 0
+        if a.cmd == "saves":
+            game_dir = (a.game_dir or Path(Session.load().game_dir)).resolve()
+            if not has_game_data(game_dir):
+                raise SystemExit(f"{game_dir}: no compiled game (build it, or give its build directory)")
+            here = saves.saves_dir(game_dir)
+            listed = saves.list_saves(here) if here.is_dir() else []
+            others = [d for d in (game_dir / "saves").glob("*") if d.is_dir() and d != here]
+            print(json.dumps({"ok": True, "build": here.name, "dir": str(here),
+                              "saves": [{"slot": x.slot, "name": x.name} for x in listed],
+                              "older_builds": len(others)}))
             return 0
         s = Session.load()
         if a.cmd == "log":

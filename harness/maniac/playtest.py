@@ -7,10 +7,16 @@ by number, by their symbol in the sources or by the name the player sees (see
 maniac.game).
 
 Field checks (`expect actor|verb|object REF ...`, `expect pixel X Y ...`,
-`expect text ...`, `expect game ...` for the whole state) take any field of the bridge's state for that thing; a
-dotted path reaches inside (`drawn.hidden`, `rect.0`). The value is compared
-as text, ignoring case, unless an operator comes first:
-`expect actor hero drawn.hidden > 0`. Operators: == != < <= > >=.
+`expect region X Y W H ...`, `expect text ...`, `expect game ...` for the
+whole state) take any field of the bridge's state for that thing; a dotted
+path reaches inside (`drawn.hidden`, `rect.0`, `layers.actor`). The value is
+compared as text, ignoring case, unless an operator comes first:
+`expect actor hero drawn.hidden > 0`. Operators: == != < <= > >=, and `has`
+and `lacks` for lists (`expect object can class_names has ClassUntouchable`).
+
+`mark NAME X Y W H` remembers what a screen rectangle shows; `expect changed
+NAME` (or `unchanged`) later compares it with what it shows then: the
+colours shown, so a palette change counts.
 
 `wait_until MAX_FRAMES EXPECTATION` runs the game a frame at a time until the
 expectation holds (`wait_until 600 object door state 1`), and fails if it
@@ -32,7 +38,7 @@ from .driver import Driver
 from .game import Game
 
 OPS = {"==": operator.eq, "!=": operator.ne, "<": operator.lt, "<=": operator.le,
-       ">": operator.gt, ">=": operator.ge}
+       ">": operator.gt, ">=": operator.ge, "has": None, "lacks": None}
 
 
 class ExpectationFailed(Exception):
@@ -71,11 +77,21 @@ def _number(text: str) -> float | None:
         return None
 
 
+def _same(got: str, want: str) -> bool:
+    a, b = _number(got), _number(want)
+    return (a == b) if a is not None and b is not None else got.strip().lower() == want.strip().lower()
+
+
 def _check_field(what: str, item: dict, path: str, op: str, want: str) -> str:
     value = field_value(item, path)
     got = value if isinstance(value, str) else json.dumps(value)  # true/false/null as in the protocol
     a, b = _number(got), _number(want)
-    if op == "==" or op == "!=":
+    if op in ("has", "lacks"):
+        if not isinstance(value, list):
+            raise ExpectationFailed(f"{what} {path} is {got}: {op} needs a list")
+        found = any(_same(v if isinstance(v, str) else json.dumps(v), want) for v in value)
+        ok = found == (op == "has")
+    elif op == "==" or op == "!=":
         same = (a == b) if a is not None and b is not None else got.strip().lower() == want.strip().lower()
         ok = same if op == "==" else not same
     elif a is None or b is None:
@@ -163,6 +179,13 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
         _, field, op, want = _condition(args[3:], "pixel X Y FIELD [OP] VALUE", ref_needed=False)
         item = g.command(f"pixel {int(args[1])} {int(args[2])}")
         return _check_field(f"pixel {args[1]} {args[2]}", item, field, op, want)
+    if kind == "region":
+        # expect region X Y W H FIELD [OP] VALUE   (screen coordinates)
+        if len(args) < 7 or not all(a.lstrip("-").isdigit() for a in args[1:5]):
+            raise ExpectationFailed("usage: expect region X Y W H FIELD [OP] VALUE")
+        _, field, op, want = _condition(args[5:], "region X Y W H FIELD [OP] VALUE", ref_needed=False)
+        item = g.command("region " + " ".join(args[1:5]))
+        return _check_field("region " + " ".join(args[1:5]), item, field, op, want)
     if kind == "game":
         # expect game FIELD [OP] VALUE   (any field of the whole state: flags.idle, room_name, ...)
         _, field, op, want = _condition(args[1:], "game FIELD [OP] VALUE", ref_needed=False)
@@ -171,8 +194,9 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
         # expect text FIELD [OP] VALUE   (text drawn in the room view)
         _, field, op, want = _condition(args[1:], "text FIELD [OP] VALUE", ref_needed=False)
         return _check_field("text", g.state()["text"], field, op, want)
-    raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, printed, "
-                            "state, offered, not_offered, actor, verb, object, pixel, text, game, idle, warned)")
+    raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, "
+                            "printed, state, offered, not_offered, actor, verb, object, pixel, region, text, game, "
+                            "idle, warned, changed, unchanged)")
 
 
 class Transcript:
@@ -185,6 +209,15 @@ class Transcript:
         # Engine warnings: [text, script line, expected by an `expect warned`]
         self.warnings: list[list] = []
         self.line = 0
+        # `mark NAME X Y W H`: the rectangle and the digest of what it showed
+        self.marks: dict[str, tuple[str, str]] = {}
+
+    def mark(self, args: list[str]) -> str:
+        if len(args) != 5 or not all(a.lstrip("-").isdigit() for a in args[1:]):
+            raise ExpectationFailed("usage: mark NAME X Y W H")
+        rect = " ".join(args[1:])
+        self.marks[args[0]] = (rect, self.g.command(f"region {rect}")["digest"])
+        return f"mark {args[0]} (region {rect})"
 
     def update(self) -> None:
         for e in self.g.command("events")["events"]:
@@ -206,6 +239,16 @@ class Transcript:
             for w in hits:
                 w[2] = True
             return f"warned {want!r}"
+        if args[:1] in (["changed"], ["unchanged"]):
+            if len(args) != 2 or args[1] not in self.marks:
+                raise ExpectationFailed(f"usage: expect {args[0]} NAME, after `mark NAME X Y W H`; marks: "
+                                        f"{', '.join(self.marks) or 'none'}")
+            rect, before = self.marks[args[1]]
+            changed = self.g.command(f"region {rect}")["digest"] != before
+            if changed != (args[0] == "changed"):
+                raise ExpectationFailed(f"expected {args[1]} (region {rect}) "
+                                        f"{'to change' if args[0] == 'changed' else 'not to change'}")
+            return f"{args[0]} {args[1]}"
         return check_expect(self.g, args, self.said, self.printed)
 
     def unexpected_warnings(self) -> list[str]:
@@ -254,6 +297,8 @@ def play(d: Driver, script: Path, keep_going: bool = False) -> int:
             if line.startswith("expect "):
                 msg = t.expect(shlex.split(line)[1:])
                 print(f"{script.name}:{n}: ok   expect {msg}")
+            elif line.startswith("mark "):
+                print(f"{script.name}:{n}: ok   {t.mark(shlex.split(line)[1:])}")
             elif line.startswith("wait_until "):
                 args = shlex.split(line)[1:]
                 if len(args) < 2 or not args[0].isdigit():

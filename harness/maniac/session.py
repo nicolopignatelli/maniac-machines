@@ -12,6 +12,7 @@ import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
+from . import saves
 from .bridge import Bridge, BridgeError
 from .toolchain import ROOT, tool
 
@@ -28,6 +29,7 @@ class Session:
     run_dir: str
     headless: bool
     started: float
+    saves_dir: str = ""  # where the engine saves (maniac.saves)
 
     @property
     def run(self) -> Path:
@@ -97,7 +99,8 @@ def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid:
     RUNS.mkdir(exist_ok=True)
     run = RUNS / time.strftime("%Y%m%d-%H%M%S")
     run.mkdir()
-    (run / "saves").mkdir()
+    saves_dir = saves.saves_dir(game_dir)
+    saves_dir.mkdir(parents=True, exist_ok=True)
     if CURRENT.is_symlink() or CURRENT.exists():
         CURRENT.unlink()
     CURRENT.symlink_to(run.name)
@@ -108,13 +111,13 @@ def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid:
         "autosave_period": "0",
         "fullscreen": "false",
         "aspect_ratio": "false",
-        "savepath": str(run / "saves"),
+        "savepath": str(saves_dir),
     }
     if headless:
         # Software surfaces work with SDL's dummy video driver; without vsync
         # stepped frames run as fast as the CPU allows.
         general.update(gfx_mode="surfacesdl", vsync="false")
-    target = {
+    target = {  # the target's name, saves.TARGET, names the save files
         "engineid": "scumm",
         "gameid": gameid,
         "path": str(game_dir),
@@ -122,7 +125,7 @@ def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid:
     }
     ini.write_text(
         "[scummvm]\n" + "".join(f"{k}={v}\n" for k, v in general.items())
-        + "\n[maniac]\n" + "".join(f"{k}={v}\n" for k, v in target.items())
+        + f"\n[{saves.TARGET}]\n" + "".join(f"{k}={v}\n" for k, v in target.items())
     )
 
     # Unix socket paths are capped (104 bytes on macOS, 108 on Linux), so
@@ -141,12 +144,12 @@ def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid:
 
     log = open(run / "engine.log", "wb")
     proc = subprocess.Popen(
-        [str(tool(engine())), f"--config={ini}", "maniac"],
+        [str(tool(engine())), f"--config={ini}", saves.TARGET],
         env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
         start_new_session=True,
     )
     s = Session(pid=proc.pid, socket=sock, game_dir=str(game_dir), gameid=gameid,
-                run_dir=str(run), headless=headless, started=time.time())
+                run_dir=str(run), headless=headless, started=time.time(), saves_dir=str(saves_dir))
     s.save()
 
     deadline = time.time() + 20

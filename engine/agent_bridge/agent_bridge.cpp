@@ -184,6 +184,26 @@ void AgentBridge::frameBoundary() {
 				letFrameRun();
 				return;
 			}
+		} else if (_pending == kPendingSaveLoad) {
+			// The engine saves or loads during the frame after the request
+			// (scummLoop_handleSaveLoad) and tells us in onSaveLoad.
+			if (_saveLoadDone || _budget <= 0) {
+				_pending = kPendingNone;
+				const char *what = _saveLoadAsked == 1 ? "save" : "load";
+				_saveLoadAsked = 0;
+				if (!_saveLoadDone) {
+					replyError(Common::String::format("the engine did not %s slot %d", what, _saveLoadSlot));
+				} else if (!_saveLoadOk) {
+					replyError(Common::String::format("could not %s slot %d (%s)", what, _saveLoadSlot, _saveLoadFile.c_str()));
+				} else {
+					JsonWriter w;
+					reply(w.beginObject().field("slot", _saveLoadSlot).field("file", _saveLoadFile).endObject());
+				}
+			} else {
+				_budget--;
+				letFrameRun();
+				return;
+			}
 		}
 
 		bool waitForInput = _stepped;
@@ -295,6 +315,36 @@ void AgentBridge::onRoomEntered(int room) {
 	JsonWriter w;
 	w.beginObject().field("type", "room").field("frame", _frame).field("room", room).endObject();
 	pushEvent(w);
+}
+
+// Every save and load, whoever asked for it (a script, the menu, a player's
+// key, the bridge): an event, and after a load, nothing drawn before it is on
+// screen any more.
+bool AgentBridge::onSaveLoad(bool save, int slot, bool success, const Common::String &file) {
+	if (!save && success) {
+		forgetDraws();
+		_inputQueue.clear();
+		_idleStreak = 0;
+	}
+	JsonWriter w;
+	w.beginObject().field("type", save ? "save" : "load").field("frame", _frame).field("slot", slot)
+		.field("ok", success).field("file", file).endObject();
+	pushEvent(w);
+	const bool asked = _saveLoadAsked == (save ? 1 : 2) && slot == _saveLoadSlot && !_saveLoadDone;
+	if (asked) {
+		_saveLoadDone = true;
+		_saveLoadOk = success;
+		_saveLoadFile = file;
+	}
+	return asked;
+}
+
+void AgentBridge::forgetDraws() {
+	for (int i = 1; i < _vm->_numActors; i++)
+		_vm->_actors[i]->_drawTrace.clear();
+	_vm->_objectDrawTrace.clear();
+	_vm->_textGlyphTrace.clear();
+	_textMaskFrame = 0xFFFFFFFF;
 }
 
 void AgentBridge::onWarning(const char *msg) {

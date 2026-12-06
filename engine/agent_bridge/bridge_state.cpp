@@ -31,6 +31,16 @@
 
 namespace Scumm {
 
+void AgentBridge::writeClasses(JsonWriter &w, int obj) const {
+	// Actors and objects share the engine's class table, numbered alike.
+	w.beginArray();
+	if (obj > 0 && obj < _vm->_numGlobalObjects)
+		for (int cls = 1; cls <= 32; cls++)
+			if (_vm->_classData[obj] & (1u << (cls - 1)))
+				w.value(cls);
+	w.endArray();
+}
+
 Common::String AgentBridge::objectName(int obj) const {
 	return scummTextToPlain(_vm->getObjOrActorName(obj));
 }
@@ -54,7 +64,9 @@ void AgentBridge::writeActors(JsonWriter &w) const {
 			.field("visible", a->_visible);
 		w.key("scale").beginArray().value((int)a->_scalex).value((int)a->_scaley).endArray();
 		w.field("elevation", a->getElevation()).field("shadow", (int)a->_shadowMode)
-			.field("anim_speed", a->getAnimSpeed()).key("drawn");
+			.field("anim_speed", a->getAnimSpeed()).key("classes");
+		writeClasses(w, i);
+		w.key("drawn");
 		writeActorDraw(w, a);
 		w.endObject();
 	}
@@ -79,9 +91,9 @@ void AgentBridge::writeObjects(JsonWriter &w) const {
 		w.key("screen").beginArray().value(od.x_pos - vs.xstart).value(od.y_pos + vs.topline)
 			.value((int)od.width).value((int)od.height).endArray();
 		w.key("walk").beginArray().value(wx).value(wy).endArray();
-		w.field("untouchable", _vm->getClass(od.obj_nr, kObjectClassUntouchable))
-			.field("parent", (int)od.parent).field("drawn", objectDrawn(i))
-			.endObject();
+		w.field("untouchable", _vm->getClass(od.obj_nr, kObjectClassUntouchable)).key("classes");
+		writeClasses(w, od.obj_nr);
+		w.field("parent", (int)od.parent).field("drawn", objectDrawn(i)).endObject();
 	}
 	w.endArray();
 }
@@ -131,7 +143,9 @@ void AgentBridge::writeInventory(JsonWriter &w) const {
 			continue;
 		const int owner = _vm->getOwner(obj);
 		w.beginObject().field("id", obj).field("name", objectName(obj)).field("owner", owner)
-			.field("ego", owner == egoId).endObject();
+			.field("ego", owner == egoId).key("classes");
+		writeClasses(w, obj);
+		w.endObject();
 	}
 	w.endArray();
 }

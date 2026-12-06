@@ -94,6 +94,19 @@ def charset_command(name: str, dirs: list[Path]) -> list[str]:
     return [str(BIN / "char"), "-ochar", str(dirs[0] / f"{name}.char"), "-ibmp", str(bmp)]
 
 
+def clean_out_dir(out_dir: Path) -> None:
+    """Remove a previous build, except its saves/: saves outlive rebuilds,
+    and a rebuild that leaves the game data as it was can still load them
+    (maniac.saves)."""
+    for f in out_dir.iterdir():
+        if f.name == "saves":
+            continue
+        if f.is_dir() and not f.is_symlink():
+            shutil.rmtree(f)
+        else:
+            f.unlink()
+
+
 def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> BuildResult:
     game_dir = game_dir.resolve()
     sources = sorted(game_dir.glob("*.scc"))
@@ -101,9 +114,9 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
     if not sources and not story.is_file():
         raise BuildError("scan", [], f"no story.py and no .scc files in {game_dir}")
     out_dir = (out_dir or default_out_dir(game_dir)).resolve()
-    if clean and out_dir.exists():
-        shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
+    if clean:
+        clean_out_dir(out_dir)
     res = BuildResult(game_dir, out_dir)
     env = dict(os.environ, PYTHONPATH=str(HARNESS))
 

@@ -91,8 +91,20 @@ zombie, which the harness takes for a running engine.
 The container's `toolchain/`, `build/` and `runs/` are Docker volumes, one
 set per architecture (`docker volume ls | grep maniac-machines`), so they
 don't replace the host's; downloads in `.cache/` are shared. On a Mac with
-Apple Silicon the container runs aarch64 natively. Run the tests on Linux
-after changing `tools/bootstrap`, `deps.lock` or the engine.
+Apple Silicon the container runs aarch64 natively.
+
+What differs between the platforms is the bootstrap (other binaries, other
+host requirements), the compiler (gcc on Linux, clang on macOS; the bridge
+is built with `-Werror`, and each warns about different things) and SDL's
+drivers. The harness and the games behave the same. So run the tests on
+Linux after changing `tools/bootstrap`, `deps.lock`, a patch or the bridge,
+not after every change. aarch64 is enough for that: x86_64 runs the same
+code with its own binaries in `deps.lock`, and emulating it takes about an
+hour, so it is tested only now and then.
+
+A new or changed patch reaches a tree only when it is unpacked again: run
+`tools/linux tools/bootstrap --reset scummvm` (or `scummc`), as on any
+machine whose tree predates the patch.
 
 ## Bootstrap
 

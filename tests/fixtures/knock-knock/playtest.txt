@@ -31,11 +31,16 @@ expect idle
 expect actor hero drawn.limbs.0.1 0     # standing
 expect actor hero drawn.visible 300     # all of him: nothing in front
 expect text pixels 0                    # his line is gone
+mark street 0 0 320 144                 # nothing moves while he waits...
+step 30
+expect unchanged street                 # ...so the picture stays the same
 
 # The lamp's light: a translucent actor that relights what is under it.
 expect actor light drawn.translucent true
 expect pixel 80 152 tinted_by_symbols.0 light   # the pavement under the lamp is lit
 expect pixel 30 152 rgb.0 88            # out of the light: the pavement as painted
+expect actor light class_names has ClassUntouchable   # the pointer goes through it
+expect region 64 144 64 31 tinted > 0   # the pool of light on the pavement
 
 # The verbs, under the room, and the sentence line above them.
 expect verb WalkTo mode visible
@@ -70,6 +75,7 @@ expect pixel 96 146 layer actor         # now he covers the pole
 expect pixel 96 146 tinted_by_symbols.0 light   # standing in the light, he is lit
 expect actor hero drawn.visible 300     # light doesn't hide him
 
+mark door 208 80 32 56                  # the door, closed
 click_verb Use
 click_object door
 wait_until 600 said "Knock knock."
@@ -77,6 +83,8 @@ expect text pixels > 0                  # the line is on screen...
 expect text colors.1 15                 # ...in the hero's talk colour
 wait_until 600 object door state_name open
 expect object door drawn true
+expect changed door
+expect region 208 80 32 56 layers.object > 0
 wait_idle 5000                          # the rest of the cutscene
 expect said "Who's there?"
 expect said "remember it over soup"

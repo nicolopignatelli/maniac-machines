@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 from maniac.assets import Box, Palette, save_bmp, write_boxes
-from maniac.build import BuildError, add_states, build, charset_command
+from maniac.build import BuildError, add_states, build, charset_command, clean_out_dir
 from maniac.symbols import Symbols
 from maniac.toolchain import TOOLCHAIN
 from scumm_formats import read_index
@@ -135,3 +135,17 @@ class BuildErrorsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CleanOutDirTest(unittest.TestCase):
+    def test_a_rebuild_keeps_the_saves(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = Path(d)
+            (out / "scummc6.000").write_bytes(b"old")
+            (out / "rooms").mkdir()
+            (out / "rooms" / "a.bmp").write_bytes(b"")
+            (out / "saves" / "abc").mkdir(parents=True)
+            (out / "saves" / "abc" / "maniac.s01").write_bytes(b"save")
+            clean_out_dir(out)
+            self.assertEqual(sorted(p.name for p in out.iterdir()), ["saves"])
+            self.assertEqual((out / "saves" / "abc" / "maniac.s01").read_bytes(), b"save")

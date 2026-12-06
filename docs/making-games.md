@@ -63,6 +63,8 @@ tools/maniac start path/to/my-game         # (re)build and launch headless, fram
 tools/maniac look                          # the state, what is drawn, new events
 tools/maniac do "click_verb Use" "click_object door" "wait_idle 5000"
 tools/maniac play path/to/my-game/playtest.txt
+tools/maniac do "save puzzle" ... "load puzzle"   # named saves of this build
+tools/maniac saves                         # the saves of the session's game
 tools/maniac log                           # the engine's output (-n N lines)
 tools/maniac stop
 ```
@@ -83,6 +85,12 @@ tools/maniac stop
   playtests; screenshots are for judging how the art looks.
 * `play` replays a playtest and exits 0 when everything holds (`--keep-going`
   reports every failure instead of stopping at the first).
+* `save NAME` and `load NAME` (in `do` and playtests) save the game under a
+  name and go back to it, to try both sides of a choice. Saves are kept with
+  the built game, but only for that build: after changing the story, a save
+  from before can't be loaded (the game data it refers to changed), so get
+  back to a point by replaying a playtest. See
+  [Saves](bridge-protocol.md#saves).
 
 ## 4. The story
 
@@ -550,9 +558,13 @@ at the beginning of a word, outside quotes; quote arguments with spaces.
 * `offered TEXT`, `not_offered TEXT`: a dialogue line (any visible verb)
   shows TEXT, or none does. `choose TEXT` clicks it.
 * `actor`, `verb`, `object REF FIELD [OP] VALUE`, `pixel X Y FIELD ...`,
-  `text FIELD ...`, `game FIELD ...` (the whole state): any field of what the
-  bridge reports, a dotted path reaching inside (`drawn.hidden`, `rect.1`),
-  compared as text or with `== != < <= > >=`.
+  `region X Y W H FIELD ...`, `text FIELD ...`, `game FIELD ...` (the whole
+  state): any field of what the bridge reports, a dotted path reaching
+  inside (`drawn.hidden`, `rect.1`), compared as text or with `== != < <= >
+  >=`, or `has` and `lacks` for a list (`expect object can class_names has
+  ClassUntouchable`).
+* `mark NAME X Y W H`, then `expect changed NAME` or `expect unchanged
+  NAME`: whether a rectangle of the screen shows something else now.
 * `warned TEXT`: the engine warned. Any engine warning no `expect warned`
   accounts for fails the playtest.
 * `wait_until MAX EXPECTATION` runs the game a frame at a time until the
@@ -561,8 +573,10 @@ at the beginning of a word, outside quotes; quote arguments with spaces.
 **Rendering.** What the engine drew is part of the state, so rendering is
 asserted like anything else: whether scenery hides an actor (`expect actor
 hero drawn.hidden > 0`), which pose it shows (`drawn.limbs`), which layer is
-on top at a point (`expect pixel X Y layer background`), where text is and
-in which colours (`expect text ...`). See
+on top at a point (`expect pixel X Y layer background`), what a whole
+rectangle shows (`expect region 0 0 320 144 brightness.max < 8`: pixels per
+layer, actor and colour, brightness), where text is and in which colours
+(`expect text ...`). See
 [What is on screen](bridge-protocol.md#what-is-on-screen).
 
 The full command and expectation reference is in

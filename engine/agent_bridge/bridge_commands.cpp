@@ -472,6 +472,52 @@ void AgentBridge::cmdSetBitVar(const BridgeArgs &a) {
 	replyBitVar(n);
 }
 
+void AgentBridge::cmdRegion(const BridgeArgs &a) {
+	Common::String err;
+	JsonWriter w;
+	w.beginObject();
+	if (writeRegion(w, a.num(0), a.num(1), a.num(2), a.num(3), err))
+		reply(w.endObject());
+	else
+		replyError(err);
+}
+
+// Save and load go through the engine's own requests, as its menu does, and
+// complete during the next frame; frameBoundary() replies then.
+static const int kMaxSaveSlot = 99; // 0 is the engine's autosave, 100 its temporary state
+
+void AgentBridge::cmdSave(const BridgeArgs &a) {
+	const int slot = a.num(0);
+	if (slot < 1 || slot > kMaxSaveSlot) {
+		replyError(Common::String::format("slot %d: slots are 1-%d", slot, kMaxSaveSlot));
+		return;
+	}
+	if (a.str(1).size() >= 32) {
+		replyError("the name of a save has at most 31 characters");
+		return;
+	}
+	_vm->requestSave(slot, a.has(1) ? a.str(1) : Common::String::format("slot %d", slot));
+	_saveLoadAsked = 1;
+	_saveLoadSlot = slot;
+	_saveLoadDone = false;
+	_budget = 2;
+	_pending = kPendingSaveLoad;
+}
+
+void AgentBridge::cmdLoad(const BridgeArgs &a) {
+	const int slot = a.num(0);
+	if (slot < 1 || slot > kMaxSaveSlot) {
+		replyError(Common::String::format("slot %d: slots are 1-%d", slot, kMaxSaveSlot));
+		return;
+	}
+	_vm->requestLoad(slot);
+	_saveLoadAsked = 2;
+	_saveLoadSlot = slot;
+	_saveLoadDone = false;
+	_budget = 2;
+	_pending = kPendingSaveLoad;
+}
+
 void AgentBridge::cmdSeed(const BridgeArgs &a) {
 	_vm->_rnd.setSeed(a.num(0));
 	JsonWriter w;

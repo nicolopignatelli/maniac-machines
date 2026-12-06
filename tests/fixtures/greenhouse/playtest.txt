@@ -5,6 +5,7 @@
 wait_idle 300
 expect room Shed
 expect has note
+save start                                  # a named save of this build (see the end)
 expect verb Give mode visible               # the classic grid
 expect verb InvSlot0 mode visible           # the note's icon
 
@@ -41,6 +42,7 @@ click_object can
 wait_idle 1000
 expect has can
 expect state Garden::can gone           # the can left the grass
+expect object Garden::can class_names has ClassUntouchable   # and the pointer goes through it
 
 # Talk to the gardener: a dialogue of lines to pick from.
 click_verb TalkTo
@@ -94,4 +96,16 @@ expect said "Glug."
 expect var waterings 1
 expect printed "THE END"
 expect bitvar theEnd 1
+expect idle
+
+# Back to the start: the save made at the first line.
+load start
+wait_idle 100
+expect room Shed
+expect has note
+expect lacks can
+expect bitvar theEnd 0
+expect verb Give mode visible
+expect text pixels 0                        # "THE END" was printed after the save
+expect actor you drawn.visible > 0          # what is drawn now, not before the load
 expect idle

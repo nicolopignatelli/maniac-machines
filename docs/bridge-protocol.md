@@ -80,9 +80,10 @@ arguments before running a command, and a reply's error says what was wrong.
 | `verbs` | `verbs` | Subset of `state`. |
 | `inventory` | `inventory` | Subset of `state`. |
 | `scripts` | `scripts` | Live script slots. |
-| `events` | `events` | Drains the event log; every event has a `frame`: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`, `{"type":"warning","text"}` (the engine let a script do something wrong, e.g. start the code of an object that isn't there; warnings from before the client connected are kept for it). |
+| `events` | `events` | Drains the event log; every event has a `frame`: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`, `{"type":"save"\|"load","slot","ok","file"}` (every save and load, also a player's from the menu), `{"type":"warning","text"}` (the engine let a script do something wrong, e.g. start the code of an object that isn't there; warnings from before the client connected are kept for it). |
 | `text` | `text` | Text in the room view, as in `state`. |
 | `pixel X Y` | `x y index rgb layer` | What is on screen at a point (screen coordinates): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). |
+| `region X Y W H` | `x y w h pixels layers tinted actors objects indices brightness digest` | What is on screen in a rectangle (screen coordinates; it must be on screen): see [What is on screen](#what-is-on-screen). |
 | `palette` | `palette shadow` | The 256 colours in use, and the shadow table translucent actors map colours through. |
 | `screenshot PATH` | `path` | Writes the current frame as an RGB PNG at native resolution (cursor not included). |
 | `mouse X Y` | `x y` | Queues a pointer move (screen coordinates). |
@@ -96,6 +97,8 @@ arguments before running a command, and a reply's error says what was wrong.
 | `bitvar N` | `bitvar value` | Bit variables. |
 | `setbitvar N V` | `bitvar value` | Sets a bit variable. |
 | `seed N` | `seed` | Reseeds the engine RNG. |
+| `save SLOT [NAME]` | `slot file` | Saves the game in slot 1-99, through the engine's own request (as its menu does), during the next frame; replies once it is written. `NAME` (at most 31 characters) is the description in the file. The harness names saves instead (see [Saves](#saves)). |
+| `load SLOT` | `slot file` | Loads the game in a slot, during the next frame. Input still queued is dropped, and what earlier frames drew is forgotten. |
 
 ### Coordinates
 
@@ -163,6 +166,18 @@ doesn't need a screenshot:
   room: `pixels`, its bounding `rect` and the palette `colors` it uses, in
   ascending order (an outlined font's outline colour, often 0, comes first).
   Verb text is in `verbs`.
+* `region X Y W H` describes many pixels at once, for what changes many:
+  fades, colour cycling, scrolling. `layers` counts the pixels each layer
+  shows (`background`, `object`, `actor`, `text`, `verbs`, as `pixel` would
+  name them), `tinted` those translucent actors recolour, `actors` and
+  `objects` the pixels each one shows (keyed by number), and `indices` the
+  pixels of each palette index. `brightness` has the `mean`, `min` and `max`
+  luma (0-255) of the colours shown, and `digest` is a hash of those
+  colours, row by row: equal digests, same picture. A palette change (a
+  fade, colour cycling) changes the colours and the digest but not the
+  indices.
+* Objects, actors and inventory items report their `classes`, the numbers
+  (1-32) of the classes they are in; the harness adds `class_names`.
 * `pixel X Y` names the topmost layer at a point: `text`; `actor` (with
   `actor`); `object` (with `object`: a pixel the object's draw changed and
   which still holds what it wrote; transparent parts of its image are
@@ -204,7 +219,23 @@ objects, actors, verbs, inventory items and scripts; `walkbox_name` on
 actors standing in a named walkbox; `state_name` on objects of a story
 (the build adds the story's state names to `symbols.json`); and on `pixel`
 replies `actor_symbol`, `object_symbol`, `verb_symbol` and
-`tinted_by_symbols`.
+`tinted_by_symbols`; `class_names` on objects, actors and inventory items
+(the class symbol, `ClassUntouchable`, else its number).
+
+### Saves
+
+`tools/maniac` names saves: `save NAME` saves the game under a name
+(replacing a save of that name), `load NAME` loads it; `maniac saves` lists
+them. The name is the description in the save file, so a save a player made
+from the engine's menu (in a windowed session) has its name too.
+
+Saves are kept with the built game, in `GAME/saves/BUILD/`, where `BUILD`
+identifies the game data; `maniac build` leaves `saves/` alone. A save only
+fits the build that made it: loaded into other game data, its scripts and
+resource numbers would be stale, which the engine doesn't check. So each
+build has its own directory, a save from another build is never loaded,
+and a rebuild that changes nothing keeps its saves. To get back to a point
+after changing the story, replay a playtest instead.
 
 ### Playtest scripts
 
@@ -230,6 +261,11 @@ expect object door drawn true # ...or of an object
 expect pixel 40 120 layer background  # what is on screen at a point (screen coordinates)
 expect text colors.1 15       # text in the room view (colours ascending: 0, the outline, first)
 expect game flags.idle_source convention   # any field of the whole state
+expect region 0 0 320 144 brightness.max < 8   # many pixels at once (screen coordinates)
+expect object can class_names has ClassUntouchable   # has, lacks: in a list
+mark sky 0 0 320 40           # remember what a rectangle shows...
+expect changed sky            # ...and compare later (or: expect unchanged sky)
+save before-door              # a named save of this build; load before-door goes back
 choose "Who are you?"         # click the visible verb showing this text: a dialogue line
 expect offered "Bye."         # a visible verb shows this text (expect not_offered: none does)
 wait_until 600 object door state 1    # run frames until it holds (at most 600)
@@ -244,7 +280,10 @@ screenshot
   began, so an earlier line can satisfy a later expectation; check soon after
   the step that causes it.
 * `var` and `bitvar` compare for equality; the field checks (`actor`, `verb`,
-  `object`, `pixel`, `text`, `game`) take an operator.
+  `object`, `pixel`, `region`, `text`, `game`) take an operator: `==`, `!=`,
+  `<`, `<=`, `>`, `>=`, or `has` and `lacks` for a list.
+* `changed` and `unchanged` compare the colours a rectangle shows now with
+  those it showed at its `mark`.
 * `wait_until` takes any expectation; it fails if the expectation still
   doesn't hold after MAX frames.
 * `choose`, `offered` and `not_offered` compare a verb's text as drawn,

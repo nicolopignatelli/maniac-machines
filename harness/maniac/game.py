@@ -54,12 +54,21 @@ class Game:
         room_name = self.symbols.room_name(room) if isinstance(room, int) else None
         if room_name:
             reply["room_name"] = room_name
+        def items(key: str) -> list[dict]:
+            # Lists of things; a `region` reply's actors and objects are
+            # pixel counts keyed by number instead.
+            value = reply.get(key)
+            return value if isinstance(value, list) else []
+
         for key, kind in _LABELLED.items():
-            for item in reply.get(key) or []:
+            for item in items(key):
                 name = self.symbols.name(kind, item["id"], room_name)
                 if name:
                     item["symbol"] = name
-        for obj in reply.get("objects") or []:
+                # Classes by their symbol (ClassUntouchable), else their number.
+                if "classes" in item:
+                    item["class_names"] = [self.symbols.name("class", c) or str(c) for c in item["classes"]]
+        for obj in items("objects"):
             state = self.symbols.state_name(obj["id"], obj.get("state", -1))
             if state:
                 obj["state_name"] = state
@@ -71,7 +80,7 @@ class Game:
                     reply[f"{key}_symbol"] = name
         if reply.get("tinted_by"):
             reply["tinted_by_symbols"] = [self.symbols.name("actor", a) or str(a) for a in reply["tinted_by"]]
-        for actor in reply.get("actors") or []:
+        for actor in items("actors"):
             box = actor.get("walkbox")
             name = self.symbols.name("box", box, room_name) if actor.get("in_room") and box else None
             if name:
