@@ -106,8 +106,9 @@ The engine knows the bridge only as an *observer*: our ScummVM patch adds
 `engines/scumm/observer.h`, an interface the engine calls at a few points
 (start of init, each frame, talk, printed text, room entered), and has its
 `module.mk` include the object list in `engine/agent_bridge/module.mk`.
-`tools/bootstrap` links `engine/agent_bridge/` into the tree as
-`engines/scumm/agent_bridge`, so after editing it:
+`tools/bootstrap` links each file of `engine/agent_bridge/` into
+`engines/scumm/agent_bridge/` of the tree (a real directory, so build output
+stays out of this repository), so after editing them:
 
 ```sh
 tools/bootstrap --rebuild scummvm   # recompiles the bridge and relinks (seconds)

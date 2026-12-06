@@ -212,13 +212,26 @@ step_scummc() {
 	cp -R "$dir/include" "$PREFIX/share/scummc/include"
 }
 
+link_agent_bridge() { # dest: one symlink per file of engine/agent_bridge, stale ones removed
+	local dest="$1" f
+	[ -L "$dest" ] && rm "$dest"   # an older layout linked the whole directory
+	mkdir -p "$dest"
+	for f in "$dest"/*; do
+		[ -L "$f" ] && [ ! -e "$f" ] && rm "$f"
+	done
+	for f in "$ROOT"/engine/agent_bridge/*.{h,cpp,mk}; do
+		ln -sf "$f" "$dest/$(basename "$f")"
+	done
+}
+
 step_scummvm() {
 	unpack scummvm 'scummvm-*.patch'
 	local dir; dir="$(srcdir scummvm)"
-	# Our engine-side code lives in this repo; link its directory into the
-	# source tree (the patched module.mk includes its module.mk) so edits are
-	# picked up by an incremental rebuild.
-	ln -sfn "$ROOT/engine/agent_bridge" "$dir/engines/scumm/agent_bridge"
+	# Our engine-side code lives in this repo; link each of its files into
+	# engines/scumm/agent_bridge (the patched module.mk includes its
+	# module.mk) so edits are picked up by an incremental rebuild. The
+	# directory itself is real, so build output stays in the ScummVM tree.
+	link_agent_bridge "$dir/engines/scumm/agent_bridge"
 	exclude_from_git "$dir" engines/scumm/agent_bridge .maniac-configure
 	say "building scummvm $(version_of scummvm) (SCUMM engine only)"
 	: > "$LOGS/scummvm.log"

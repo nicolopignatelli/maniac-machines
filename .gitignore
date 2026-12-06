@@ -12,3 +12,7 @@ __pycache__/
 
 # Games you make: keep them anywhere; this spot in the checkout is ignored.
 /games/
+
+# Build output never belongs in the source tree.
+*.o
+.deps/
