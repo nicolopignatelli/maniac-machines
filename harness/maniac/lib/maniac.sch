@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The Maniac Machines standard library: what the library (maniac.scc) and
+// the code the story compiler generates share. Every generated file includes
+// story.sch, which includes this first and then declares the game's own
+// verbs, actors, flags and layout (the constants used below).
+
+// Actors are numbered 1..LIB_ACTORS; objects come after them.
+#define LIB_ACTORS 16
+
+// What a click does: play (sentences), pick a dialogue line, or nothing
+// once the game is over.
+#define MODE_PLAY     0
+#define MODE_DIALOGUE 1
+#define MODE_OVER     2
+
+// The verbs the library owns. The story declares its action verbs as
+// 2..LAST_ACTION (WalkTo, number 1, is always an action verb), and the
+// hidden verbs whose names are prepositions ("with", "to") from PREP_VERBS.
+verb WalkTo @ 1;
+verb SentenceLine @ 40, InvUp @ 41, InvDown @ 42;
+verb InvSlot0 @ 48, InvSlot1 @ 49, InvSlot2 @ 50, InvSlot3 @ 51,
+     InvSlot4 @ 52, InvSlot5 @ 53, InvSlot6 @ 54, InvSlot7 @ 55,
+     InvSlot8 @ 56, InvSlot9 @ 57, InvSlot10 @ 58, InvSlot11 @ 59,
+     InvSlot12 @ 60, InvSlot13 @ 61, InvSlot14 @ 62, InvSlot15 @ 63;
+verb Choice0 @ 64, Choice1 @ 65, Choice2 @ 66, Choice3 @ 67,
+     Choice4 @ 68, Choice5 @ 69, Choice6 @ 70, Choice7 @ 71;
+#define MAX_INV_SLOTS 16
+#define MAX_CHOICES   8
+#define PREP_VERBS    72
+
+// The sentence being built: its verb, its object (or the one under the
+// pointer while none is picked), the second object of a two-object
+// sentence ("Use key with door"), and the hidden verb naming the
+// preposition between them (0 while there is no second object to pick).
+int sntcVerb, sntcObjA, sntcObjB, sntcPrep;
+int hoverObj;       // what is under the pointer: object, actor or item
+int invOffset;      // the first inventory item shown, counting from 0
+int libMode;        // MODE_*
+int libResult;      // what a hook (Story::needsTarget, ...) answers
+int numChoices;     // the dialogue lines offered so far
+int chosenLine;     // the id of the line picked, 0 while waiting
+int* choiceIds;     // the id of each dialogue line offered
+bit theEnd;         // the game is over
+
+room Lib {
+    script start();
+    script showInterface(int show);
+    script showSentence();
+    script resetSentence();
+    script refreshInventory(int obj);
+    script beginDialogue();
+    script offer(int id);
+    script showChoices();
+    script hideChoices();
+    script endDialogue();
+    script endGame();
+    // The engine's hooks, and helpers: not for stories to call.
+    script inputHandler(int area, int cmd, int btn);
+    script sentenceHandler(int vrb, int objA, int objB);
+    script cutsceneStart(int type);
+    script cutsceneEnd(int type);
+    script watchPointer();
+    script clickObject(int obj);
+}
+
+// Written by the story compiler, called by the library.
+room Story {
+    // Create the verbs, the sentence line, the inventory slots and the
+    // dialogue lines where the interface puts them.
+    script setupInterface();
+    // libResult = the hidden preposition verb of `vrb`, 0 for a verb that
+    // never takes a second object.
+    script prepOf(int vrb);
+    // libResult = 1 when `vrb` on the item `obj` waits for a second object
+    // (it has no handler of its own for the verb alone).
+    script needsTarget(int vrb, int obj);
+    // libResult = 1 when the actor `act` answers `vrb`.
+    script actorHandles(int vrb, int act);
+    script actorVerb(int vrb, int act, int objB);
+    // What the player says when nothing handles a sentence.
+    script defaultReply(int vrb, int objA, int objB);
+}
+
+// The room holding the objects the player can carry: story.sch defines
+// ITEMS_ROOM as Items, or as 0 in a game without items.

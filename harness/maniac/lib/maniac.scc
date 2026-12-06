@@ -1,0 +1,327 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The Maniac Machines standard library: the behaviour every story shares.
+//
+// It turns clicks into sentences ("Use key with door"), walks the player to
+// what a sentence is about and runs the object's handler (or the story's
+// default reply), keeps the sentence line on what is under the pointer,
+// shows the inventory and offers dialogue lines. Where things are and what
+// they say comes from the story: story.sch (constants) and the Story room's
+// scripts (see maniac.sch).
+
+#include <scummVars6.s>
+#include "story.sch"
+
+room Lib {
+
+    // Called by the story's main script once the actors exist.
+    script start() {
+        VAR_VERB_SCRIPT = inputHandler;
+        VAR_SENTENCE_SCRIPT = sentenceHandler;
+        VAR_INVENTORY_SCRIPT = refreshInventory;
+        VAR_CUTSCENE_START_SCRIPT = cutsceneStart;
+        VAR_CUTSCENE_END_SCRIPT = cutsceneEnd;
+
+        egoPrintBegin();
+        egoPrintOverhead();
+        actorPrintEnd();
+
+        dimInt(choiceIds, MAX_CHOICES);
+        libMode = MODE_PLAY;
+        sntcVerb = WalkTo;
+        Story::setupInterface();
+        showInterface(1);
+        startScript(0, watchPointer, []);
+        cursorOn();
+        userPutOn();
+    }
+
+    // -- the interface -----------------------------------------------------
+
+    script showInterface(int show) {
+        int vrb;
+        for(vrb = FIRST_BUTTON ; vrb <= LAST_ACTION ; vrb++) {
+            setCurrentVerb(vrb);
+            if(show) setVerbOn();
+            else setVerbOff();
+            redrawVerb();
+        }
+        if(show) {
+            showSentence();
+            refreshInventory(0);
+        } else {
+            setCurrentVerb(SentenceLine);
+            setVerbOff();
+            redrawVerb();
+            for(vrb = InvSlot0 ; vrb < InvSlot0 + INV_SLOTS ; vrb++) {
+                setCurrentVerb(vrb);
+                setVerbOff();
+                redrawVerb();
+            }
+            setCurrentVerb(InvUp);
+            setVerbOff();
+            redrawVerb();
+            setCurrentVerb(InvDown);
+            setVerbOff();
+            redrawVerb();
+        }
+    }
+
+    // Redraw the sentence line: "Look at the door", "Use key with door".
+    // "Walk to" with nothing under the pointer says nothing a click on the
+    // floor doesn't, so then the line stays blank.
+    script showSentence() {
+        if(libMode != MODE_PLAY) return;
+        setCurrentVerb(SentenceLine);
+        if(sntcPrep) {
+            sntcObjB = hoverObj;
+            if(sntcObjB == sntcObjA) sntcObjB = 0;
+            setVerbName("%v{sntcVerb} %n{sntcObjA} %v{sntcPrep} %n{sntcObjB}");
+            setVerbOn();
+        } else {
+            sntcObjA = hoverObj;
+            setVerbName("%v{sntcVerb} %n{sntcObjA}");
+            if(sntcObjA || sntcVerb != WalkTo)
+                setVerbOn();
+            else
+                setVerbOff();
+        }
+        redrawVerb();
+    }
+
+    script resetSentence() {
+        sntcVerb = WalkTo;
+        sntcPrep = 0;
+        sntcObjB = 0;
+        showSentence();
+    }
+
+    // What is under the pointer: an object in the room, an actor other than
+    // the player, or an item in the inventory.
+    script watchPointer() {
+        int obj, vrb;
+        while(1) {
+            obj = 0;
+            if(libMode == MODE_PLAY) {
+                obj = getObjectAt(VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+                unless(obj) {
+                    obj = getActorAt(VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+                    if(obj == VAR_EGO) obj = 0;
+                }
+                unless(obj) {
+                    vrb = getVerbAt(VAR_MOUSE_X, VAR_MOUSE_Y);
+                    if(vrb >= InvSlot0 && vrb < InvSlot0 + INV_SLOTS)
+                        obj = findInventory(VAR_EGO, vrb - InvSlot0 + 1 + invOffset);
+                }
+            }
+            if(obj != hoverObj) {
+                hoverObj = obj;
+                showSentence();
+            }
+            breakScript();
+        }
+    }
+
+    // -- the inventory -------------------------------------------------------
+
+    // Also the engine's inventory script: it runs whenever the player gains
+    // or loses an item.
+    script refreshInventory(int obj) {
+        int i, count, last;
+        if(INV_SLOTS == 0) return;
+        if(libMode != MODE_PLAY || theEnd) return;
+        count = getInventoryCount(VAR_EGO);
+        // Keep the shown rows within what there is.
+        last = count - INV_SLOTS;
+        if(last < 0) last = 0;
+        last = (last + INV_COLUMNS - 1) / INV_COLUMNS * INV_COLUMNS;
+        if(invOffset > last) invOffset = last;
+        for(i = 0 ; i < INV_SLOTS ; i++) {
+            setCurrentVerb(InvSlot0 + i);
+            if(i + invOffset < count) {
+                setVerbObject(findInventory(VAR_EGO, i + 1 + invOffset), ITEMS_ROOM);
+                setVerbOn();
+            } else
+                setVerbOff();
+            redrawVerb();
+        }
+        setCurrentVerb(InvUp);
+        if(invOffset > 0) setVerbOn();
+        else setVerbOff();
+        redrawVerb();
+        setCurrentVerb(InvDown);
+        if(invOffset + INV_SLOTS < count) setVerbOn();
+        else setVerbOff();
+        redrawVerb();
+    }
+
+    // -- clicks ---------------------------------------------------------------
+
+    // A click on an object, an actor or an item: start or finish a sentence.
+    script clickObject(int obj) {
+        if(sntcPrep) {
+            if(obj == sntcObjA) return;
+            doSentence(sntcVerb, sntcObjA, 0, obj);
+            resetSentence();
+            return;
+        }
+        if(getObjectOwner(obj) == VAR_EGO && obj > LIB_ACTORS) {
+            Story::prepOf(sntcVerb);
+            if(libResult) {
+                Story::needsTarget(sntcVerb, obj);
+                if(libResult) {
+                    sntcObjA = obj;
+                    Story::prepOf(sntcVerb);
+                    sntcPrep = libResult;
+                    showSentence();
+                    return;
+                }
+            }
+        }
+        doSentence(sntcVerb, obj, 0, 0);
+        resetSentence();
+    }
+
+    // Called by the engine for every click: area 1 is a verb (cmd is its
+    // number, also when its key was pressed), area 2 the room, area 4 a key.
+    script inputHandler(int area, int cmd, int btn) {
+        int obj;
+        if(libMode == MODE_OVER) return;
+        if(libMode == MODE_DIALOGUE) {
+            if(area == 1 && cmd >= Choice0 && cmd < Choice0 + numChoices)
+                chosenLine = choiceIds[cmd - Choice0];
+            return;
+        }
+        if(area == 1) {
+            if(cmd >= WalkTo && cmd <= LAST_ACTION) {
+                sntcVerb = cmd;
+                sntcPrep = 0;
+                sntcObjB = 0;
+                showSentence();
+                return;
+            }
+            if(cmd == InvUp || cmd == InvDown) {
+                if(cmd == InvUp) invOffset -= INV_COLUMNS;
+                else invOffset += INV_COLUMNS;
+                if(invOffset < 0) invOffset = 0;
+                refreshInventory(0);
+                return;
+            }
+            if(cmd >= InvSlot0 && cmd < InvSlot0 + INV_SLOTS) {
+                obj = findInventory(VAR_EGO, cmd - InvSlot0 + 1 + invOffset);
+                unless(obj) return;
+                if(sntcVerb == WalkTo && !sntcPrep) {
+                    if(INV_VERB == 0) return;
+                    sntcVerb = INV_VERB;
+                }
+                stopSentence();
+                clickObject(obj);
+            }
+            return;
+        }
+        if(area != 2) return;
+        stopSentence();
+        obj = getObjectAt(VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+        unless(obj) {
+            obj = getActorAt(VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+            if(obj == VAR_EGO) obj = 0;
+        }
+        if(obj) {
+            clickObject(obj);
+            return;
+        }
+        resetSentence();
+        walkActorTo(VAR_EGO, VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+    }
+
+    // Runs a sentence queued by doSentence: walk to what it is about (unless
+    // the player carries it), then run its handler or the default reply.
+    script sentenceHandler(int vrb, int objA, int objB) {
+        int target;
+        target = objA;
+        if(objB && getObjectOwner(objA) == VAR_EGO) target = objB;
+        if(target <= LIB_ACTORS || getObjectOwner(target) != VAR_EGO) {
+            walkActorToObj(VAR_EGO, target, 0);
+            waitForActor(VAR_EGO);
+            if(target <= LIB_ACTORS) actorFace(VAR_EGO, target);
+        }
+        if(objA <= LIB_ACTORS) {
+            Story::actorHandles(vrb, objA);
+            if(libResult) {
+                Story::actorVerb(vrb, objA, objB);
+                return;
+            }
+        } else if(getObjectVerbEntrypoint(objA, vrb)) {
+            startObject(2, objA, vrb, [ vrb, objA, objB ]);
+            return;
+        }
+        if(vrb != WalkTo) Story::defaultReply(vrb, objA, objB);
+    }
+
+    script cutsceneStart(int type) {
+        cursorOff();
+        userPutOff();
+    }
+
+    script cutsceneEnd(int type) {
+        cursorOn();
+        userPutOn();
+    }
+
+    // -- dialogue ---------------------------------------------------------------
+    // The story's dialogue scripts call beginDialogue, then for each line
+    // they offer: offer(id) and setVerbName("the line"); then showChoices,
+    // and wait while chosenLine is 0.
+
+    script beginDialogue() {
+        showInterface(0);
+        libMode = MODE_DIALOGUE;
+        hoverObj = 0;
+    }
+
+    script offer(int id) {
+        if(numChoices >= CHOICE_LINES) return;
+        choiceIds[numChoices] = id;
+        setCurrentVerb(Choice0 + numChoices);
+        numChoices++;
+    }
+
+    script showChoices() {
+        int i;
+        chosenLine = 0;
+        for(i = 0 ; i < CHOICE_LINES ; i++) {
+            setCurrentVerb(Choice0 + i);
+            if(i < numChoices) setVerbOn();
+            else setVerbOff();
+            redrawVerb();
+        }
+    }
+
+    // Put the offered lines away (after one was picked).
+    script hideChoices() {
+        int i;
+        for(i = 0 ; i < CHOICE_LINES ; i++) {
+            setCurrentVerb(Choice0 + i);
+            setVerbOff();
+            redrawVerb();
+        }
+        numChoices = 0;
+    }
+
+    script endDialogue() {
+        hideChoices();
+        libMode = MODE_PLAY;
+        resetSentence();
+        showInterface(1);
+    }
+
+    // -- the end ------------------------------------------------------------------
+
+    // The game is over: the interface goes away and clicks do nothing more
+    // (the game still counts as waiting for the player, who can only quit).
+    script endGame() {
+        theEnd = 1;
+        hideChoices();
+        showInterface(0);
+        libMode = MODE_OVER;
+    }
+}

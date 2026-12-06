@@ -75,9 +75,9 @@ class LayersTest(unittest.TestCase):
             if path.name == "check.py":  # a fixture's test code, not the game's
                 continue
             for mod in imported_modules(path):
-                if mod.startswith("maniac") and mod != maniac.GAME_API:
+                if mod.startswith("maniac") and mod not in maniac.GAME_API:
                     wrong.append(f"{path.relative_to(ROOT)} imports {mod}")
-        self.assertEqual(wrong, [], f"games may import only {maniac.GAME_API}")
+        self.assertEqual(wrong, [], f"games may import only {', '.join(maniac.GAME_API)}")
 
 
 if __name__ == "__main__":

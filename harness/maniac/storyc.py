@@ -1,0 +1,764 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Compile a story (maniac.story) into ScummC sources for the standard library.
+
+`maniac build` runs it when a game has a story.py, after assets.py has
+written the scenes. It checks the story against the scenes (every area and
+point the story names must exist), then writes, into the output directory:
+
+    story.sch        the game's verbs, actors, flags and layout, and the
+                     declarations every file shares (includes lib/maniac.sch)
+    story.scc        the Story room: main, the interface, the hooks the
+                     library calls, actor handlers and dialogues
+    items.scc        the Items room: what the player can carry
+    room_NAME.scc    one per room: its picture, objects and entry actions
+
+The generated code is meant to be read: when the game misbehaves, it shows
+what the story became. Comments name the story.py line each part comes from.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from PIL import Image
+
+from . import scene as scenes
+from . import story as st
+from .story import StoryError
+from .toolchain import HARNESS
+
+LIB = HARNESS / "maniac" / "lib"
+LIB_SOURCE = LIB / "maniac.scc"
+FIRST_PREP_VERB = 72
+MAX_ACTION_VERBS = 38          # 2..39: the library's verbs start at 40
+MAX_ACTORS = 15                # LIB_ACTORS in maniac.sch, less the dummy 0... (1..15 usable)
+ANGLES = {"north": 0, "east": 90, "south": 180, "west": 270}
+DIRS = {"north": "NORTH", "south": "SOUTH", "east": "EAST", "west": "WEST"}
+
+
+class StoryErrors(StoryError):
+    """Every mistake found in a story, one per line."""
+
+    def __init__(self, errors: list[StoryError]):
+        self.errors = errors
+        Exception.__init__(self, "\n".join(str(e) for e in errors))
+
+
+@dataclass
+class Compiled:
+    sources: list[Path]                       # .scc files to compile, the library first
+    warnings: list[str] = field(default_factory=list)
+
+
+def _q(text: str) -> str:
+    return f'"{text}"'
+
+
+class Compiler:
+    def __init__(self, game: st.Game, out: Path):
+        self.game = game
+        self.out = out
+        self.errors: list[StoryError] = []
+        self.warnings: list[str] = []
+        self.scenes: dict[str, dict] = {}
+        self.layout: st.Layout | None = None
+        self.preps: dict[str, str] = {}       # preposition -> hidden verb name
+
+    # -- checks ---------------------------------------------------------------
+
+    def error(self, msg: str, where: str | None) -> None:
+        self.errors.append(StoryError(msg, where))
+
+    def load_scenes(self) -> None:
+        for room in self.game.rooms:
+            path = self.out / f"{room.scene}{scenes.SUFFIX}"
+            if not path.is_file():
+                self.error(f"room {room.name}: no scene {room.scene!r} ({path.name}); assets.py makes "
+                           f"one with Scene({room.scene!r}, ...).save(OUT, palette)", room.where)
+                continue
+            try:
+                self.scenes[room.name] = scenes.load(path)
+            except scenes.SceneError as e:
+                self.error(str(e), room.where)
+
+    def point(self, ref, room: st.Room | None, where: str | None) -> tuple[st.Room, tuple[int, int]] | None:
+        if isinstance(ref, st.Point):
+            room, name = ref.room, ref.name
+        elif isinstance(ref, str):
+            name = ref
+            if room is None:
+                self.error(f"point {name!r}: say which room's, with room.at({name!r})", where)
+                return None
+        else:
+            self.error(f"{ref!r} is not a point", where)
+            return None
+        scene = self.scenes.get(room.name)
+        if scene is None:
+            return None
+        if name not in scene["points"]:
+            known = ", ".join(scene["points"]) or "none"
+            self.error(f"room {room.name}'s scene {room.scene!r} has no point {name!r} (it has: {known})", where)
+            return None
+        x, y = scene["points"][name]
+        return room, (x, y)
+
+    def check(self) -> None:
+        g = self.game
+        if g.player is None:
+            self.error("the game has no player: set game.player = game.actor(...)", g.where)
+        if g.start_room is None:
+            self.error("the game doesn't start anywhere: call game.start(room)", g.where)
+        verbs = g.verbs
+        if len(verbs) > MAX_ACTION_VERBS:
+            self.error(f"{len(verbs)} verbs; the library has room for {MAX_ACTION_VERBS}", g.where)
+        idents = [v.ident for v in verbs]
+        for v in verbs:
+            if idents.count(v.ident) > 1:
+                self.error(f"two verbs are called {v.ident}", g.where)
+        keys = [v.key for v in g.interface.verbs]
+        for v in g.interface.verbs:
+            if v.key and keys.count(v.key) > 1:
+                self.error(f"verbs share the key {v.key!r}: give one Verb(..., key=...)", g.where)
+        taken = {a.name for a in g.actors} | {r.name for r in g.rooms} | {f.name for f in g.flags}
+        for room in g.rooms:
+            for light in self.scenes.get(room.name, {}).get("lights", {}):
+                if light in taken:
+                    self.error(f"room {room.name}: its scene's light {light!r} has the name of something "
+                               "in the story; rename one", room.where)
+                taken.add(light)
+        actors = len(g.actors) + sum(len(s["lights"]) for s in self.scenes.values())
+        if actors > MAX_ACTORS:
+            self.error(f"{actors} actors (with lights); the engine has {MAX_ACTORS}", g.where)
+        try:
+            self.layout = g.interface.layout(bool(g.items))
+        except StoryError as e:
+            self.error(str(e), g.where)
+            return
+        lay = self.layout
+        if len(lay.slots) > 16:
+            self.error(f"the interface has {len(lay.slots)} inventory slots; the library has 16", g.where)
+        for room in g.rooms:
+            scene = self.scenes.get(room.name)
+            if scene is None:
+                continue
+            w, h = scene["size"]
+            if h != lay.view_height:
+                self.error(f"room {room.name}: its scene is {h} rows high, but the interface leaves "
+                           f"{lay.view_height} for the room view", room.where)
+            if w < st.SCREEN[0]:
+                self.error(f"room {room.name}: its scene is {w} wide, narrower than the screen", room.where)
+            for obj in room.objects:
+                self.check_object(obj, scene)
+            self.check_actions(room.entry, room, "entry")
+        for item in g.items:
+            icon = self.out / item.icon
+            if not icon.is_file():
+                self.error(f"item {item.name}: no icon {item.icon} (draw it in assets.py)", item.where)
+            else:
+                iw, ih = Image.open(icon).size
+                sw, sh = lay.slot_size
+                if iw > sw or ih > sh or iw % 8 or ih % 8:
+                    self.error(f"item {item.name}: its icon is {iw}x{ih}; it must fit the inventory slots "
+                               f"({sw}x{sh}) and be a multiple of 8 each way", item.where)
+            if item.lying is None and not item.carried and not self.gives(item):
+                self.error(f"item {item.name}: nothing gives it to the player (place it with "
+                           f"room.item, carry it from the start, or give(item) in an action)", item.where)
+            if item.lying is not None and st.PICK_UP not in g.verbs:
+                self.error(f"item {item.name} lies in {item.lying.room.name} and is taken with Pick up, "
+                           f"which the interface doesn't have", item.where)
+            room = item.lying.room if item.lying else None
+            for h in item.handlers:
+                self.check_actions(h.actions, room, "handler")
+        for actor in g.actors:
+            for h in actor.handlers:
+                self.check_actions(h.actions, None, "handler")
+        if g.cursor and not (self.out / g.cursor.image).is_file():
+            self.error(f"the cursor picture {g.cursor.image} doesn't exist (draw it in assets.py)", g.where)
+        if g.start_room and g.start_at:
+            self.point(g.start_at, g.start_room, g.where)
+        for d in g.dialogues:
+            self.check_dialogue(d)
+        for thing in self.things():
+            for h in thing.handlers:
+                if h.verb not in verbs:
+                    self.error(f"{thing.name}: the verb {h.verb.label!r} is not in the interface", h.where)
+                if h.target is not None and not isinstance(h.target, st.Item) and not isinstance(thing, st.Item):
+                    self.error(f"{h.verb.label} {thing.name} {h.verb.prep} {h.target.name}: a two-object "
+                               "sentence starts with something the player carries (an item)", h.where)
+
+    def things(self) -> list[st.Thing]:
+        g = self.game
+        return [o for r in g.rooms for o in r.objects] + list(g.items) + list(g.actors)
+
+    def gives(self, item: st.Item) -> bool:
+        def walk(actions):
+            for a in actions:
+                if isinstance(a, st.Give) and a.item is item:
+                    return True
+                if isinstance(a, st.Cutscene) and walk(a.actions):
+                    return True
+                if isinstance(a, st.When) and (walk(a.then) or walk(a.otherwise)):
+                    return True
+            return False
+        lists = [r.entry for r in self.game.rooms]
+        lists += [h.actions for t in self.things() for h in t.handlers]
+        lists += [o.actions for d in self.game.dialogues for n in d.nodes for o in n.options]
+        return any(walk(x) for x in lists)
+
+    def check_object(self, obj: st.Object, scene: dict) -> None:
+        area = scene["areas"].get(obj.area)
+        if area is None:
+            known = ", ".join(scene["areas"]) or "none"
+            self.error(f"object {obj.name}: the scene {scene['name']!r} has no area {obj.area!r} "
+                       f"(it has: {known})", obj.where)
+            return
+        pics = area["pictures"]
+        for name in pics:
+            if name not in obj.states:
+                self.error(f"object {obj.name}: the scene has a picture {name!r} for it, but it has no "
+                           f"such state (its states: {', '.join(obj.states)})", obj.where)
+        if obj.item is not None and "here" not in pics:
+            self.error(f"item {obj.name} lies at area {obj.area!r}, which needs a picture 'here' "
+                       "(Scene.area(..., pictures={'here': ...}))", obj.where)
+        for h in obj.handlers:
+            self.check_actions(h.actions, obj.room, "handler")
+
+    def check_actions(self, actions: list[st.Action], room: st.Room | None, context: str,
+                      in_cutscene: bool = False, tail: bool = True) -> None:
+        for i, a in enumerate(actions):
+            last = tail and i == len(actions) - 1
+            if isinstance(a, st.GoTo):
+                if context == "dialogue":
+                    self.error("go_to can't be in a dialogue line; end the dialogue, then go_to "
+                               "after talk(...)", a.where)
+                elif in_cutscene:
+                    self.error("go_to can't be in a cutscene: leaving the room would end it halfway; "
+                               "put go_to after the cutscene", a.where)
+                elif not last:
+                    self.error("nothing can follow go_to: leaving a room ends its scripts", a.where)
+                if a.room not in self.game.rooms:
+                    self.error(f"go_to: {a.room!r} is not a room of this game", a.where)
+                else:
+                    self.point(a.at, a.room, a.where)
+            elif isinstance(a, st.Cutscene):
+                self.check_actions(a.actions, room, context, True, False)
+            elif isinstance(a, st.When):
+                self.check_actions(a.then, room, context, in_cutscene, last)
+                self.check_actions(a.otherwise, room, context, in_cutscene, last)
+            elif isinstance(a, st.WalkTo):
+                if isinstance(a.to, (str, st.Point)):
+                    self.point(a.to, room, a.where)
+                elif not isinstance(a.to, (st.Object, st.Actor)):
+                    self.error(f"walk_to: {a.to!r} is not a point, an object or an actor", a.where)
+            elif isinstance(a, st.Place) and a.at is not None:
+                self.point(a.at, room, a.where)
+            elif isinstance(a, st.Talk) and context == "dialogue":
+                self.error("talk can't start a dialogue from inside one; use the node's lines", a.where)
+            elif isinstance(a, st.Custom):
+                self.check_custom(a)
+
+    def check_custom(self, a: st.Custom) -> None:
+        declared = {id(x) for x in a.needs + a.changes}
+        named = list(self.game.flags) + list(self.game.counters) + list(self.game.items)
+        named += [o for r in self.game.rooms for o in r.objects]
+        for thing in named:
+            name = thing.name
+            if id(thing) in declared:
+                continue
+            if re.search(rf"(?<![\w:]){re.escape(name)}(?!\w)", a.code):
+                self.error(f"action {a.name} mentions {name} but doesn't list it in needs= or changes=", a.where)
+
+    def check_dialogue(self, d: st.Dialogue) -> None:
+        if not d.nodes:
+            self.error(f"dialogue {d.name} has no nodes", d.where)
+            return
+        names = {n.name for n in d.nodes}
+        lines = len(self.layout.lines) if self.layout else 0
+        reached = {d.nodes[0].name}
+        todo = [d.nodes[0]]
+        by_name = {n.name: n for n in d.nodes}
+        while todo:
+            n = todo.pop()
+            for o in n.options:
+                if o.to and o.to in by_name and o.to not in reached:
+                    reached.add(o.to)
+                    todo.append(by_name[o.to])
+        if not any(o.to == "" for n in d.nodes for o in n.options):
+            self.error(f"dialogue {d.name}: no line ends it (option(..., end=True))", d.where)
+        for n in d.nodes:
+            if n.name not in reached:
+                self.error(f"dialogue {d.name}: no line leads to node {n.name}", n.where)
+            if not n.options:
+                self.error(f"dialogue {d.name}: node {n.name} has no lines", n.where)
+            if len(n.options) > lines:
+                self.error(f"dialogue {d.name}: node {n.name} has {len(n.options)} lines; the interface "
+                           f"shows {lines}", n.where)
+            for o in n.options:
+                if o.to and o.to not in names:
+                    self.error(f"dialogue {d.name}: line {o.text!r} goes to {o.to!r}, which is not a node", o.where)
+                self.check_actions(o.actions, None, "dialogue")
+
+    # -- code ---------------------------------------------------------------------
+
+    def ref(self, thing) -> str:
+        return self.game.ref(thing)
+
+    def cond(self, c: st.Condition) -> str:
+        if isinstance(c, st.FlagIs):
+            return c.flag.name
+        if isinstance(c, st.Has):
+            return f"getObjectOwner({self.ref(c.item)}) == VAR_EGO"
+        if isinstance(c, st.InState):
+            return f"getObjectState({self.ref(c.obj)}) == {self.state_number(c.obj, c.state)}"
+        if isinstance(c, st.CounterIs):
+            return f"{c.counter.name} {c.op} {c.value}"
+        if isinstance(c, st.Not):
+            return f"!({self.cond(c.cond)})"
+        if isinstance(c, st.All):
+            return " && ".join(f"({self.cond(x)})" for x in c.conds) or "1"
+        if isinstance(c, st.Any):
+            return " || ".join(f"({self.cond(x)})" for x in c.conds) or "0"
+        raise StoryError(f"unknown condition {c!r}")
+
+    def pictures(self, obj: st.Object) -> list[str]:
+        """The object's states that have pictures, in order: SCUMM shows
+        picture n in state n."""
+        area = self.scenes[obj.room.name]["areas"][obj.area]
+        return [s for s in obj.states if s in area["pictures"]]
+
+    def state_number(self, obj: st.Object, state: str) -> int:
+        pics = self.pictures(obj)
+        if state in pics:
+            return pics.index(state) + 1
+        bare = [s for s in obj.states if s not in pics]
+        i = bare.index(state)
+        return 0 if i == 0 else len(pics) + i
+
+    def actor_ref(self, actor: st.Actor | None) -> str:
+        return "VAR_EGO" if actor is None or actor is self.game.player else actor.name
+
+    def emit(self, actions: list[st.Action], room: st.Room | None, ind: str) -> list[str]:
+        out: list[str] = []
+        for a in actions:
+            out += self.emit_one(a, room, ind)
+        return out
+
+    def emit_one(self, a: st.Action, room: st.Room | None, ind: str) -> list[str]:
+        if isinstance(a, st.Say):
+            if a.by is None or a.by is self.game.player:
+                lines = [f"egoSay({_q(a.text)});"]
+            else:
+                lines = [f"actorSay({a.by.name}, {_q(a.text)});"]
+            if a.wait:
+                lines.append("waitForMessage();")
+        elif isinstance(a, st.WalkTo):
+            who = self.actor_ref(a.actor)
+            if isinstance(a.to, (st.Object, st.Actor)):
+                lines = [f"walkActorToObj({who}, {self.ref(a.to)}, 0);"]
+            else:
+                p = self.point(a.to, room, a.where)
+                lines = [f"walkActorTo({who}, {p[1][0]}, {p[1][1]});"] if p else []
+            lines.append(f"waitForActor({who});")
+        elif isinstance(a, st.Place):
+            who = self.actor_ref(a.actor)
+            if a.at is None:
+                lines = [f"putActorAt({who}, 0, 0, 0);"]
+            else:
+                p = self.point(a.at, room, a.where)
+                lines = [f"putActorAt({who}, {p[1][0]}, {p[1][1]}, {p[0].name});"] if p else []
+        elif isinstance(a, st.Face):
+            lines = [f"setCurrentActor({self.actor_ref(a.actor)});",
+                     f"actorTurnToDirection({ANGLES[a.direction]});"]
+        elif isinstance(a, st.SetState):
+            lines = [f"setObjectState({self.ref(a.obj)}, {self.state_number(a.obj, a.state)});"]
+        elif isinstance(a, st.SetFlag):
+            lines = [f"{a.flag.name} = {int(a.value)};"]
+        elif isinstance(a, st.SetCounter):
+            lines = [f"{a.counter.name} += {a.value};" if a.relative else f"{a.counter.name} = {a.value};"]
+        elif isinstance(a, st.Give):
+            lines = [f"pickupObject({self.ref(a.item)}, Items);"]
+            if a.item.lying is not None:
+                floor = f"{a.item.lying.room.name}::{a.item.name}"
+                lines += [f"setObjectState({floor}, 0);",
+                          f"setObjectClass({floor}, [ 0x80 + ClassUntouchable ]);"]
+        elif isinstance(a, st.Take):
+            lines = [f"setObjectOwner({self.ref(a.item)}, 0);"]
+        elif isinstance(a, st.GoTo):
+            p = self.point(a.at, a.room, a.where)
+            lines = [f"putActorAt(VAR_EGO, {p[1][0]}, {p[1][1]}, {a.room.name});",
+                     f"startRoom({a.room.name});"] if p else []
+        elif isinstance(a, st.Cutscene):
+            body = self.emit(a.actions, room, ind + "    ")
+            return [f"{ind}cutscene() {{"] + body + [f"{ind}}}"]
+        elif isinstance(a, st.When):
+            then = self.emit(a.then, room, ind + "    ")
+            out = [f"{ind}if({self.cond(a.cond)}) {{"] + then
+            if a.otherwise:
+                out += [f"{ind}}} else {{"] + self.emit(a.otherwise, room, ind + "    ")
+            return out + [f"{ind}}}"]
+        elif isinstance(a, st.Talk):
+            s = f"Story::dlg_{a.dialogue.name}"
+            lines = [f"{s}();", f"do breakScript() while(isScriptRunning({s}));"]
+        elif isinstance(a, st.EndGame):
+            x, y = a.at or (st.SCREEN[0] // 2, (self.layout.view_height if self.layout else 144) // 4)
+            lines = ["Lib::endGame();", "cursorPrintBegin();", f"cursorPrintAt({x}, {y});",
+                     f"cursorPrintColor({a.color});", "cursorPrintCenter();", "cursorPrintEnd();",
+                     f"cursorPrint({_q(a.text)});"]
+        elif isinstance(a, st.Pause):
+            lines = [f"delay({a.frames * 2});"]
+        elif isinstance(a, st.Custom):
+            lines = [f"// {a.name}"] + [ln.rstrip() for ln in a.code.strip().splitlines()]
+        else:
+            raise StoryError(f"unknown action {a!r}", a.where)
+        return [f"{ind}{ln}" for ln in lines]
+
+    def handler_cases(self, thing: st.Thing, room: st.Room | None, ind: str,
+                      extra: dict | None = None) -> list[str]:
+        """The cases of an object's verb block (or an actor's switch): one
+        per verb, the single-object handler under objB == 0 and the
+        two-object ones under their target."""
+        by_verb: dict[st.Verb, list[st.Handler]] = {}
+        for h in self.handlers_of(thing):
+            by_verb.setdefault(h.verb, []).append(h)
+        for verb, actions in (extra or {}).items():
+            pairs = [h for h in by_verb.get(verb, []) if h.target is not None]
+            by_verb[verb] = [st.Handler(verb, None, actions, None)] + pairs
+        out = []
+        for verb, hs in by_verb.items():
+            out.append(f"{ind}case {verb.ident}:")
+            single = [h for h in hs if h.target is None]
+            pairs = [h for h in hs if h.target is not None]
+            for h in pairs:
+                out.append(f"{ind}    if(objB == {self.ref(h.target)}) {{" + (f"  // {h.where}" if h.where else ""))
+                out += self.emit(h.actions, room, ind + "        ")
+                out += [f"{ind}        return;", f"{ind}    }}"]
+            if single:
+                actions = [a for h in single for a in h.actions]
+                where = next((h.where for h in single if h.where), None)
+                if pairs:
+                    out.append(f"{ind}    unless(objB) {{" + (f"  // {where}" if where else ""))
+                    out += self.emit(actions, room, ind + "        ")
+                    out += [f"{ind}        return;", f"{ind}    }}"]
+                else:
+                    if where:
+                        out.append(f"{ind}    // {where}")
+                    out += self.emit(actions, room, ind + "    ")
+                    out.append(f"{ind}    return;")
+                    continue
+            out += [f"{ind}    Story::defaultReply(vrb, objA, objB);", f"{ind}    return;"]
+        return out
+
+    def handlers_of(self, thing: st.Thing) -> list[st.Handler]:
+        """Two-object handlers belong to the item they start with: a handler
+        given to the second object moves to the first."""
+        own = [h for h in thing.handlers if h.target is None or isinstance(thing, st.Item)]
+        for other in self.things():
+            for h in other.handlers:
+                if h.target is thing and not isinstance(other, st.Item) and isinstance(thing, st.Item):
+                    own.append(st.Handler(h.verb, other, h.actions, h.where))
+        return own
+
+    # -- files ---------------------------------------------------------------------
+
+    def header(self) -> str:
+        g, lay = self.game, self.layout
+        assert lay is not None
+        verbs = g.verbs
+        lines = ["// SPDX-License-Identifier: GPL-3.0-or-later",
+                 f"// Generated by maniac build from {g.where.split(':')[0] if g.where else 'story.py'}. Do not edit.",
+                 "", '#include "maniac.sch"', ""]
+        action = [f"{v.ident} @ {i}" for i, v in enumerate(verbs[1:], 2)]
+        if action:
+            lines.append(f"verb {', '.join(action)};")
+        preps = sorted({v.prep for v in verbs if v.prep})
+        for i, p in enumerate(preps):
+            self.preps[p] = f"Prep{i}"
+        if preps:
+            lines.append(f"verb {', '.join(f'Prep{i} @ {FIRST_PREP_VERB + i}' for i in range(len(preps)))};")
+        first_button = 1 if st.WALK_TO in g.interface.verbs else 2
+        lines += ["", f"#define LAST_ACTION {len(verbs)}", f"#define FIRST_BUTTON {first_button}",
+                  f"#define INV_SLOTS {len(lay.slots)}", f"#define INV_COLUMNS {max(lay.inv_columns, 1)}",
+                  f"#define CHOICE_LINES {min(len(lay.lines), 8)}",
+                  f"#define INV_VERB {st.USE.ident if st.USE in verbs else 0}",
+                  f"#define VIEW_HEIGHT {lay.view_height}",
+                  f"#define ITEMS_ROOM {'Items' if g.items else 0}", ""]
+        actors = [a.name for a in g.actors] + [n for s in self.scenes.values() for n in s["lights"]]
+        lines.append(f"actor {', '.join(actors)};")
+        bits = [f.name for f in g.flags] + [d.once_flag(o) for d in g.dialogues for n in d.nodes
+                                            for o in n.options if o.once]
+        if bits:
+            lines.append(f"bit {', '.join(bits)};")
+        if g.counters:
+            lines.append(f"int {', '.join(c.name for c in g.counters)};")
+        lines.append("")
+        lines.append("room Story {")
+        lines.append("    script main(int bootParam);")
+        for d in g.dialogues:
+            lines.append(f"    script dlg_{d.name}();")
+        lines.append("}")
+        for room in g.rooms:
+            objs = "".join(f" object {o.name};" for o in room.objects)
+            lines.append(f"room {room.name} {{{objs} }}")
+        if g.items:
+            lines.append(f"room Items {{{''.join(f' object {i.name};' for i in g.items)} }}")
+        return "\n".join(lines) + "\n"
+
+    def story_room(self) -> str:
+        g, lay = self.game, self.layout
+        assert lay is not None and g.player is not None and g.start_room is not None
+        c = lay.colors
+        out = ["// SPDX-License-Identifier: GPL-3.0-or-later",
+               "// Generated by maniac build. Do not edit.", "",
+               "#include <scummVars6.s>", '#include "story.sch"', "", "room Story {",
+               f'    chset font @ 1 = "{g.font}.char";']
+        for a in g.actors:
+            if a.costume:
+                out.append(f'    cost {a.name}Costume = "{a.costume}.cost";')
+        if g.cursor:
+            hx, hy = g.cursor.hotspot
+            out += ["", "    // Only its picture is used: the mouse pointer.",
+                    "    object cursor {", "        x = 0; y = 0;", '        name = "cursor";',
+                    "        class = { ClassUntouchable };",
+                    f'        states = {{ {{ {hx}, {hy}, "{g.cursor.image}" }} }};', "    }"]
+
+        # The interface.
+        out += ["", "    script setupInterface() {"]
+        verb_names = {v: v.label for v in g.verbs}
+        buttons = {b.verb: b for b in lay.buttons}
+        for v in g.verbs:
+            out += [f"        setCurrentVerb({v.ident});", "        initVerb();",
+                    f"        setVerbName({_q(verb_names[v])});"]
+            b = buttons.get(v)
+            if b is not None:
+                out += [f"        setVerbXY({b.x}, {b.y});", f"        setVerbColor({c.verb});",
+                        f"        setVerbHiColor({c.highlight});", f"        setVerbDimColor({c.dim});",
+                        f"        setVerbKey('{v.key}');"]
+        for prep, verb in self.preps.items():
+            out += [f"        setCurrentVerb({verb});", "        initVerb();", f"        setVerbName({_q(prep)});"]
+        out += ["        setCurrentVerb(SentenceLine);", "        initVerb();",
+                f"        setVerbXY({lay.sentence[0]}, {lay.sentence[1]});",
+                f"        setVerbColor({c.sentence});", f"        setVerbHiColor({c.sentence});"]
+        for i, (x, y) in enumerate(lay.slots):
+            out += [f"        setCurrentVerb(InvSlot0 + {i});", "        initVerb();", f"        setVerbXY({x}, {y});"]
+        if lay.arrows and lay.slots:
+            for verb, (x, y), label in zip(("InvUp", "InvDown"), lay.arrows, lay.arrow_labels, strict=True):
+                out += [f"        setCurrentVerb({verb});", "        initVerb();", f"        setVerbName({_q(label)});",
+                        f"        setVerbXY({x}, {y});", f"        setVerbColor({c.arrows});",
+                        f"        setVerbHiColor({c.highlight});"]
+        for i, (x, y) in enumerate(lay.lines[:8]):
+            out += [f"        setCurrentVerb(Choice0 + {i});", "        initVerb();", f"        setVerbXY({x}, {y});",
+                    f"        setVerbColor({c.line});", f"        setVerbHiColor({c.highlight});"]
+        out.append("    }")
+
+        # The library's hooks.
+        out += ["", "    script prepOf(int vrb) {", "        libResult = 0;"]
+        for v in g.verbs:
+            if v.prep:
+                out.append(f"        if(vrb == {v.ident}) libResult = {self.preps[v.prep]};")
+        out += ["    }", "", "    script needsTarget(int vrb, int obj) {", "        libResult = 1;"]
+        for item in g.items:
+            for h in self.handlers_of(item):
+                if h.target is None and h.verb.prep:
+                    out.append(f"        if(obj == {self.ref(item)} && vrb == {h.verb.ident}) libResult = 0;")
+        out += ["    }", "", "    script actorHandles(int vrb, int act) {", "        libResult = 0;"]
+        for a in g.actors:
+            vs = sorted({h.verb.ident for h in self.handlers_of(a)})
+            for v in vs:
+                out.append(f"        if(act == {a.name} && vrb == {v}) libResult = 1;")
+        out += ["    }", "", "    script actorVerb(int vrb, int act, int objB) {", "        int objA;",
+                "        objA = act;"]
+        for a in g.actors:
+            if self.handlers_of(a):
+                out += [f"        if(act == {a.name}) {{", "            switch(vrb) {"]
+                out += self.handler_cases(a, None, "            ")
+                out += ["            }", "        }"]
+        out += ["    }", "", "    script defaultReply(int vrb, int objA, int objB) {", "        switch(vrb) {"]
+        for v in g.verbs:
+            if v is not st.WALK_TO and v.reply != st.USE.reply:
+                out += [f"        case {v.ident}:", f"            egoSay({_q(v.reply)});", "            return;"]
+        out += ["        }", f"        egoSay({_q(st.USE.reply)});", "    }"]
+
+        # Dialogues.
+        for d in g.dialogues:
+            out += self.dialogue(d)
+
+        # main.
+        p = g.player
+        out += ["", "    // The engine starts here.", "    script main(int bootParam) {",
+                "        VAR_TALKSTOP_KEY = '.';", "        VAR_CUTSCENEEXIT_KEY = 27;",
+                "        VAR_TIMER_NEXT = 2;    // 30 frames a second", "",
+                "        setScreen(0, VIEW_HEIGHT);", "        initCharset(font);"]
+        for a in g.actors:
+            out += ["", f"        setCurrentActor({a.name});", "        initActor();"]
+            if a.costume:
+                out.append(f"        setActorCostume({a.name}Costume);")
+            out += [f"        setActorName({_q(a.label)});", f"        setActorTalkColor({a.talk_color});"]
+            if a.walk_speed:
+                out.append(f"        setActorWalkSpeed({a.walk_speed[0]}, {a.walk_speed[1]});")
+            if a.anim_speed is not None:
+                out.append(f"        setActorAnimSpeed({a.anim_speed});")
+            if a.ignore_boxes:
+                out.append("        setActorIgnoreBoxes();")
+        out += ["", f"        VAR_EGO = {p.name};"]
+        for f in g.flags:
+            if f.initial:
+                out.append(f"        {f.name} = 1;")
+        for cnt in g.counters:
+            if cnt.initial:
+                out.append(f"        {cnt.name} = {cnt.initial};")
+        if g.cursor:
+            out += ["        setCursorImage(cursor, Story);",
+                    f"        setCursorHotspot({g.cursor.hotspot[0]}, {g.cursor.hotspot[1]});",
+                    f"        setCursorTransparency({g.cursor.transparent});"]
+        out.append("        Lib::start();")
+        for item in g.items:
+            if item.carried:
+                out.append(f"        pickupObject({self.ref(item)}, Items);")
+        if g.start_at:
+            pt = self.point(g.start_at, g.start_room, g.where)
+            if pt:
+                out.append(f"        putActorAt(VAR_EGO, {pt[1][0]}, {pt[1][1]}, {g.start_room.name});")
+        out += [f"        startRoom({g.start_room.name});", "    }", "}"]
+        return "\n".join(out) + "\n"
+
+    def dialogue(self, d: st.Dialogue) -> list[str]:
+        nodes = {n.name: i for i, n in enumerate(d.nodes, 1)}
+        out = ["", f"    // The dialogue {d.name} ({d.where}).", f"    script dlg_{d.name}() {{",
+               "        int node;", "        Lib::beginDialogue();", "        node = 1;", "        while(node) {"]
+        for i, n in enumerate(d.nodes, 1):
+            out.append(f"            {'if' if i == 1 else '} else if'}(node == {i}) {{")
+            for o in n.options:
+                conds = []
+                if o.once:
+                    conds.append(f"!{d.once_flag(o)}")
+                if o.when is not None:
+                    conds.append(f"({self.cond(o.when)})")
+                test = " && ".join(conds)
+                body = [f"Lib::offer({o.number});", f"setVerbName({_q(o.text)});"]
+                if test:
+                    out.append(f"                if({test}) {{")
+                    out += [f"                    {b}" for b in body] + ["                }"]
+                else:
+                    out += [f"                {b}" for b in body]
+        out += ["            }",
+                "            if(numChoices) {",
+                "                Lib::showChoices();",
+                "                do breakScript() while(chosenLine == 0);",
+                "                Lib::hideChoices();",
+                "                switch(chosenLine) {"]
+        for n in d.nodes:
+            for o in n.options:
+                out.append(f"                case {o.number}:  // {o.where}")
+                ind = "                    "
+                if o.once:
+                    out.append(f"{ind}{d.once_flag(o)} = 1;")
+                if o.say:
+                    out += [f"{ind}egoSay({_q(o.text)});", f"{ind}waitForMessage();"]
+                out += self.emit(o.actions, None, ind)
+                if o.to == "":
+                    out.append(f"{ind}node = 0;")
+                elif o.to:
+                    out.append(f"{ind}node = {nodes[o.to]};")
+                out.append(f"{ind}break;")
+        out += ["                }", "            } else", "                node = 0;", "        }",
+                "        Lib::endDialogue();", "    }"]
+        return out
+
+    def items_room(self) -> str:
+        out = ["// SPDX-License-Identifier: GPL-3.0-or-later", "// Generated by maniac build. Do not edit.", "",
+               "#include <scummVars6.s>", '#include "story.sch"', "",
+               "// What the player can carry: the inventory shows each one's picture.", "room Items {"]
+        for item in self.game.items:
+            out += [f"    object {item.name} {{  // {item.where}", "        x = 0; y = 0;",
+                    f"        name = {_q(item.label)};", f'        states = {{ {{ 0, 0, "{item.icon}" }} }};',
+                    "        state = 1;"]
+            cases = self.handler_cases(item, item.lying.room if item.lying else None, "        ")
+            if cases:
+                out += ["        verb(int vrb, int objA, int objB) {"] + cases + ["        }"]
+            out.append("    }")
+        out.append("}")
+        return "\n".join(out) + "\n"
+
+    def room_file(self, room: st.Room) -> str:
+        scene = self.scenes[room.name]
+        out = ["// SPDX-License-Identifier: GPL-3.0-or-later", "// Generated by maniac build. Do not edit.", "",
+               "#include <scummVars6.s>", '#include "story.sch"', "",
+               f"// {room.where}: the scene {room.scene!r}.", f"room {room.name} {{",
+               f'    image = "{scene["image"]}";']
+        if scene["zplanes"]:
+            out.append(f"    zplane = {{ {', '.join(_q(z) for z in scene['zplanes'])} }};")
+        if scene["boxes"]:
+            out.append(f'    boxd = "{scene["boxes"]}";')
+        out.append("    trans = 0;")
+        for name, light in scene["lights"].items():
+            out.append(f'    cost {name}Costume = "{light["costume"]}.cost";')
+        for obj in room.objects:
+            area = scene["areas"][obj.area]
+            x, y, w, h = area["rect"]
+            hx, hy = area["hotspot"][0] - x, area["hotspot"][1] - y
+            initial = "here" if obj.item is not None else obj.states[0]
+            out += ["", f"    object {obj.name} {{  // {obj.where}", f"        x = {x}; y = {y}; w = {w}; h = {h};",
+                    f"        hs_x = {hx}; hs_y = {hy};", f"        dir = {DIRS[area['facing']]};",
+                    f"        name = {_q(obj.label)};"]
+            pics = self.pictures(obj)
+            if pics:
+                states = ", ".join(f'{{ {hx}, {hy}, "{area["pictures"][s]}" }}' for s in pics)
+                out.append(f"        states = {{ {states} }};")
+            out.append(f"        state = {self.state_number(obj, initial)};")
+            extra = None
+            thing: st.Thing = obj
+            if obj.item is not None:
+                thing = obj.item
+                pick = [st.Give(obj.item)]
+                own = [h for h in obj.item.handlers if h.verb is st.PICK_UP and h.target is None]
+                extra = {st.PICK_UP: pick + (own[0].actions if own else [])}
+            cases = self.handler_cases(thing, room, "        ", extra)
+            if cases:
+                out += ["        verb(int vrb, int objA, int objB) {"] + cases + ["        }"]
+            out.append("    }")
+        out += ["", "    local script entry() {"]
+        for name, light in scene["lights"].items():
+            r, g, b = light["scale"]
+            first, last = light["colors"]
+            fx, fy = light["feet"]
+            out += [f"        // The light {name!r}: an actor in shadow mode recolours what is under it.",
+                    f"        setRoomShadow({r}, {g}, {b}, {first}, {last});",
+                    f"        setCurrentActor({name});", "        initActor();",
+                    f"        setActorCostume({name}Costume);", "        setActorShadowMode(32);",
+                    "        setActorIgnoreBoxes();",
+                    f"        setObjectClass({name}, [ 0x80 + ClassUntouchable ]);",
+                    f"        putActorAt({name}, {fx}, {fy}, {room.name});"]
+        out += self.emit(room.entry, room, "        ")
+        out += ["    }", "}"]
+        return "\n".join(out) + "\n"
+
+    def write(self) -> list[Path]:
+        self.out.mkdir(parents=True, exist_ok=True)
+        files = {"story.sch": self.header(), "story.scc": self.story_room()}
+        if self.game.items:
+            files["items.scc"] = self.items_room()
+        for room in self.game.rooms:
+            files[f"room_{room.name}.scc"] = self.room_file(room)
+        paths = []
+        for name, text in files.items():
+            path = self.out / name
+            path.write_text(text)
+            if name.endswith(".scc"):
+                paths.append(path)
+        return paths
+
+
+def compile_story(game: st.Game, out: Path) -> Compiled:
+    """Check `game` against the scenes in `out` and write its ScummC sources
+    there. Raises StoryErrors listing every mistake found."""
+    c = Compiler(game, Path(out))
+    c.load_scenes()
+    c.check()
+    if c.errors:
+        raise StoryErrors(c.errors)
+    sources = c.write()
+    if c.errors:
+        raise StoryErrors(c.errors)
+    return Compiled([LIB_SOURCE] + sources, c.warnings)

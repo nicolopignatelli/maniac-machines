@@ -480,3 +480,9 @@ def check_costume(scost: str | Path) -> list[str]:
                            "draws through the shadow table: those pixels show what is behind the actor "
                            "(or its tint). Use other palette entries unless that is the intent.")
     return out
+
+
+# -- scenes ---------------------------------------------------------------------
+# A room's pictures with its named areas and points, for stories (maniac.scene).
+# Imported last: maniac.scene builds on the helpers above.
+from .scene import Scene, SceneError  # noqa: E402,F401

@@ -1,0 +1,970 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Describe a game: its rooms, objects, actors, items, dialogues and what
+happens when the player does something. A game's story.py builds a `Game`
+with this module; `maniac build` compiles it into ScummC (maniac.storyc)
+that runs on the standard library (harness/maniac/lib).
+
+    from maniac.story import *
+
+    game = Game("Knock Knock", font="text", interface=VerbRow([WALK_TO, LOOK_AT, USE]))
+    hero = game.actor("hero", "you", costume="hero")
+    game.player = hero
+    street = game.room("Street", scene="street")     # street.scene.json, from assets.py
+    door = street.object("door", "the door", area="door", states=["closed", "open"])
+    door.on(LOOK_AT, say("A sturdy wooden door."))
+    door.on(USE, cutscene(say("Knock knock."), set_state(door, "open")))
+    game.start(street)
+
+Running story.py only builds this model: plain data the compiler turns
+into code and that tools can read (what each action needs and changes).
+Where things are comes from the scenes asset scripts write (maniac.scene);
+the story names their areas and points. Everything keeps the line of
+story.py that declared it, so errors point there.
+
+Names given here become the names in the compiled game, so playtests use
+them: `expect state door 1`, `expect has key`, `click_verb LookAt`.
+"""
+
+from __future__ import annotations
+
+import inspect
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+__all__ = [
+    "Game", "Room", "Object", "Item", "Actor", "Flag", "Counter", "Dialogue", "Node", "Option",
+    "Verb", "Cursor", "Colors", "Interface", "VerbRow", "VerbGrid", "StoryError", "Point",
+    "WALK_TO", "LOOK_AT", "PICK_UP", "USE", "OPEN", "CLOSE", "PUSH", "PULL", "TALK_TO", "GIVE",
+    "CLASSIC_VERBS",
+    "say", "walk_to", "place", "hide", "face", "set_state", "set_flag", "clear_flag", "add",
+    "set_counter", "give", "take", "go_to", "cutscene", "when", "once", "talk", "end_game",
+    "pause", "action", "scumm",
+    "has", "lacks", "is_state", "not_", "all_", "any_",
+]
+
+SCREEN = (320, 200)
+
+
+class StoryError(Exception):
+    """A mistake in a story, with the story.py line it comes from."""
+
+    def __init__(self, message: str, where: str | None = None):
+        super().__init__(f"{where}: {message}" if where else message)
+        self.where = where
+
+
+def _where() -> str | None:
+    """The first caller outside this module: the story line being run."""
+    here = Path(__file__).resolve()
+    for frame in inspect.stack()[2:]:
+        if Path(frame.filename).resolve() != here:
+            return f"{Path(frame.filename).name}:{frame.lineno}"
+    return None
+
+
+def _ident(kind: str, name: str, where: str | None) -> str:
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name or ""):
+        raise StoryError(f"{kind} name {name!r} must be an identifier (letters, digits, _)", where)
+    return name
+
+
+def _text(kind: str, text: str, where: str | None) -> str:
+    if not isinstance(text, str):
+        raise StoryError(f"{kind} must be text, not {type(text).__name__}", where)
+    if '"' in text or "\\" in text or "%" in text:
+        raise StoryError(f'{kind} {text!r}: the characters " \\ and % are not allowed in game text', where)
+    if any(ord(c) > 126 or ord(c) < 32 for c in text):
+        raise StoryError(f"{kind} {text!r}: only printable ASCII is supported", where)
+    return text
+
+
+# -- verbs and interfaces --------------------------------------------------------
+
+@dataclass(eq=False)
+class Verb:
+    """An action verb. `prep` makes it a two-object verb ("Use key with
+    door"): used on a carried item that has no handler for the verb alone,
+    it waits for a second object. `reply` is what the player says when
+    nothing handles it. `ident` is its name in the compiled game, by default
+    the label in CamelCase ("Look at" -> LookAt)."""
+    label: str
+    prep: str | None = None
+    reply: str = "That doesn't do anything."
+    key: str | None = None
+    ident: str = ""
+
+    def __post_init__(self):
+        _text("verb label", self.label, None)
+        if not self.ident:
+            self.ident = "".join(w[:1].upper() + w[1:] for w in re.split(r"[^A-Za-z0-9]+", self.label) if w)
+        _ident("verb", self.ident, None)
+        if self.key is None:
+            self.key = self.label[:1].lower()
+        if self.prep is not None:
+            _text("preposition", self.prep, None)
+        _text("verb reply", self.reply, None)
+
+    def __repr__(self) -> str:
+        return f"Verb({self.label!r})"
+
+
+WALK_TO = Verb("Walk to")
+LOOK_AT = Verb("Look at", reply="Nothing special about it.")
+PICK_UP = Verb("Pick up", reply="I can't pick that up.")
+USE = Verb("Use", prep="with")
+OPEN = Verb("Open", reply="It doesn't open.")
+CLOSE = Verb("Close", key="c", reply="It doesn't close.")
+PUSH = Verb("Push", key="s", reply="It won't budge.")
+PULL = Verb("Pull", key="y", reply="It won't budge.")
+TALK_TO = Verb("Talk to", reply="It doesn't answer.")
+GIVE = Verb("Give", prep="to", reply="I'd rather keep it.")
+# Three rows of three, read across: the usual adventure game verbs.
+CLASSIC_VERBS = [GIVE, PICK_UP, USE, OPEN, LOOK_AT, PUSH, CLOSE, TALK_TO, PULL]
+
+
+@dataclass
+class Colors:
+    """Palette indices of the interface's text (by default EGA colours)."""
+    verb: int = 7          # a verb button
+    highlight: int = 15    # a verb or a dialogue line under the pointer
+    dim: int = 8           # a dimmed verb
+    sentence: int = 11     # the sentence line
+    line: int = 7          # a dialogue line
+    arrows: int = 7        # inventory arrows
+
+
+@dataclass
+class Button:
+    verb: Verb
+    x: int
+    y: int
+
+
+@dataclass
+class Layout:
+    """Where an interface puts everything, in screen coordinates."""
+    view_height: int                      # the room view: rows 0..view_height-1
+    sentence: tuple[int, int]
+    buttons: list[Button]
+    slots: list[tuple[int, int]]          # inventory icons, top left corners
+    slot_size: tuple[int, int]
+    inv_columns: int
+    arrows: tuple[tuple[int, int], tuple[int, int]] | None
+    lines: list[tuple[int, int]]          # dialogue lines, left ends
+    colors: Colors
+    arrow_labels: tuple[str, str] = ("^", "v")   # scroll the inventory back, forward
+
+
+class Interface:
+    """What sits under the room view: the sentence line, verb buttons, the
+    inventory and, during dialogues, the lines to pick from. Presets
+    (VerbRow, VerbGrid) compute a Layout; any of their positions can be
+    given instead."""
+
+    verbs: list[Verb]
+
+    def layout(self, has_items: bool) -> Layout:
+        raise NotImplementedError
+
+
+@dataclass
+class VerbRow(Interface):
+    """One row of verbs under the sentence line, and the inventory in a row
+    below them when the game has items: compact, for few verbs."""
+    verbs: list[Verb]
+    x: list[int] | None = None            # each verb's left edge; spread evenly by default
+    line_height: int = 11
+    slots: int = 6
+    slot_size: tuple[int, int] = (40, 24)
+    colors: Colors = field(default_factory=Colors)
+
+    def layout(self, has_items: bool) -> Layout:
+        lh = self.line_height
+        inv_h = self.slot_size[1] + 2 if has_items else 0
+        view = SCREEN[1] - (2 * lh + 2 + inv_h)
+        view -= view % 8
+        xs = self.x or [24 + i * (SCREEN[0] - 48) // len(self.verbs) for i in range(len(self.verbs))]
+        if len(xs) != len(self.verbs):
+            raise StoryError(f"VerbRow: {len(self.verbs)} verbs but {len(xs)} positions")
+        buttons = [Button(v, x, view + lh + 2) for v, x in zip(self.verbs, xs, strict=True)]
+        slots, arrows = [], None
+        if has_items:
+            y = view + 2 * lh + 4
+            sw = self.slot_size[0]
+            slots = [(16 + i * sw, y) for i in range(self.slots)]
+            arrows = ((4, y), (16 + self.slots * sw + 4, y))
+        lines = [(8, view + 2 + i * lh) for i in range((SCREEN[1] - view - 2) // lh)]
+        return Layout(view, (24, view + 2), buttons, slots, self.slot_size, self.slots, arrows,
+                      lines, self.colors, ("<", ">"))
+
+
+@dataclass
+class VerbGrid(Interface):
+    """The classic layout: the sentence line, a grid of verbs on the left
+    and the inventory on the right, with arrows to scroll it."""
+    verbs: list[Verb] = field(default_factory=lambda: list(CLASSIC_VERBS))
+    columns: int = 3
+    column_width: int = 64
+    line_height: int = 13
+    inv_columns: int = 2
+    inv_rows: int = 2
+    slot_size: tuple[int, int] = (48, 20)
+    colors: Colors = field(default_factory=Colors)
+
+    def layout(self, has_items: bool) -> Layout:
+        rows = -(-len(self.verbs) // self.columns)
+        lh = self.line_height
+        panel = 12 + max(rows * lh, self.inv_rows * self.slot_size[1]) + 2
+        view = SCREEN[1] - panel
+        view -= view % 8
+        top = view + 13
+        buttons = [Button(v, 4 + (i % self.columns) * self.column_width, top + (i // self.columns) * lh)
+                   for i, v in enumerate(self.verbs)]
+        x0 = 4 + self.columns * self.column_width + 4
+        sw, sh = self.slot_size
+        slots = [(x0 + c * sw, top + r * sh) for r in range(self.inv_rows) for c in range(self.inv_columns)]
+        ax = x0 + self.inv_columns * sw + 2
+        arrows = ((ax, top), (ax, top + (self.inv_rows - 1) * sh + sh - lh))
+        lines = [(8, view + 2 + i * 11) for i in range((SCREEN[1] - view - 2) // 11)]
+        return Layout(view, (8, view + 2), buttons, slots, self.slot_size, self.inv_columns, arrows,
+                      lines, self.colors)
+
+
+@dataclass
+class Cursor:
+    """The mouse pointer: a picture (made by assets.py), the point in it that
+    clicks, and the palette index drawn transparent."""
+    image: str
+    hotspot: tuple[int, int]
+    transparent: int = 255
+
+
+# -- things in the game ------------------------------------------------------------
+
+class Thing:
+    """Something the player can point at: an object, an item or an actor."""
+
+    kind = "thing"
+
+    def __init__(self, game: Game, name: str, label: str, where: str | None):
+        self.game = game
+        self.where = where
+        self.name = _ident(self.kind, name, where)
+        self.label = _text(f"{self.kind} label", label, where)
+        self.handlers: list[Handler] = []
+
+    def on(self, verb: Verb, *args) -> Thing:
+        """What happens on `verb`: `door.on(LOOK_AT, say(...))`. A thing
+        after the verb makes a two-object sentence: `key.on(USE, door, ...)`
+        is "Use key with door", `key.on(GIVE, host, ...)` "Give key to host"."""
+        where = _where()
+        if not isinstance(verb, Verb):
+            raise StoryError(f"{self.name}.on: the first argument must be a verb", where)
+        target = None
+        if args and isinstance(args[0], Thing):
+            target, args = args[0], args[1:]
+            if verb.prep is None:
+                raise StoryError(f"{verb.label!r} takes one object; only verbs with a "
+                                 f"preposition (Use ... with, Give ... to) take two", where)
+        actions = _actions(args, where)
+        for h in self.handlers:
+            if h.verb is verb and h.target is target:
+                what = f"{verb.label} {self.name}" + (f" {verb.prep} {target.name}" if target else "")
+                raise StoryError(f"{what!r} is already handled at {h.where}", where)
+        self.handlers.append(Handler(verb, target, actions, where))
+        return self
+
+    def look(self, text: str) -> Thing:
+        """Shorthand for on(LOOK_AT, say(text))."""
+        return self.on(LOOK_AT, say(text))
+
+    def __repr__(self) -> str:
+        return f"{type(self).__name__}({self.name!r})"
+
+
+@dataclass
+class Handler:
+    verb: Verb
+    target: Thing | None
+    actions: list[Action]
+    where: str | None
+
+
+class Object(Thing):
+    """Something in a room, at one of its scene's areas. `states` name its
+    states, the first being the initial one; a state the scene has a
+    picture for shows it (see maniac.scene)."""
+
+    kind = "object"
+
+    def __init__(self, room: Room, name: str, label: str, area: str, states: list[str] | None,
+                 where: str | None):
+        super().__init__(room.game, name, label, where)
+        self.room = room
+        self.area = _ident("area", area, where)
+        self.states = list(states or ["default"])
+        for s in self.states:
+            _ident("state", s, where)
+        if len(set(self.states)) != len(self.states):
+            raise StoryError(f"object {name}: states must be different", where)
+        self.item: Item | None = None      # set for an item lying in the room
+        self.exit_to: tuple[Room, str] | None = None
+
+    def state_number(self, state: str, where: str | None) -> int:
+        if state not in self.states:
+            raise StoryError(f"object {self.name} has no state {state!r}; its states are "
+                             f"{', '.join(self.states)}", where)
+        return self.states.index(state)
+
+
+class Item(Thing):
+    """Something the player can carry. Its icon is the picture `icon` (by
+    default icon_NAME.bmp, made by assets.py). It lies in a room when placed
+    there with Room.item, or the player gets it from an action (give).
+
+    While it lies in a room, an object of the same name stands for it there
+    (showing its scene area's picture "here"); picking that up gives the
+    player the item. Handlers given to the item work on both."""
+
+    kind = "item"
+
+    def __init__(self, game: Game, name: str, label: str, icon: str | None, carried: bool,
+                 where: str | None):
+        super().__init__(game, name, label, where)
+        self.icon = icon or f"icon_{name}.bmp"
+        self.carried = carried
+        self.lying: Object | None = None
+
+
+class Actor(Thing):
+    """A character. Without a costume it is never seen, only heard."""
+
+    kind = "actor"
+
+    def __init__(self, game: Game, name: str, label: str, costume: str | None, talk_color: int,
+                 walk_speed: tuple[int, int] | None, anim_speed: int | None, ignore_boxes: bool,
+                 where: str | None):
+        super().__init__(game, name, label, where)
+        self.costume = costume
+        self.talk_color = talk_color
+        self.walk_speed = walk_speed
+        self.anim_speed = anim_speed
+        self.ignore_boxes = ignore_boxes
+
+
+@dataclass(eq=False)
+class Flag:
+    """Something that is true or false, like "the intro has been played"."""
+    name: str
+    initial: bool = False
+    where: str | None = None
+
+    def __repr__(self) -> str:
+        return f"Flag({self.name!r})"
+
+
+@dataclass(eq=False)
+class Counter:
+    """A number the story keeps, like how many times the bell was rung."""
+    name: str
+    initial: int = 0
+    where: str | None = None
+
+    def at_least(self, n: int) -> Condition:
+        return CounterIs(self, ">=", n)
+
+    def below(self, n: int) -> Condition:
+        return CounterIs(self, "<", n)
+
+    def equals(self, n: int) -> Condition:
+        return CounterIs(self, "==", n)
+
+
+@dataclass
+class Point:
+    """A spot in a room's scene, by name: room.at("arrive")."""
+    room: Room
+    name: str
+    where: str | None = None
+
+
+class Room:
+    """A room: its look and geometry come from the scene `scene` (written by
+    assets.py as SCENE.scene.json); the story adds objects, exits, items
+    lying around and what happens on entering."""
+
+    def __init__(self, game: Game, name: str, scene: str, where: str | None):
+        self.game = game
+        self.where = where
+        self.name = _ident("room", name, where)
+        self.scene = _ident("scene", scene, where)
+        self.objects: list[Object] = []
+        self.entry: list[Action] = []
+
+    def object(self, name: str, label: str, area: str | None = None, states: list[str] | None = None,
+               look: str | None = None) -> Object:
+        where = _where()
+        self.game._claim(name, where)
+        obj = Object(self, name, label, area or name, states, where)
+        self.objects.append(obj)
+        if look is not None:
+            obj.look(look)
+        return obj
+
+    def exit(self, name: str, label: str, to: Room, at: str, area: str | None = None) -> Object:
+        """A way out: clicking it walks there and goes to the room `to`,
+        arriving at its point `at`."""
+        where = _where()
+        obj = self.object(name, label, area)
+        obj.where = where
+        obj.exit_to = (to, at)
+        obj.on(WALK_TO, go_to(to, at))
+        return obj
+
+    def item(self, item: Item, area: str | None = None) -> Object:
+        """Put `item` in this room, at the scene area `area` (by default the
+        item's name), showing the area's picture "here"; picking it up gives
+        it to the player."""
+        where = _where()
+        if item.lying is not None:
+            raise StoryError(f"item {item.name} already lies in {item.lying.room.name} ({item.lying.where})", where)
+        if item.carried:
+            raise StoryError(f"item {item.name} is carried from the start; it can't also lie in a room", where)
+        obj = Object(self, item.name, item.label, area or item.name, ["gone", "here"], where)
+        obj.item = item
+        item.lying = obj
+        self.objects.append(obj)
+        return obj
+
+    def at(self, point: str) -> Point:
+        return Point(self, _ident("point", point, _where()), _where())
+
+    def on_enter(self, *actions) -> Room:
+        """What happens each time the player enters (place actors, intros)."""
+        self.entry.extend(_actions(actions, _where()))
+        return self
+
+    def __repr__(self) -> str:
+        return f"Room({self.name!r})"
+
+
+# -- dialogues ------------------------------------------------------------------------
+
+@dataclass(eq=False)
+class Option:
+    text: str
+    actions: list[Action]
+    to: str | None          # the node to go to; None stays, "" ends
+    once: bool
+    when: Condition | None
+    say: bool
+    where: str | None
+    number: int = 0         # unique within the dialogue, from 1
+
+
+class Node:
+    """A set of lines the player picks from."""
+
+    def __init__(self, dialogue: Dialogue, name: str, where: str | None):
+        self.dialogue = dialogue
+        self.name = _ident("dialogue node", name, where)
+        self.where = where
+        self.options: list[Option] = []
+
+    def option(self, text: str, *actions, to: str | Node | None = None, end: bool = False,
+               once: bool = False, when: Condition | None = None, say: bool = True) -> Option:
+        """A line to pick: the player says it (unless say=False), then the
+        actions run; then the dialogue goes to node `to`, ends (end=True) or
+        offers this node again. A `once` line is not offered again after it
+        was picked; a `when` line only while its condition holds."""
+        where = _where()
+        _text("dialogue line", text, where)
+        if end and to is not None:
+            raise StoryError("a line either ends the dialogue or goes to a node, not both", where)
+        if when is not None:
+            when = _cond(when, where)
+        target = "" if end else (to.name if isinstance(to, Node) else to)
+        opt = Option(text, _actions(actions, where), target, once, when, say, where)
+        self.dialogue._count += 1
+        opt.number = self.dialogue._count
+        self.options.append(opt)
+        return opt
+
+
+class Dialogue:
+    """A conversation: nodes of lines to pick from, starting at the first
+    node. Start it with the action talk(dialogue)."""
+
+    def __init__(self, game: Game, name: str, where: str | None):
+        self.game = game
+        self.name = _ident("dialogue", name, where)
+        self.where = where
+        self.nodes: list[Node] = []
+        self._count = 0
+
+    def node(self, name: str) -> Node:
+        where = _where()
+        if any(n.name == name for n in self.nodes):
+            raise StoryError(f"dialogue {self.name} already has a node {name!r}", where)
+        n = Node(self, name, where)
+        self.nodes.append(n)
+        return n
+
+    def once_flag(self, opt: Option) -> str:
+        return f"{self.name}_said{opt.number}"
+
+
+# -- conditions ----------------------------------------------------------------------
+
+class Condition:
+    """Something checked while the game runs: a Flag, has(item), ..."""
+
+
+@dataclass
+class FlagIs(Condition):
+    flag: Flag
+
+
+@dataclass
+class Has(Condition):
+    item: Item
+
+
+@dataclass
+class InState(Condition):
+    obj: Object
+    state: str
+
+
+@dataclass
+class CounterIs(Condition):
+    counter: Counter
+    op: str
+    value: int
+
+
+@dataclass
+class Not(Condition):
+    cond: Condition
+
+
+@dataclass
+class All(Condition):
+    conds: list[Condition]
+
+
+@dataclass
+class Any(Condition):
+    conds: list[Condition]
+
+
+def _cond(c, where: str | None) -> Condition:
+    if isinstance(c, Flag):
+        return FlagIs(c)
+    if isinstance(c, Condition):
+        return c
+    raise StoryError(f"{c!r} is not a condition (a flag, has(item), is_state(obj, s), ...)", where)
+
+
+def has(item: Item) -> Condition:
+    """The player carries `item`."""
+    return Has(item)
+
+
+def lacks(item: Item) -> Condition:
+    return Not(Has(item))
+
+
+def is_state(obj: Object, state: str) -> Condition:
+    where = _where()
+    obj.state_number(state, where)
+    return InState(obj, state)
+
+
+def not_(c) -> Condition:
+    return Not(_cond(c, _where()))
+
+
+def all_(*cs) -> Condition:
+    return All([_cond(c, _where()) for c in cs])
+
+
+def any_(*cs) -> Condition:
+    return Any([_cond(c, _where()) for c in cs])
+
+
+# -- actions ---------------------------------------------------------------------------
+
+class Action:
+    """One step of what happens. `where` is the story line that made it."""
+    where: str | None = None
+
+
+def _actions(items, where: str | None) -> list[Action]:
+    out: list[Action] = []
+    for a in items:
+        if isinstance(a, (list, tuple)):
+            out.extend(_actions(a, where))
+        elif isinstance(a, Action):
+            out.append(a)
+        else:
+            raise StoryError(f"{a!r} is not an action (say(...), set_state(...), ...)", where)
+    return out
+
+
+def _made[A: Action](a: A) -> A:
+    a.where = _where()
+    return a
+
+
+@dataclass
+class Say(Action):
+    text: str
+    by: Actor | None
+    wait: bool
+
+
+@dataclass
+class WalkTo(Action):
+    actor: Actor | None
+    to: str | Point | Thing
+
+
+@dataclass
+class Place(Action):
+    actor: Actor
+    at: str | Point | None       # None: out of every room
+
+
+@dataclass
+class Face(Action):
+    actor: Actor | None
+    direction: str
+
+
+@dataclass
+class SetState(Action):
+    obj: Object
+    state: str
+
+
+@dataclass
+class SetFlag(Action):
+    flag: Flag
+    value: bool
+
+
+@dataclass
+class SetCounter(Action):
+    counter: Counter
+    value: int
+    relative: bool
+
+
+@dataclass
+class Give(Action):
+    item: Item
+
+
+@dataclass
+class Take(Action):
+    item: Item
+
+
+@dataclass
+class GoTo(Action):
+    room: Room
+    at: str
+
+
+@dataclass
+class Cutscene(Action):
+    actions: list[Action]
+
+
+@dataclass
+class When(Action):
+    cond: Condition
+    then: list[Action]
+    otherwise: list[Action]
+
+
+@dataclass
+class Talk(Action):
+    dialogue: Dialogue
+
+
+@dataclass
+class EndGame(Action):
+    text: str
+    color: int
+    at: tuple[int, int] | None
+
+
+@dataclass
+class Pause(Action):
+    frames: int
+
+
+@dataclass
+class Custom(Action):
+    """A game's own action (see `action`): ScummC code, and the flags,
+    counters, items and objects it reads and changes."""
+    name: str
+    code: str
+    needs: list
+    changes: list
+
+
+def say(text: str, by: Actor | None = None, wait: bool = True) -> Action:
+    """The player (or `by`) says `text`; by default the story waits until it is said."""
+    a = _made(Say(text, by, wait))
+    _text("line", text, a.where)
+    return a
+
+
+def walk_to(to, actor: Actor | None = None) -> Action:
+    """Walk the player (or `actor`) to a point of the room (its name, or
+    room.at(name)) or a thing, and wait until there."""
+    return _made(WalkTo(actor, to))
+
+
+def place(actor: Actor, at) -> Action:
+    """Put `actor` at a point of the room (its name or room.at(name))."""
+    return _made(Place(actor, at))
+
+
+def hide(actor: Actor) -> Action:
+    """Take `actor` out of every room."""
+    return _made(Place(actor, None))
+
+
+def face(direction: str, actor: Actor | None = None) -> Action:
+    a = _made(Face(actor, direction))
+    if direction not in ("north", "south", "east", "west"):
+        raise StoryError(f"face: {direction!r} is not north, south, east or west", a.where)
+    return a
+
+
+def set_state(obj: Object, state: str) -> Action:
+    a = _made(SetState(obj, state))
+    obj.state_number(state, a.where)
+    return a
+
+
+def set_flag(flag: Flag, value: bool = True) -> Action:
+    return _made(SetFlag(flag, value))
+
+
+def clear_flag(flag: Flag) -> Action:
+    return _made(SetFlag(flag, False))
+
+
+def add(counter: Counter, n: int = 1) -> Action:
+    return _made(SetCounter(counter, n, True))
+
+
+def set_counter(counter: Counter, n: int) -> Action:
+    return _made(SetCounter(counter, n, False))
+
+
+def give(item: Item) -> Action:
+    """The player gets `item`."""
+    return _made(Give(item))
+
+
+def take(item: Item) -> Action:
+    """The player no longer has `item`."""
+    return _made(Take(item))
+
+
+def go_to(room: Room, at: str) -> Action:
+    """The player goes to `room`, arriving at its point `at`. Nothing after
+    it in the same list of actions runs: leaving a room ends its scripts."""
+    return _made(GoTo(room, at))
+
+
+def cutscene(*actions) -> Action:
+    """Run `actions` with the player's input off (Esc skips to the end)."""
+    a = _made(Cutscene([]))
+    a.actions = _actions(actions, a.where)
+    return a
+
+
+def when(cond, *then, otherwise=()) -> Action:
+    """Run `then` if `cond` holds, else `otherwise`."""
+    a = _made(When(None, [], []))  # type: ignore[arg-type]
+    a.cond = _cond(cond, a.where)
+    a.then = _actions(then, a.where)
+    a.otherwise = _actions(otherwise if isinstance(otherwise, (list, tuple)) else [otherwise], a.where)
+    return a
+
+
+def once(flag: Flag, *actions) -> Action:
+    """Run `actions` the first time only: unless `flag` is set, set it and run them."""
+    a = _made(When(None, [], []))  # type: ignore[arg-type]
+    if not isinstance(flag, Flag):
+        raise StoryError("once: the first argument is the flag that remembers it happened", a.where)
+    a.cond = Not(FlagIs(flag))
+    a.then = [SetFlag(flag, True)] + _actions(actions, a.where)
+    a.then[0].where = a.where
+    return a
+
+
+def talk(dialogue: Dialogue) -> Action:
+    """Run a dialogue until one of its lines ends it."""
+    return _made(Talk(dialogue))
+
+
+def end_game(text: str = "THE END", color: int = 15, at: tuple[int, int] | None = None) -> Action:
+    """Put the interface away, print `text` (centred at `at`, by default in
+    the upper part of the room) and stop taking input."""
+    a = _made(EndGame(text, color, at))
+    _text("end text", text, a.where)
+    return a
+
+
+def pause(seconds: float) -> Action:
+    return _made(Pause(max(1, round(seconds * 30))))
+
+
+def scumm(code: str, needs=(), changes=(), name: str = "scumm") -> Action:
+    """A game's own action as ScummC code, used once. Prefer `action` for
+    anything used twice. `needs` and `changes` list the flags, counters,
+    items and objects the code reads and changes; the build rejects code
+    that mentions one it doesn't declare."""
+    return _made(Custom(name, code, list(needs), list(changes)))
+
+
+def action(needs=(), changes=()):
+    """Define a game action from a function returning ScummC code:
+
+        @action(changes=[bell_rung])
+        def ring_bell(times):
+            return f"setFlag... {times}"
+
+        door.on(USE, ring_bell(3))
+
+    The function's parameters are the action's; things from the story
+    format into the code as their compiled names (see Game.ref)."""
+    def wrap(fn):
+        def make(*args, **kw):
+            a = Custom(fn.__name__, fn(*args, **kw), list(needs), list(changes))
+            a.where = _where()
+            return a
+        make.__name__ = fn.__name__
+        make.__doc__ = fn.__doc__
+        return make
+    return wrap
+
+
+# -- the game ------------------------------------------------------------------------------
+
+class Game:
+    """The whole story. See the module docstring."""
+
+    def __init__(self, title: str, font: str, interface: Interface | None = None,
+                 cursor: Cursor | None = None):
+        where = _where()
+        self.where = where
+        self.title = _text("title", title, where)
+        self.font = _ident("font", font, where)
+        self.interface = interface or VerbGrid()
+        self.cursor = cursor
+        self.actors: list[Actor] = []
+        self.rooms: list[Room] = []
+        self.items: list[Item] = []
+        self.flags: list[Flag] = []
+        self.counters: list[Counter] = []
+        self.dialogues: list[Dialogue] = []
+        self.player: Actor | None = None
+        self.start_room: Room | None = None
+        self.start_at: str | None = None
+        self._names: dict[str, str | None] = {}
+
+    def _claim(self, name: str, where: str | None, scope: str = "") -> None:
+        key = f"{scope}{name}"
+        if key in self._names:
+            raise StoryError(f"{name!r} is already used ({self._names[key]})", where)
+        self._names[key] = where
+
+    def actor(self, name: str, label: str | None = None, costume: str | None = None,
+              talk_color: int = 15, walk_speed: tuple[int, int] | None = None,
+              anim_speed: int | None = None, ignore_boxes: bool = False) -> Actor:
+        where = _where()
+        self._claim(name, where)
+        a = Actor(self, name, label or name, costume, talk_color, walk_speed, anim_speed,
+                  ignore_boxes, where)
+        self.actors.append(a)
+        return a
+
+    def room(self, name: str, scene: str | None = None) -> Room:
+        where = _where()
+        self._claim(name, where)
+        r = Room(self, name, scene or name.lower(), where)
+        self.rooms.append(r)
+        return r
+
+    def item(self, name: str, label: str, icon: str | None = None, carried: bool = False) -> Item:
+        """Something to carry; `carried` gives it to the player from the start."""
+        where = _where()
+        self._claim(name, where, "item:")
+        i = Item(self, name, label, icon, carried, where)
+        self.items.append(i)
+        return i
+
+    def flag(self, name: str, initial: bool = False) -> Flag:
+        where = _where()
+        self._claim(_ident("flag", name, where), where)
+        f = Flag(name, initial, where)
+        self.flags.append(f)
+        return f
+
+    def counter(self, name: str, initial: int = 0) -> Counter:
+        where = _where()
+        self._claim(_ident("counter", name, where), where)
+        c = Counter(name, initial, where)
+        self.counters.append(c)
+        return c
+
+    def dialogue(self, name: str) -> Dialogue:
+        where = _where()
+        self._claim(name, where)
+        d = Dialogue(self, name, where)
+        self.dialogues.append(d)
+        return d
+
+    def start(self, room: Room, at: str | None = None) -> None:
+        """Where the game begins: `room`, with the player at its point `at`
+        (or wherever the room's entry actions put them)."""
+        self.start_room, self.start_at = room, at
+
+    @property
+    def verbs(self) -> list[Verb]:
+        """The action verbs: Walk to, then the interface's."""
+        return [WALK_TO] + [v for v in self.interface.verbs if v is not WALK_TO]
+
+    def ref(self, thing) -> str:
+        """The compiled name of a story thing, for ScummC code."""
+        if isinstance(thing, Object):
+            return f"{thing.room.name}::{thing.name}"
+        if isinstance(thing, Item):
+            return f"Items::{thing.name}"
+        if isinstance(thing, (Actor, Flag, Counter, Room)):
+            return thing.name
+        if isinstance(thing, Verb):
+            return thing.ident
+        raise StoryError(f"{thing!r} has no compiled name")
+
+
+def load(path: str | Path) -> Game:
+    """Run story.py and return the Game it defines (the one named `game`)."""
+    path = Path(path)
+    scope: dict = {"__file__": str(path), "__name__": "__story__"}
+    code = compile(path.read_text(), str(path), "exec")
+    exec(code, scope)  # noqa: S102 - the story is the game's own code
+    game = scope.get("game")
+    if not isinstance(game, Game):
+        raise StoryError(f"{path.name} must define `game = Game(...)`")
+    return game

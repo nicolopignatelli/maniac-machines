@@ -2,19 +2,24 @@
 """Build a game directory into SCUMM v6 data files with the vendored ScummC.
 
 A game directory holds:
-  *.scc        scripts and room definitions (one room object file each)
+  story.py     the game described with maniac.story (optional), compiled
+               to ScummC by maniac.storyc on the standard library
+  *.scc        scripts and room definitions (one room object file each);
+               optional with a story.py
   *.sch        headers shared between .scc files (optional)
   *.scost      costume definitions (optional)
   assets.py    draws generated images/boxes into the output dir (optional)
   any hand-made images, box files or sounds the scripts refer to
   (copied into the output dir, keeping subdirectories)
 
-`build()` runs, in order: assets.py, char (for every "NAME.char" the scripts
-mention that assets.py did not make), cost (for every .scost, in the game or
-written by assets.py), scc (for every
-.scc) and sld, which also writes symbols.json: the number of every name in
-the scripts (see maniac.symbols). Everything lands in the output directory, which `maniac start` can
-then run.
+`build()` runs, in order: assets.py, the story compiler (when there is a
+story.py; it writes its .scc files into the output directory), char (for
+every "NAME.char" the scripts mention that assets.py did not make), cost (for
+every .scost, in the game or written by assets.py), scc (for every .scc,
+with the standard library when the story or a script includes maniac.sch)
+and sld, which also writes symbols.json: the number of every name in the
+scripts (see maniac.symbols). Everything lands in the output directory,
+which `maniac start` can then run.
 """
 
 from __future__ import annotations
@@ -27,7 +32,9 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import story as story_model
 from .assets import check_costume
+from .storyc import LIB, LIB_SOURCE, StoryError, compile_story
 from .symbols import FILE as SYMBOLS_FILE
 from .toolchain import BIN, HARNESS, ROOT, SCUMMC_INCLUDE
 
@@ -89,8 +96,9 @@ def charset_command(name: str, dirs: list[Path]) -> list[str]:
 def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> BuildResult:
     game_dir = game_dir.resolve()
     sources = sorted(game_dir.glob("*.scc"))
-    if not sources:
-        raise BuildError("scan", [], f"no .scc files in {game_dir}")
+    story = game_dir / "story.py"
+    if not sources and not story.is_file():
+        raise BuildError("scan", [], f"no story.py and no .scc files in {game_dir}")
     out_dir = (out_dir or default_out_dir(game_dir)).resolve()
     if clean and out_dir.exists():
         shutil.rmtree(out_dir)
@@ -109,6 +117,17 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
     if assets.is_file():
         _run("assets.py", [sys.executable, "-s", str(assets), str(out_dir)], game_dir, env)
         res.steps.append("assets.py")
+
+    if story.is_file():
+        try:
+            compiled = compile_story(story_model.load(story), out_dir)
+        except StoryError as e:
+            raise BuildError("story", [], str(e)) from None
+        sources = compiled.sources + sources
+        res.warnings += compiled.warnings
+        res.steps.append("story")
+    elif any('"maniac.sch"' in f.read_text() for f in sources + sorted(game_dir.glob("*.sch"))):
+        sources = [LIB_SOURCE] + sources
 
     # Charsets: every "NAME.char" the scripts refer to must exist by now
     # (made by assets.py or shipped) or be compiled from NAME.bmp.
@@ -140,7 +159,7 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
 
     for src in sources:
         _run("scc", [str(BIN / "scc"), "-V", "6", "-I", str(INCLUDE), "-I", str(game_dir),
-                     "-I", str(out_dir), "-R", str(out_dir), "-R", str(game_dir),
+                     "-I", str(out_dir), "-I", str(LIB), "-R", str(out_dir), "-R", str(game_dir),
                      "-o", str(out_dir / f"{src.stem}.roobj"), str(src)], out_dir)
         res.steps.append(f"scc {src.name}")
 

@@ -7,17 +7,17 @@ layers it builds on (tests/unit/test_repository.py checks this):
     cli        __main__                            uses any layer
     runtime    session bridge game driver          runs and observes a game
                playtest summary
-    build      build                               compiles a game's sources
-    authoring  assets charset                      what games' assets.py import
+    build      build storyc                        compiles a game's sources
+    authoring  assets charset scene story          what games' assets.py and story.py import
     base       toolchain symbols                   paths; the symbol table format
 
 Authoring and runtime don't know about each other or about building: an
 asset script never starts an engine, and a playtest never draws an asset.
 
-Games depend on three things only, and those stay stable: `maniac.assets`
-(their assets.py imports nothing else from maniac), the playtest language
-(maniac.playtest) and the `tools/maniac` command line. Everything else is
-internal to the toolkit.
+Games depend on four things only, and those stay stable: `maniac.assets`
+(their assets.py imports nothing else from maniac), `maniac.story` (what
+their story.py imports), the playtest language (maniac.playtest) and the
+`tools/maniac` command line. Everything else is internal to the toolkit.
 """
 
 # module -> layer, and which layers each layer may import from
@@ -25,8 +25,8 @@ LAYERS = {
     "__main__": "cli",
     "session": "runtime", "bridge": "runtime", "game": "runtime", "driver": "runtime",
     "playtest": "runtime", "summary": "runtime",
-    "build": "build",
-    "assets": "authoring", "charset": "authoring",
+    "build": "build", "storyc": "build",
+    "assets": "authoring", "charset": "authoring", "scene": "authoring", "story": "authoring",
     "toolchain": "base", "symbols": "base",
 }
 USES = {
@@ -36,5 +36,5 @@ USES = {
     "authoring": {"authoring", "base"},
     "base": {"base"},
 }
-# The only module games' asset scripts import.
-GAME_API = "maniac.assets"
+# The only modules games import: asset scripts maniac.assets, stories maniac.story.
+GAME_API = ("maniac.assets", "maniac.story")

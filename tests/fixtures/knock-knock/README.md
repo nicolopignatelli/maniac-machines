@@ -11,9 +11,9 @@ that goes wrong in the friendliest way.
 
 | File | Contents |
 |---|---|
-| `knockknock.scc` | The room, the lamp and the door, the verbs and sentence line, and the game's input, sentence and cutscene scripts. |
+| `story.py` | The game: the verbs, the hero and the host, the room, the lamp and the door, and what happens when you use them (`maniac.story`). |
 | `hero.scost` | The hero's costume: standing, walking and talking. |
-| `assets.py` | Draws the background, the street lamp's z-plane, the light cone, the open door, the cursor and the hero's frames; adds the lit colours the light needs to the palette; writes the light's costume (one picture, worn by a translucent actor that relights what is under it) and `scene.sch`, the positions and numbers the script needs; writes the walkboxes (which put the hero behind or in front of the lamp) and renders the text charset (Press Start 2P, outlined). |
+| `assets.py` | Draws the background, the street lamp's z-plane, the light cone, the open door, the cursor and the hero's frames; adds the lit colours the light needs to the palette; describes the street as a scene (its areas, points, walkboxes and light, which the story names) and renders the text charset (Press Start 2P, outlined). |
 | `playtest.txt` | The walkthrough, with assertions on dialogue, object state, verbs and the sentence line, and on what is drawn: the walk cycle, the lamp hiding the hero, the light and its colours, text. |
 
 ```sh

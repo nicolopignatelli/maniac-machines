@@ -10,17 +10,12 @@ from PIL import Image, ImageDraw
 from maniac.assets import (
     Palette,
     Prop,
-    check_size,
-    coverage,
+    Scene,
     layout_floor,
     make_charset,
     paste,
     save_bmp,
-    save_zplane,
     sprite,
-    write_boxes,
-    write_defines,
-    write_still_costume,
 )
 
 OUT = Path(sys.argv[1])
@@ -58,7 +53,7 @@ pal.add("cursor_bg", (255, 0, 255), index=255)
 # -- background: a street at night --------------------------------------------
 # The room is the top 176 rows of the screen; the verbs are below it. The
 # scene is laid out from a few lines, so moving one moves everything on it;
-# the scripts get the positions they need from scene.sch (written below).
+# the story gets the places it needs by name from the scene (written below).
 W, H = 320, 176
 STREET = 136                     # top of the pavement: walls and the hedge stand on it
 FLOOR = (8, STREET + 6, 312, H - 4)  # where actors walk (the pavement, but the curb)
@@ -146,31 +141,7 @@ CONE = [(90, LAMP_TOP + 12), (101, LAMP_TOP + 12), (128, FLOOR[3]), (64, FLOOR[3
 cone = Image.new("P", (W, H), 0)
 ImageDraw.Draw(cone).polygon(CONE, fill=1)
 under = {bg.getpixel((x, y)) for y in range(H) for x in range(W) if cone.getpixel((x, y))}
-lit_first, lit_last = pal.shade("lit", sorted(under) + [224 + i for i in range(1, len(HERO))], LIGHT)
-x0, y0, x1, y1 = coverage(cone).getbbox()
-LIGHT_X, LIGHT_Y = 96, H - 1  # the actor's feet: drawn after (over) anyone on the floor
-light = cone.crop((x0, y0, x1, y1))  # the costume picture: any nonzero pixel lights
-save_bmp(light, OUT / "light_cone.bmp", [(0, 0, 0), (255, 255, 255)], ncolors=16)
-write_still_costume(OUT / "light.scost", "light_cone.bmp", (x0 - LIGHT_X, y0 - LIGHT_Y))
-
-# -- what the scripts need to know about the scene ------------------------------
-LAMP_OBJ_Y = LAMP_TOP // 8 * 8   # object rectangles are on multiples of 8
-LAMP_OBJ_H = -(-(LAMP_BASE[3] - LAMP_OBJ_Y) // 8) * 8
-write_defines(OUT / "scene.sch", {
-    "ROOM_H": H,
-    "DOOR_X": DOOR_X, "DOOR_Y": DOOR_Y, "DOOR_W": DOOR_W, "DOOR_H": DOOR_H,
-    "DOOR_HS_X": 22, "DOOR_HS_Y": FLOOR[1] - DOOR_Y,       # where the hero stands to knock
-    "INSIDE_X": DOOR_X + 16, "INSIDE_Y": FLOOR[1],          # where he walks in
-    "HOST_X": DOOR_X + 16, "HOST_Y": DOOR_Y + 46,           # whoever answers, behind the door
-    "LAMP_OBJ_X": 88, "LAMP_OBJ_Y": LAMP_OBJ_Y, "LAMP_OBJ_W": 16, "LAMP_OBJ_H": LAMP_OBJ_H,
-    "LAMP_HS_X": 8, "LAMP_HS_Y": FLOOR[3] - 2 - LAMP_OBJ_Y,  # in front of its base
-    "HERO_Y": FLOOR[1] + 12, "HERO_START_X": 30, "HERO_ARRIVE_X": 120,
-    "LIGHT_RED": LIGHT[0], "LIGHT_GREEN": LIGHT[1], "LIGHT_BLUE": LIGHT[2],
-    "LIGHT_FIRST": lit_first, "LIGHT_LAST": lit_last, "LIGHT_X": LIGHT_X, "LIGHT_Y": LIGHT_Y,
-}, "the scene's positions and the street lamp's light")
-
-check_size(bg, "background")
-save_bmp(bg, OUT / "street.bmp", pal)
+lit = pal.shade("lit", sorted(under) + [224 + i for i in range(1, len(HERO))], LIGHT)
 
 # -- the street lamp's mask: what covers actors who walk behind it ------------
 lamp = Image.new("P", (W, H), 0)
@@ -207,7 +178,6 @@ host = sprite([  # whoever opens the door, seen against the light
     ".SS...SS.",
 ], {"S": P["shadow"]})
 paste(door, host, (2, 28))
-save_bmp(door, OUT / "door_open.bmp", pal)
 
 # -- the cursor -----------------------------------------------------------------
 cursor = Image.new("P", (16, 16), P["cursor_bg"])
@@ -261,7 +231,7 @@ LEGS_TOGETHER = [
 ]
 # The walk cycle: four poses, one stride per leg. B is the near leg, b the far
 # one (darker, drawn behind). In the contact poses the feet are 12 px apart,
-# so one cycle covers two steps, 24 px; knockknock.scc picks the walk and
+# so one cycle covers two steps, 24 px; story.py picks the walk and
 # animation speeds that make the feet keep pace with the ground.
 NEAR_LEG_FORWARD = [  # contact: near foot lands in front
     "....BBBBBBBB....",
@@ -331,13 +301,27 @@ hero_pal = HERO + [(0, 0, 0)] * (16 - len(HERO))
 for name, rows in frames.items():
     save_bmp(sprite(rows, KEY, outline=1), OUT / f"hero_{name}.bmp", hero_pal, ncolors=16)
 
-# -- walkboxes and z-planes -------------------------------------------------------
+# -- the scene ---------------------------------------------------------------------
 # The pavement, with the lamp standing on it: the hero walks around its base,
 # behind it when further back and in front of it when nearer.
 floor = layout_floor(FLOOR, [Prop(LAMP_BASE, lamp)])
-write_boxes(OUT / "street.box", floor.boxes)
-for n, plane in enumerate(floor.zplanes, 1):  # the room lists them in this order
-    save_zplane(plane, OUT / f"street_z{n}.bmp")
+scene = Scene("street", bg)
+for plane in floor.zplanes:
+    scene.zplane(plane)
+scene.walkboxes(floor.boxes)
+# What the story names: the things to click, where people stand, the light.
+scene.area("door", (DOOR_X, DOOR_Y, DOOR_W, DOOR_H), hotspot=(DOOR_X + 22, FLOOR[1]),
+           facing="north", pictures={"open": door})          # the hero stands there to knock
+LAMP_Y = LAMP_TOP // 8 * 8
+scene.area("lamp", (88, LAMP_Y, 16, -(-(LAMP_BASE[3] - LAMP_Y) // 8) * 8),
+           hotspot=(96, FLOOR[3] - 2), facing="north")      # in front of its base
+HERO_Y = FLOOR[1] + 12
+scene.point("start", (30, HERO_Y))
+scene.point("arrive", (120, HERO_Y))
+scene.point("inside", (DOOR_X + 16, FLOOR[1]))              # where the hero walks in
+scene.point("host", (DOOR_X + 16, DOOR_Y + 46))             # whoever answers, behind the door
+scene.light("light", cone, feet=(96, H - 1), scale=LIGHT, colors=lit)  # drawn after anyone on the floor
+scene.save(OUT, pal)
 
 # -- text -----------------------------------------------------------------------
 # Press Start 2P (OFL-1.1) at its 8px design size, outlined in black so it
