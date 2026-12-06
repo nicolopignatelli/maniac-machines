@@ -12,6 +12,9 @@ import json
 import socket
 import time
 
+# The protocol this client speaks; the engine says which it speaks in `hello`.
+PROTOCOL = 2
+
 
 class BridgeError(RuntimeError):
     pass
@@ -41,11 +44,19 @@ class Bridge:
                 s.connect(self.path)
                 self.sock = s
                 self.hello = self._read_line()
+                self._check_protocol()
                 return self
             except (FileNotFoundError, ConnectionRefusedError) as e:
                 last_err = e
                 time.sleep(0.05)
         raise BridgeError(f"cannot connect to bridge at {self.path}: {last_err}")
+
+    def _check_protocol(self) -> None:
+        got = (self.hello or {}).get("protocol")
+        if got != PROTOCOL:
+            self.close()
+            raise BridgeError(f"the engine speaks bridge protocol {got}, this harness {PROTOCOL}: rebuild the "
+                              "engine (tools/bootstrap --rebuild scummvm) and restart the session")
 
     def close(self) -> None:
         if self.sock:

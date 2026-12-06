@@ -363,8 +363,8 @@ void AgentBridge::acceptClient(int timeoutMs) {
 #endif
 	_clientFd = fd;
 	_inBuf.clear();
-	send(Common::String::format("{\"event\":\"hello\",\"protocol\":1,\"game\":%s,\"mode\":%s,\"frame\":%u}",
-		jstr(_vm->_game.gameid).c_str(), _stepped ? "\"stepped\"" : "\"realtime\"", _frame));
+	send(Common::String::format("{\"event\":\"hello\",\"protocol\":%d,\"game\":%s,\"mode\":%s,\"frame\":%u}",
+		(int)kBridgeProtocol, jstr(_vm->_game.gameid).c_str(), _stepped ? "\"stepped\"" : "\"realtime\"", _frame));
 }
 
 void AgentBridge::dropClient() {
@@ -1124,12 +1124,134 @@ bool AgentBridge::objectScreenCenter(int obj, int &x, int &y, Common::String &er
 // ---------------------------------------------------------------------------
 // Command dispatch
 
-static const char *kHelp =
-	"ping | help | quit | mode stepped|realtime | step [N] | wait_idle [max_frames] | "
-	"state | actors | objects | verbs | inventory | scripts | events | "
-	"screenshot PATH | mouse X Y | click X Y [right] | click_room X Y [right] | "
-	"click_object ID [right] | click_verb ID | key K | var N | setvar N V | bitvar N | setbitvar N V | seed N | "
-	"pixel X Y | palette | text";
+// ---------------------------------------------------------------------------
+// Commands (declared in agent_bridge_commands.h)
+
+int BridgeArgs::num(uint i, int dflt) const {
+	int v;
+	return has(i) && parseInt(values[i], v) ? v : dflt;
+}
+
+const AgentBridge::CommandSpec *AgentBridge::commands(uint &count) {
+	static const CommandSpec table[] = {
+#define BRIDGE_COMMAND(name, handler, args, reply, about) { #name, &AgentBridge::handler, args, reply, about },
+#include "scumm/agent_bridge_commands.h"
+#undef BRIDGE_COMMAND
+	};
+	count = ARRAYSIZE(table);
+	return table;
+}
+
+namespace {
+
+/** One declared argument: NAME:kind, [NAME:kind] or [word]. */
+struct ArgSpec {
+	Common::String name, kind;
+	bool optional = false, literal = false;
+};
+
+Common::Array<ArgSpec> parseArgSpecs(const char *decl) {
+	Common::Array<ArgSpec> out;
+	Common::Array<Common::String> words = tokenize(decl);
+	for (uint i = 0; i < words.size(); i++) {
+		ArgSpec a;
+		Common::String w = words[i];
+		if (w.hasPrefix("[") && w.hasSuffix("]")) {
+			a.optional = true;
+			w = Common::String(w.c_str() + 1, w.size() - 2);
+		}
+		const char *colon = strchr(w.c_str(), ':');
+		if (colon) {
+			a.name = Common::String(w.c_str(), colon);
+			a.kind = colon + 1;
+		} else {
+			a.name = w;
+			a.kind = "flag";
+			a.literal = true;
+		}
+		out.push_back(a);
+	}
+	return out;
+}
+
+bool isNumberKind(const Common::String &kind) {
+	return kind == "int" || kind == "object" || kind == "verb" || kind == "var" || kind == "bitvar";
+}
+
+/** Check a token against its kind; on failure, why. */
+bool checkArg(const ArgSpec &spec, const Common::String &tok, Common::String &why) {
+	int v;
+	if (isNumberKind(spec.kind)) {
+		if (parseInt(tok, v))
+			return true;
+		why = Common::String::format("%s must be a number, not '%s'", spec.name.c_str(), tok.c_str());
+		if (spec.kind != "int")
+			why += " (tools/maniac takes names and translates them)";
+		return false;
+	}
+	if (strchr(spec.kind.c_str(), '|')) {
+		Common::Array<Common::String> choices;
+		Common::String cur;
+		for (const char *p = spec.kind.c_str();; p++) {
+			if (*p == '|' || !*p) {
+				if (cur == tok)
+					return true;
+				cur.clear();
+				if (!*p)
+					break;
+			} else {
+				cur += *p;
+			}
+		}
+		why = Common::String::format("%s must be one of %s, not '%s'", spec.name.c_str(), spec.kind.c_str(), tok.c_str());
+		return false;
+	}
+	return true;
+}
+
+} // End of anonymous namespace
+
+Common::String AgentBridge::helpJson() const {
+	uint n;
+	const CommandSpec *table = commands(n);
+	Common::String out = Common::String::format("\"protocol\":%d,\"commands\":[", (int)kBridgeProtocol);
+	for (uint i = 0; i < n; i++) {
+		if (i)
+			out += ",";
+		out += "{\"name\":" + jstr(table[i].name) + ",\"args\":[";
+		Common::Array<ArgSpec> specs = parseArgSpecs(table[i].args);
+		for (uint k = 0; k < specs.size(); k++) {
+			const ArgSpec &a = specs[k];
+			Common::String kind = strchr(a.kind.c_str(), '|') ? Common::String("choice") : a.kind;
+			out += Common::String::format("%s{\"name\":%s,\"kind\":%s,\"optional\":%s", k ? "," : "",
+				jstr(a.name).c_str(), jstr(kind).c_str(), a.optional ? "true" : "false");
+			if (kind == "choice") {
+				out += ",\"values\":[";
+				Common::String cur;
+				bool first = true;
+				for (const char *p = a.kind.c_str();; p++) {
+					if (*p == '|' || !*p) {
+						out += (first ? "" : ",") + jstr(cur);
+						first = false;
+						cur.clear();
+						if (!*p)
+							break;
+					} else {
+						cur += *p;
+					}
+				}
+				out += "]";
+			}
+			out += "}";
+		}
+		out += "],\"reply\":[";
+		Common::Array<Common::String> fields = tokenize(table[i].reply);
+		for (uint k = 0; k < fields.size(); k++)
+			out += (k ? "," : "") + jstr(fields[k]);
+		out += "],\"about\":" + jstr(table[i].about) + "}";
+	}
+	return out + "]";
+}
 
 void AgentBridge::execute(const Common::String &line) {
 	Common::Array<Common::String> t = tokenize(line);
@@ -1137,181 +1259,263 @@ void AgentBridge::execute(const Common::String &line) {
 		return;
 	Common::String cmd = t[0];
 	cmd.toLowercase();
-	Common::String err;
-	int a = 0, b = 0;
 
-	auto needInt = [&](uint idx, int &out) -> bool {
-		if (idx >= t.size() || !parseInt(t[idx], out)) {
-			replyError(Common::String::format("%s: argument %u must be an integer", cmd.c_str(), idx));
-			return false;
-		}
-		return true;
-	};
-	auto isRight = [&](uint idx) { return idx < t.size() && t[idx].equalsIgnoreCase("right"); };
-
-	if (cmd == "ping") {
-		reply("\"pong\":true");
-	} else if (cmd == "help") {
-		reply("\"commands\":" + jstr(kHelp));
-	} else if (cmd == "quit") {
-		reply("");
-		Engine::quitGame();
-		_stepped = false;
-	} else if (cmd == "mode") {
-		if (t.size() < 2 || (t[1] != "stepped" && t[1] != "realtime")) {
-			replyError("mode: expected 'stepped' or 'realtime'");
-			return;
-		}
-		_stepped = (t[1] == "stepped");
-		reply("\"mode\":" + jstr(t[1]));
-	} else if (cmd == "step") {
-		a = 1;
-		if (t.size() > 1 && !needInt(1, a))
-			return;
-		_budget = MAX(a, 0);
-		_pending = kPendingStep;
-	} else if (cmd == "wait_idle") {
-		a = 600;
-		if (t.size() > 1 && !needInt(1, a))
-			return;
-		_budget = MAX(a, 0);
-		_idleStreak = 0;
-		_pending = kPendingIdle;
-	} else if (cmd == "state") {
-		reply(stateJson());
-	} else if (cmd == "actors") {
-		reply("\"actors\":" + actorsJson());
-	} else if (cmd == "objects") {
-		reply("\"objects\":" + objectsJson());
-	} else if (cmd == "verbs") {
-		reply("\"verbs\":" + verbsJson());
-	} else if (cmd == "inventory") {
-		reply("\"inventory\":" + inventoryJson());
-	} else if (cmd == "scripts") {
-		reply("\"scripts\":" + scriptsJson());
-	} else if (cmd == "events") {
-		Common::String out = "\"events\":[";
-		for (uint i = 0; i < _events.size(); i++) {
-			if (i)
-				out += ",";
-			out += _events[i];
-		}
-		_events.clear();
-		reply(out + "]");
-	} else if (cmd == "pixel") {
-		if (!needInt(1, a) || !needInt(2, b))
-			return;
-		Common::String body = pixelJson(a, b, err);
-		if (body.empty())
-			replyError(err);
-		else
-			reply(body);
-	} else if (cmd == "palette") {
-		reply(paletteJson());
-	} else if (cmd == "text") {
-		reply("\"text\":" + textJson());
-	} else if (cmd == "screenshot") {
-		if (t.size() < 2) {
-			replyError("screenshot: missing PATH");
-			return;
-		}
-		if (screenshot(t[1], err))
-			reply("\"path\":" + jstr(t[1]));
-		else
-			replyError(err);
-	} else if (cmd == "mouse") {
-		if (!needInt(1, a) || !needInt(2, b))
-			return;
-		injectMouse(a, b);
-		reply(Common::String::format("\"x\":%d,\"y\":%d", a, b));
-	} else if (cmd == "click") {
-		if (!needInt(1, a) || !needInt(2, b))
-			return;
-		injectClick(a, b, isRight(3));
-		reply(Common::String::format("\"x\":%d,\"y\":%d", a, b));
-	} else if (cmd == "click_room") {
-		if (!needInt(1, a) || !needInt(2, b))
-			return;
-		VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
-		int sx = a - vs.xstart, sy = b + vs.topline;
-		if (sx < 0 || sx >= _vm->_screenWidth) {
-			replyError(Common::String::format("room point (%d,%d) is off screen (scroll_x=%d)", a, b, vs.xstart));
-			return;
-		}
-		injectClick(sx, sy, isRight(3));
-		reply(Common::String::format("\"x\":%d,\"y\":%d", sx, sy));
-	} else if (cmd == "click_object") {
-		if (!needInt(1, a))
-			return;
-		int x, y;
-		if (!objectScreenCenter(a, x, y, err)) {
-			replyError(err);
-			return;
-		}
-		injectClick(x, y, isRight(2));
-		reply(Common::String::format("\"x\":%d,\"y\":%d", x, y));
-	} else if (cmd == "click_verb") {
-		if (!needInt(1, a))
-			return;
-		int slot = _vm->getVerbSlot(a, 0);
-		if (!slot) {
-			replyError(Common::String::format("verb %d not found", a));
-			return;
-		}
-		const VerbSlot &v = _vm->_verbs[slot];
-		if (v.curmode != 1) {
-			replyError(Common::String::format("verb %d is not visible (mode %d)", a, v.curmode));
-			return;
-		}
-		int x = (v.curRect.left + v.curRect.right) / 2, y = (v.curRect.top + v.curRect.bottom) / 2;
-		injectClick(x, y, false);
-		reply(Common::String::format("\"x\":%d,\"y\":%d", x, y));
-	} else if (cmd == "key") {
-		if (t.size() < 2) {
-			replyError("key: missing key name");
-			return;
-		}
-		if (injectKey(t[1], err))
-			reply("");
-		else
-			replyError(err);
-	} else if (cmd == "var" || cmd == "setvar") {
-		if (!needInt(1, a))
-			return;
-		if (a < 0 || a >= _vm->_numVariables) {
-			replyError(Common::String::format("variable %d out of range (0..%d)", a, _vm->_numVariables - 1));
-			return;
-		}
-		if (cmd == "setvar") {
-			if (!needInt(2, b))
-				return;
-			_vm->_scummVars[a] = b;
-		}
-		reply(Common::String::format("\"var\":%d,\"value\":%d", a, _vm->_scummVars[a]));
-	} else if (cmd == "bitvar" || cmd == "setbitvar") {
-		if (!needInt(1, a))
-			return;
-		if (a < 0 || a >= _vm->_numBitVariables) {
-			replyError(Common::String::format("bit variable %d out of range (0..%d)", a, _vm->_numBitVariables - 1));
-			return;
-		}
-		if (cmd == "setbitvar") {
-			if (!needInt(2, b))
-				return;
-			if (b)
-				_vm->_bitVars[a >> 3] |= (1 << (a & 7));
-			else
-				_vm->_bitVars[a >> 3] &= ~(1 << (a & 7));
-		}
-		reply(Common::String::format("\"bitvar\":%d,\"value\":%d", a, (_vm->_bitVars[a >> 3] >> (a & 7)) & 1));
-	} else if (cmd == "seed") {
-		if (!needInt(1, a))
-			return;
-		_vm->_rnd.setSeed(a);
-		reply(Common::String::format("\"seed\":%d", a));
-	} else {
-		replyError("unknown command '" + t[0] + "'. Commands: " + kHelp);
+	uint n;
+	const CommandSpec *table = commands(n);
+	const CommandSpec *spec = nullptr;
+	for (uint i = 0; i < n && !spec; i++)
+		if (cmd == table[i].name)
+			spec = &table[i];
+	if (!spec) {
+		Common::String names;
+		for (uint i = 0; i < n; i++)
+			names += Common::String(i ? " " : "") + table[i].name;
+		replyError("unknown command '" + t[0] + "'; commands: " + names + " (help describes them)");
+		return;
 	}
+
+	// Match the tokens to the declared arguments, in order.
+	Common::Array<ArgSpec> specs = parseArgSpecs(spec->args);
+	BridgeArgs args;
+	args.values.resize(specs.size());
+	args.present.resize(specs.size());
+	uint next = 1;
+	for (uint i = 0; i < specs.size(); i++) {
+		args.present[i] = false;
+		const ArgSpec &a = specs[i];
+		if (a.literal) {
+			if (next < t.size() && t[next].equalsIgnoreCase(a.name)) {
+				args.present[i] = true;
+				args.values[i] = a.name;
+				next++;
+			}
+			continue;
+		}
+		if (next >= t.size()) {
+			if (!a.optional) {
+				replyError(Common::String::format("%s: missing %s (usage: %s %s)", spec->name, a.name.c_str(), spec->name, spec->args));
+				return;
+			}
+			continue;
+		}
+		Common::String why;
+		if (!checkArg(a, t[next], why)) {
+			replyError(Common::String::format("%s: %s", spec->name, why.c_str()));
+			return;
+		}
+		args.present[i] = true;
+		args.values[i] = t[next++];
+	}
+	if (next < t.size()) {
+		replyError(Common::String::format("%s: unexpected argument '%s' (usage: %s %s)", spec->name, t[next].c_str(), spec->name, spec->args));
+		return;
+	}
+	(this->*(spec->handler))(args);
+}
+
+static Common::String xyJson(int x, int y) {
+	return Common::String::format("\"x\":%d,\"y\":%d", x, y);
+}
+
+void AgentBridge::cmdPing(const BridgeArgs &) {
+	reply("\"pong\":true");
+}
+
+void AgentBridge::cmdHelp(const BridgeArgs &) {
+	reply(helpJson());
+}
+
+void AgentBridge::cmdQuit(const BridgeArgs &) {
+	reply("");
+	Engine::quitGame();
+	_stepped = false;
+}
+
+void AgentBridge::cmdMode(const BridgeArgs &a) {
+	_stepped = (a.str(0) == "stepped");
+	reply("\"mode\":" + jstr(a.str(0)));
+}
+
+void AgentBridge::cmdStep(const BridgeArgs &a) {
+	_budget = MAX(a.num(0, 1), 0);
+	_pending = kPendingStep;
+}
+
+void AgentBridge::cmdWaitIdle(const BridgeArgs &a) {
+	_budget = MAX(a.num(0, 600), 0);
+	_idleStreak = 0;
+	_pending = kPendingIdle;
+}
+
+void AgentBridge::cmdState(const BridgeArgs &) {
+	reply(stateJson());
+}
+
+void AgentBridge::cmdActors(const BridgeArgs &) {
+	reply("\"actors\":" + actorsJson());
+}
+
+void AgentBridge::cmdObjects(const BridgeArgs &) {
+	reply("\"objects\":" + objectsJson());
+}
+
+void AgentBridge::cmdVerbs(const BridgeArgs &) {
+	reply("\"verbs\":" + verbsJson());
+}
+
+void AgentBridge::cmdInventory(const BridgeArgs &) {
+	reply("\"inventory\":" + inventoryJson());
+}
+
+void AgentBridge::cmdScripts(const BridgeArgs &) {
+	reply("\"scripts\":" + scriptsJson());
+}
+
+void AgentBridge::cmdEvents(const BridgeArgs &) {
+	Common::String out = "\"events\":[";
+	for (uint i = 0; i < _events.size(); i++) {
+		if (i)
+			out += ",";
+		out += _events[i];
+	}
+	_events.clear();
+	reply(out + "]");
+}
+
+void AgentBridge::cmdText(const BridgeArgs &) {
+	reply("\"text\":" + textJson());
+}
+
+void AgentBridge::cmdPixel(const BridgeArgs &a) {
+	Common::String err;
+	Common::String body = pixelJson(a.num(0), a.num(1), err);
+	if (body.empty())
+		replyError(err);
+	else
+		reply(body);
+}
+
+void AgentBridge::cmdPalette(const BridgeArgs &) {
+	reply(paletteJson());
+}
+
+void AgentBridge::cmdScreenshot(const BridgeArgs &a) {
+	Common::String err;
+	if (screenshot(a.str(0), err))
+		reply("\"path\":" + jstr(a.str(0)));
+	else
+		replyError(err);
+}
+
+void AgentBridge::cmdMouse(const BridgeArgs &a) {
+	injectMouse(a.num(0), a.num(1));
+	reply(xyJson(a.num(0), a.num(1)));
+}
+
+void AgentBridge::cmdClick(const BridgeArgs &a) {
+	injectClick(a.num(0), a.num(1), a.has(2));
+	reply(xyJson(a.num(0), a.num(1)));
+}
+
+void AgentBridge::cmdClickRoom(const BridgeArgs &a) {
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+	int sx = a.num(0) - vs.xstart, sy = a.num(1) + vs.topline;
+	if (sx < 0 || sx >= _vm->_screenWidth) {
+		replyError(Common::String::format("room point (%d,%d) is off screen (scroll_x=%d)", a.num(0), a.num(1), vs.xstart));
+		return;
+	}
+	injectClick(sx, sy, a.has(2));
+	reply(xyJson(sx, sy));
+}
+
+void AgentBridge::cmdClickObject(const BridgeArgs &a) {
+	Common::String err;
+	int x, y;
+	if (!objectScreenCenter(a.num(0), x, y, err)) {
+		replyError(err);
+		return;
+	}
+	injectClick(x, y, a.has(1));
+	reply(xyJson(x, y));
+}
+
+void AgentBridge::cmdClickVerb(const BridgeArgs &a) {
+	int slot = _vm->getVerbSlot(a.num(0), 0);
+	if (!slot) {
+		replyError(Common::String::format("verb %d not found", a.num(0)));
+		return;
+	}
+	const VerbSlot &v = _vm->_verbs[slot];
+	if (v.curmode != 1) {
+		replyError(Common::String::format("verb %d is not visible (mode %d)", a.num(0), v.curmode));
+		return;
+	}
+	int x = (v.curRect.left + v.curRect.right) / 2, y = (v.curRect.top + v.curRect.bottom) / 2;
+	injectClick(x, y, false);
+	reply(xyJson(x, y));
+}
+
+void AgentBridge::cmdKey(const BridgeArgs &a) {
+	Common::String err;
+	if (injectKey(a.str(0), err))
+		reply("");
+	else
+		replyError(err);
+}
+
+bool AgentBridge::checkVar(int n) {
+	if (n >= 0 && n < _vm->_numVariables)
+		return true;
+	replyError(Common::String::format("variable %d out of range (0..%d)", n, _vm->_numVariables - 1));
+	return false;
+}
+
+bool AgentBridge::checkBitVar(int n) {
+	if (n >= 0 && n < _vm->_numBitVariables)
+		return true;
+	replyError(Common::String::format("bit variable %d out of range (0..%d)", n, _vm->_numBitVariables - 1));
+	return false;
+}
+
+void AgentBridge::replyVar(int n) {
+	reply(Common::String::format("\"var\":%d,\"value\":%d", n, _vm->_scummVars[n]));
+}
+
+void AgentBridge::replyBitVar(int n) {
+	reply(Common::String::format("\"bitvar\":%d,\"value\":%d", n, (_vm->_bitVars[n >> 3] >> (n & 7)) & 1));
+}
+
+void AgentBridge::cmdVar(const BridgeArgs &a) {
+	if (checkVar(a.num(0)))
+		replyVar(a.num(0));
+}
+
+void AgentBridge::cmdSetVar(const BridgeArgs &a) {
+	if (!checkVar(a.num(0)))
+		return;
+	_vm->_scummVars[a.num(0)] = a.num(1);
+	replyVar(a.num(0));
+}
+
+void AgentBridge::cmdBitVar(const BridgeArgs &a) {
+	if (checkBitVar(a.num(0)))
+		replyBitVar(a.num(0));
+}
+
+void AgentBridge::cmdSetBitVar(const BridgeArgs &a) {
+	const int n = a.num(0);
+	if (!checkBitVar(n))
+		return;
+	if (a.num(1))
+		_vm->_bitVars[n >> 3] |= (1 << (n & 7));
+	else
+		_vm->_bitVars[n >> 3] &= ~(1 << (n & 7));
+	replyBitVar(n);
+}
+
+void AgentBridge::cmdSeed(const BridgeArgs &a) {
+	_vm->_rnd.setSeed(a.num(0));
+	reply(Common::String::format("\"seed\":%d", a.num(0)));
 }
 
 } // End of namespace Scumm

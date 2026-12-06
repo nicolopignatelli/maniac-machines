@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Stand-ins for a running game, shared by the harness tests."""
 
+from protocol_spec import commands
+
 from maniac.symbols import Symbols
 
 SYMBOLS = Symbols([
@@ -34,6 +36,8 @@ class FakeBridge:
 
     def command(self, line):
         self.sent.append(line)
+        if line == "help":
+            return {"protocol": 2, "commands": commands()}
         if line.startswith(("var ", "bitvar ")):
             return {"value": 1}
         if line == "scripts":

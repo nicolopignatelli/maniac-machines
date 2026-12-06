@@ -1,0 +1,59 @@
+/* Maniac Machines - Script Creation Utility for Maniac Machines
+ * Copyright (C) 2026 the Maniac Machines contributors
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/* The bridge's commands: the one list the dispatcher, `help` (which tells
+ * clients each command's arguments and reply fields) and the protocol
+ * documentation's check (tests/unit/test_protocol.py) all read.
+ *
+ * BRIDGE_COMMAND(name, handler, arguments, reply fields, description)
+ *
+ * Arguments, space separated: NAME:kind is required, [NAME:kind] optional,
+ * [word] an optional literal word. Kinds: int; object, verb, var, bitvar
+ * (numbers the harness can also take as names); path; key; or a|b|c, one of
+ * those words.
+ */
+
+BRIDGE_COMMAND(ping, cmdPing, "", "pong", "Checks the connection.")
+BRIDGE_COMMAND(help, cmdHelp, "", "protocol commands", "The protocol version and every command, with its arguments and reply fields.")
+BRIDGE_COMMAND(quit, cmdQuit, "", "", "Ends the game.")
+BRIDGE_COMMAND(mode, cmdMode, "MODE:stepped|realtime", "mode", "Stepped: the game only advances on step and wait_idle. Realtime: it runs at normal speed.")
+BRIDGE_COMMAND(step, cmdStep, "[N:int]", "", "Runs N frames (default 1); replies after the last one.")
+BRIDGE_COMMAND(wait_idle, cmdWaitIdle, "[MAX:int]", "idle", "Runs frames until the game waits for the player for 2 frames in a row, or MAX frames pass (default 600; idle false).")
+BRIDGE_COMMAND(state, cmdState, "", "mode room ego screen camera mouse flags actors objects verbs inventory text", "Full snapshot.")
+BRIDGE_COMMAND(actors, cmdActors, "", "actors", "Actors with a costume or in the current room.")
+BRIDGE_COMMAND(objects, cmdObjects, "", "objects", "Objects of the current room.")
+BRIDGE_COMMAND(verbs, cmdVerbs, "", "verbs", "Verbs, with their text as drawn.")
+BRIDGE_COMMAND(inventory, cmdInventory, "", "inventory", "Objects owned by actors.")
+BRIDGE_COMMAND(scripts, cmdScripts, "", "scripts", "Running script slots.")
+BRIDGE_COMMAND(events, cmdEvents, "", "events", "Drains the event log: talk, print, room, warning.")
+BRIDGE_COMMAND(text, cmdText, "", "text", "Text in the room view.")
+BRIDGE_COMMAND(pixel, cmdPixel, "X:int Y:int", "x y index rgb layer", "What is on screen at a point (screen coordinates) and the layer that drew it.")
+BRIDGE_COMMAND(palette, cmdPalette, "", "palette shadow", "The colours in use, and the shadow table.")
+BRIDGE_COMMAND(screenshot, cmdScreenshot, "PATH:path", "path", "Writes the current frame as an RGB PNG at native resolution (no cursor).")
+BRIDGE_COMMAND(mouse, cmdMouse, "X:int Y:int", "x y", "Queues a pointer move (screen coordinates).")
+BRIDGE_COMMAND(click, cmdClick, "X:int Y:int [right]", "x y", "Queues a move, then a press and release on the next frame.")
+BRIDGE_COMMAND(click_room, cmdClickRoom, "X:int Y:int [right]", "x y", "Like click, in room coordinates.")
+BRIDGE_COMMAND(click_object, cmdClickObject, "ID:object [right]", "x y", "Clicks the centre of an object's hotspot or an actor's body.")
+BRIDGE_COMMAND(click_verb, cmdClickVerb, "ID:verb", "x y", "Clicks the centre of a visible verb.")
+BRIDGE_COMMAND(key, cmdKey, "KEY:key", "", "Queues a key press: a character, or esc enter space tab backspace f1..f12.")
+BRIDGE_COMMAND(var, cmdVar, "N:var", "var value", "Reads a global variable.")
+BRIDGE_COMMAND(setvar, cmdSetVar, "N:var V:int", "var value", "Sets a global variable.")
+BRIDGE_COMMAND(bitvar, cmdBitVar, "N:bitvar", "bitvar value", "Reads a bit variable.")
+BRIDGE_COMMAND(setbitvar, cmdSetBitVar, "N:bitvar V:int", "bitvar value", "Sets a bit variable.")
+BRIDGE_COMMAND(seed, cmdSeed, "N:int", "seed", "Reseeds the engine's random numbers.")

@@ -22,7 +22,8 @@ and writes `gfx_mode=surfacesdl` and `vsync=false` to the session's ScummVM conf
 * Engine answers each command with exactly one JSON line:
   `{"ok":true,"frame":N,...}` or `{"ok":false,"frame":N,"error":"..."}`.
 * Unsolicited notifications carry an `"event"` key:
-  * `{"event":"hello","protocol":1,"game":"scummc6","mode":"stepped","frame":0}` on connect
+  * `{"event":"hello","protocol":2,"game":"scummc6","mode":"stepped","frame":0}` on connect.
+    The harness refuses an engine that speaks another protocol version.
   * `{"event":"fatal","error":"..."}` when the engine hits a script/engine error
     (the process then exits). Errors while the game starts, before the
     bridge is up, end the process too (instead of opening ScummVM's
@@ -55,30 +56,44 @@ still queued; `step` delivers queued input as it runs.
 
 ## Commands
 
+The bridge describes its own commands: `help` lists each one's arguments,
+with their kinds, and its reply fields, from the table in
+`engine/agent_bridge/agent_bridge_commands.h`; a unit test keeps this table in
+step with it. Arguments of kind `object`, `verb`, `var` and `bitvar` are
+numbers; `tools/maniac` also takes names for them (see
+[Names instead of numbers](#names-instead-of-numbers)). The bridge checks
+arguments before running a command, and a reply's error says what was wrong.
+
 | Command | Reply fields | Notes |
 |---|---|---|
-| `ping` | `pong` | |
-| `help` | `commands` | |
-| `mode stepped\|realtime` | `mode` | |
-| `step [N=1]` | | Runs N frames, replies after the last one. |
-| `wait_idle [MAX=600]` | `idle` | Runs frames until the player has control (no cutscene, input enabled, nobody talking, no pending sentence, ego not walking) for 2 consecutive frames, or MAX frames pass (`idle:false`). |
+| `ping` | `pong` | Checks the connection. |
+| `help` | `protocol commands` | The protocol version and, for each command, its arguments (name, kind, optional) and reply fields. `tools/maniac` uses it to know which arguments it may give as names. |
+| `quit` |  | Ends the game. |
+| `mode stepped\|realtime` | `mode` | Stepped: the game only advances on step and wait_idle. Realtime: it runs at normal speed. |
+| `step [N]` |  | Runs N frames (default 1), replies after the last one. |
+| `wait_idle [MAX]` | `idle` | Runs frames until the game waits for the player (see [Idle](#idle)) for 2 consecutive frames, or MAX frames pass (default 600; `idle:false`). |
 | `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text` | Full snapshot. |
-| `actors` / `objects` / `verbs` / `inventory` / `scripts` | same-named array | Subsets of `state`; `scripts` lists live script slots. |
+| `actors` | `actors` | Subset of `state`. |
+| `objects` | `objects` | Subset of `state`. |
+| `verbs` | `verbs` | Subset of `state`. |
+| `inventory` | `inventory` | Subset of `state`. |
+| `scripts` | `scripts` | Live script slots. |
 | `events` | `events` | Drains the event log: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`, `{"type":"warning","text"}` (the engine let a script do something wrong, e.g. start the code of an object that isn't there; warnings from before the client connected are kept for it). |
-| `pixel X Y` | `x y index rgb layer ...` | What is on screen at a point (screen coordinates): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). |
 | `text` | `text` | Text in the room view, as in `state`. |
+| `pixel X Y` | `x y index rgb layer` | What is on screen at a point (screen coordinates): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). |
 | `palette` | `palette shadow` | The 256 colours in use, and the shadow table translucent actors map colours through. |
 | `screenshot PATH` | `path` | Writes the current frame as an RGB PNG at native resolution (cursor not included). |
 | `mouse X Y` | `x y` | Queues a pointer move (screen coordinates). |
 | `click X Y [right]` | `x y` | Queues a move, then a press + release on the following frame. |
 | `click_room X Y [right]` | `x y` | Same, in room coordinates (accounts for scrolling and the verb bar offset). |
-| `click_object ID [right]` | `x y` | Clicks the centre of an object's hotspot or an actor's body. Errors if not in the room or off screen. Through `tools/maniac`, ID may also be an object name (`click_object door`, `click_object "the door"`). |
+| `click_object ID [right]` | `x y` | Clicks the centre of an object's hotspot or an actor's body. Errors if not in the room or off screen. |
 | `click_verb ID` | `x y` | Clicks the centre of a visible verb. |
-| `key K` | | Single character, or `esc enter space tab backspace f1..f12`. |
-| `var N` / `setvar N V` | `var value` | Global SCUMM variables. |
-| `bitvar N` / `setbitvar N V` | `bitvar value` | Bit variables. |
+| `key KEY` |  | Single character, or `esc enter space tab backspace f1..f12`. |
+| `var N` | `var value` | Global SCUMM variables. |
+| `setvar N V` | `var value` | Sets a global variable. |
+| `bitvar N` | `bitvar value` | Bit variables. |
+| `setbitvar N V` | `bitvar value` | Sets a bit variable. |
 | `seed N` | `seed` | Reseeds the engine RNG. |
-| `quit` | | Ends the game. |
 
 ### Coordinates
 
@@ -155,13 +170,14 @@ The bridge speaks numbers; the harness translates the names of the game's
 sources. `maniac build` has ScummC's linker write `symbols.json` next to the
 game data (`sld -symbols`): every room, object, actor, verb, variable, bit
 variable, array, script, local script, costume, charset, sound and named
-walkbox with its number. With it, `tools/maniac do` and playtests accept:
+walkbox with its number. With it, `tools/maniac do` and playtests accept a
+name for any argument whose kind (in `help`) names a thing:
 
-| Command | Names |
+| Kind | Names |
 |---|---|
-| `var` / `setvar`, `bitvar` / `setbitvar` | variable symbols (`setbitvar introDone 1`) |
-| `click_object` | object or actor symbols, else the name shown in the game (`click_object door`, `click_object "the door"`) |
-| `click_verb` | verb symbols, else the verb's text (`click_verb LookAt`, `click_verb "Look at"`) |
+| `var`, `bitvar` | variable symbols (`setbitvar introDone 1`) |
+| `object` | object or actor symbols, else the name shown in the game (`click_object door`, `click_object the door`) |
+| `verb` | verb symbols, else the verb's text (`click_verb LookAt`, `click_verb "Look at"`) |
 
 When two rooms declare the same name, the current room's wins; `Room::name`
 picks another. Replies are labelled too: `room_name`, and a `symbol` on

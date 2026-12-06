@@ -40,6 +40,13 @@ class Game:
     def __init__(self, bridge, symbols: Symbols | None = None):
         self.b = bridge
         self.symbols = symbols or Symbols()
+        self._commands: dict[str, dict] | None = None
+
+    def commands(self) -> dict[str, dict]:
+        """The bridge's commands by name, as its `help` describes them."""
+        if self._commands is None:
+            self._commands = {c["name"]: c for c in self.b.command("help")["commands"]}
+        return self._commands
 
     # -- replies, labelled with symbol names ---------------------------------
     def label(self, reply: dict) -> dict:
@@ -144,18 +151,41 @@ class Game:
 
 
 def translate(g: Game, toks: list[str]) -> list[str]:
-    """Turn the names in a bridge command's arguments into the numbers it takes."""
-    if len(toks) < 2:
+    """Turn the names in a command's arguments into the numbers it takes, by
+    the kind of each argument the bridge declares (see its `help`).
+
+    An object or verb may be several words (`click_object the front door`);
+    it takes the words the other arguments leave over.
+    """
+    spec = g.commands().get(toks[0].lower()) if toks else None
+    if not spec or len(toks) < 2:
         return toks
-    cmd, args = toks[0], toks[1:]
-    if cmd in ("var", "setvar"):
-        return [cmd, str(g.number(("var", "array"), args[0]))] + args[1:]
-    if cmd in ("bitvar", "setbitvar"):
-        return [cmd, str(g.number("bitvar", args[0]))] + args[1:]
-    if cmd == "click_object":
-        right = args[-1:] == ["right"]
-        ref = " ".join(args[:-1] if right else args)
-        return [cmd, str(g.object_id(ref))] + (["right"] if right else [])
-    if cmd == "click_verb":
-        return [cmd, str(g.verb_id(" ".join(args)))]
-    return toks
+    args = list(spec["args"])
+    words = toks[1:]
+    # Optional literal words ("right") are recognised at the end.
+    flags = []
+    while args and args[-1]["kind"] == "flag" and words and words[-1].lower() == args[-1]["name"]:
+        flags.insert(0, words.pop())
+        args.pop()
+    args = [a for a in args if a["kind"] != "flag"]
+    out = [toks[0]]
+    for i, arg in enumerate(args):
+        if not words:
+            break
+        surplus = len(words) - (len(args) - i)
+        take = 1 + surplus if arg["kind"] in ("object", "verb") and surplus > 0 else 1
+        ref, words = " ".join(words[:take]), words[take:]
+        out.append(_translate_arg(g, arg["kind"], ref))
+    return out + words + flags
+
+
+def _translate_arg(g: Game, kind: str, ref: str) -> str:
+    if kind == "object":
+        return str(g.object_id(ref))
+    if kind == "verb":
+        return str(g.verb_id(ref))
+    if kind == "var":
+        return str(g.number(("var", "array"), ref))
+    if kind == "bitvar":
+        return str(g.number("bitvar", ref))
+    return ref

@@ -41,6 +41,19 @@ namespace Scumm {
 class ScummEngine;
 class Actor;
 
+/** The arguments of one command, checked against its declaration. */
+struct BridgeArgs {
+	Common::Array<Common::String> values; ///< per declared argument, "" when absent
+	Common::Array<bool> present;
+	bool has(uint i) const { return i < present.size() && present[i]; }
+	const Common::String &str(uint i) const { return values[i]; }
+	/** A number argument (the dispatcher checked it parses), or dflt if absent. */
+	int num(uint i, int dflt = 0) const;
+};
+
+/** The protocol version, sent in `hello` and `help`; clients check it. */
+enum { kBridgeProtocol = 2 };
+
 class AgentBridge {
 public:
 	/** Returns nullptr unless SCUMM_AGENT_SOCKET is set. */
@@ -79,6 +92,22 @@ private:
 	void pushEvent(const Common::String &json);
 
 	void execute(const Common::String &line);
+
+	// One handler per command of agent_bridge_commands.h.
+#define BRIDGE_COMMAND(name, handler, args, reply, about) void handler(const BridgeArgs &a);
+#include "scumm/agent_bridge_commands.h"
+#undef BRIDGE_COMMAND
+	struct CommandSpec {
+		const char *name;
+		void (AgentBridge::*handler)(const BridgeArgs &);
+		const char *args, *reply, *about;
+	};
+	static const CommandSpec *commands(uint &count);
+	Common::String helpJson() const;
+	bool checkVar(int n);
+	bool checkBitVar(int n);
+	void replyVar(int n);
+	void replyBitVar(int n);
 	/** Release the next queued input action and account for one engine frame. */
 	void letFrameRun();
 	void queueAction(const Common::Array<Common::Event> &events);
