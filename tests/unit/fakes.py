@@ -38,6 +38,8 @@ class FakeBridge:
         self.sent.append(line)
         if line == "help":
             return {"protocol": 2, "commands": commands()}
+        if line.startswith("idle_source "):
+            return {"idle_source": line.split(" ", 1)[1]}
         if line.startswith(("var ", "bitvar ")):
             return {"value": 1}
         if line == "scripts":

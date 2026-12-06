@@ -150,6 +150,20 @@ class Game:
             raise BridgeError(str(e)) from None
 
 
+# A game that declares a variable or bit variable of this name says itself when
+# it waits for the player: whenever it is nonzero (docs/bridge-protocol.md, Idle).
+IDLE_SYMBOL = "awaitingPlayer"
+
+
+def declare_idle(g: Game) -> str:
+    """Tell the bridge what says the game is idle: the game's IDLE_SYMBOL if it
+    has one, otherwise the convention. Returns the bridge's idle_source."""
+    hit = g.symbols.lookup(("var", "bitvar"), IDLE_SYMBOL)
+    if hit is None:
+        return g.command("idle_source convention")["idle_source"]
+    return g.command(f"idle_source {hit['type']} {hit['id']}")["idle_source"]
+
+
 def translate(g: Game, toks: list[str]) -> list[str]:
     """Turn the names in a command's arguments into the numbers it takes, by
     the kind of each argument the bridge declares (see its `help`).

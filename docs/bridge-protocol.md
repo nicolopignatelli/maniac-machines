@@ -71,6 +71,7 @@ arguments before running a command, and a reply's error says what was wrong.
 | `quit` |  | Ends the game. |
 | `mode stepped\|realtime` | `mode` | Stepped: the game only advances on step and wait_idle. Realtime: it runs at normal speed. |
 | `step [N]` |  | Runs N frames (default 1), replies after the last one. |
+| `idle_source convention\|var\|bitvar [N]` | `idle_source` | What says the game waits for the player: the convention, or game variable (or bit variable) N being nonzero. `tools/maniac` sets it when it connects (see [Idle](#idle)). |
 | `wait_idle [MAX]` | `idle` | Runs frames until the game waits for the player (see [Idle](#idle)) for 2 consecutive frames, or MAX frames pass (default 600; `idle:false`). |
 | `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text` | Full snapshot. |
 | `actors` | `actors` | Subset of `state`. |
@@ -117,6 +118,20 @@ arguments before running a command, and a reply's error says what was wrong.
   pointer is on it, so it is drawn in `hicolor`), the colours `color`,
   `hicolor`, `dimcolor`, `bkcolor`, its `charset`, `key` and `image` (an
   image verb rather than text).
+
+### Idle
+
+`wait_idle`, the `idle` flag and playtests' `expect idle` ask whether the
+game waits for the player. The engine has no such notion, so by default the
+bridge goes by a convention of how games are scripted: no cutscene runs,
+input is enabled (`userPutOn()`), nobody talks, no sentence is pending and
+the player's actor stands still. A game that waits for the player in other
+ways (input left on during a dialogue, say) can say so itself: declare a
+variable or bit variable named `awaitingPlayer` and keep it nonzero exactly
+while the game waits for the player. When `tools/maniac` connects to a game
+that declares it, it tells the bridge (`idle_source`), and then only that
+variable counts. Either way, the game is not idle while injected input is
+still queued. `state` reports which applies as `flags.idle_source`.
 
 ### What is on screen
 
@@ -210,6 +225,7 @@ expect verb 16 name "Examine plant"   # ...of a verb: here, a sentence line
 expect object door drawn true # ...or of an object
 expect pixel 96 146 layer background  # what is on screen at a point
 expect text colors.0 15       # text in the room view
+expect game flags.idle_source convention   # any field of the whole state
 wait_until 600 object door state 1    # run frames until it holds (at most 600)
 expect warned "not in room"   # an engine warning; any other one fails the playtest
 expect idle

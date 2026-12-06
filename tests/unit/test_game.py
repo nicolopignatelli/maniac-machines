@@ -7,7 +7,7 @@ import unittest
 from fakes import SYMBOLS, FakeBridge
 
 from maniac.bridge import BridgeError
-from maniac.game import Game, translate
+from maniac.game import Game, declare_idle, translate
 from maniac.playtest import check_expect
 from maniac.symbols import Symbols
 
@@ -77,6 +77,18 @@ class GameNamesTest(unittest.TestCase):
         self.assertEqual(check_expect(self.g, ["bitvar", "introDone", "1"], [], []), "bitvar introDone == 1")
         self.assertIn("bitvar 0", self.b.sent)
 
+
+
+class DeclareIdleTest(unittest.TestCase):
+    def test_a_game_that_declares_awaiting_player_says_when_it_is_idle(self):
+        syms = Symbols(SYMBOLS.entries + [{"type": "bitvar", "name": "awaitingPlayer", "id": 5}])
+        b = FakeBridge()
+        self.assertEqual(declare_idle(Game(b, syms)), "bitvar 5")
+        self.assertIn("idle_source bitvar 5", b.sent)
+
+    def test_otherwise_the_convention(self):
+        b = FakeBridge()
+        self.assertEqual(declare_idle(Game(b, SYMBOLS)), "convention")
 
 
 if __name__ == "__main__":

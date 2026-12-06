@@ -7,7 +7,7 @@ by number, by their symbol in the sources or by the name the player sees (see
 maniac.game).
 
 Field checks (`expect actor|verb|object REF ...`, `expect pixel X Y ...`,
-`expect text ...`) take any field of the bridge's state for that thing; a
+`expect text ...`, `expect game ...` for the whole state) take any field of the bridge's state for that thing; a
 dotted path reaches inside (`drawn.hidden`, `rect.0`). The value is compared
 as text, ignoring case, unless an operator comes first:
 `expect actor hero drawn.hidden > 0`. Operators: == != < <= > >=.
@@ -149,12 +149,16 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
         _, field, op, want = _condition(args[3:], "pixel X Y FIELD [OP] VALUE", ref_needed=False)
         item = g.command(f"pixel {int(args[1])} {int(args[2])}")
         return _check_field(f"pixel {args[1]} {args[2]}", item, field, op, want)
+    if kind == "game":
+        # expect game FIELD [OP] VALUE   (any field of the whole state: flags.idle, room_name, ...)
+        _, field, op, want = _condition(args[1:], "game FIELD [OP] VALUE", ref_needed=False)
+        return _check_field("game", g.state(), field, op, want)
     if kind == "text":
         # expect text FIELD [OP] VALUE   (text drawn in the room view)
         _, field, op, want = _condition(args[1:], "text FIELD [OP] VALUE", ref_needed=False)
         return _check_field("text", g.state()["text"], field, op, want)
     raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, printed, "
-                            "state, actor, verb, object, pixel, text, idle, warned)")
+                            "state, actor, verb, object, pixel, text, game, idle, warned)")
 
 
 class Transcript:

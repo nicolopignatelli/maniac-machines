@@ -99,6 +99,8 @@ private:
 	void letFrameRun();
 	void queueAction(const Common::Array<Common::Event> &events);
 	bool isIdle() const;
+	/** "convention", or "var N" / "bitvar N": what isIdle() goes by. */
+	Common::String idleSource() const;
 	Actor *ego() const;
 
 	// bridge_transport.cpp
@@ -175,6 +177,9 @@ private:
 	int _budget;
 	int _idleStreak;
 	int _idleNeeded;
+	/** A game variable that says when the game waits for the player, or -1 (the convention). */
+	int _idleVar = -1;
+	bool _idleVarIsBit = false;
 
 	Common::Array<Common::String> _events;
 	/** Injected input, one action (e.g. move+press+release) released per frame. */

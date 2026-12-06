@@ -235,13 +235,20 @@ Actor *AgentBridge::ego() const {
 	return _vm->_actors[id];
 }
 
-// Whether the game waits for the player. This is a convention of how games
-// are scripted (see docs/bridge-protocol.md, Idle), not something the engine
-// knows: no queued input, no cutscene, input enabled, nobody talking, no
-// sentence pending and the player's actor standing still.
+// Whether the game waits for the player. The engine has no such notion, so
+// this is either the game's own say (a variable it declares, see
+// idle_source) or a convention of how games are scripted
+// (docs/bridge-protocol.md, Idle): no cutscene, input enabled, nobody
+// talking, no sentence pending and the player's actor standing still.
+// Either way, not while injected input is still queued.
 bool AgentBridge::isIdle() const {
 	if (!_inputQueue.empty())
 		return false;
+	if (_idleVar >= 0) {
+		if (_idleVarIsBit)
+			return (_vm->_bitVars[_idleVar >> 3] >> (_idleVar & 7)) & 1;
+		return _vm->_scummVars[_idleVar] != 0;
+	}
 	if (_vm->vm.cutSceneStackPointer > 0)
 		return false;
 	if (_vm->_userPut <= 0)
@@ -254,6 +261,12 @@ bool AgentBridge::isIdle() const {
 	if (a && a->_moving)
 		return false;
 	return true;
+}
+
+Common::String AgentBridge::idleSource() const {
+	if (_idleVar < 0)
+		return "convention";
+	return Common::String::format("%s %d", _idleVarIsBit ? "bitvar" : "var", _idleVar);
 }
 
 // ---------------------------------------------------------------------------

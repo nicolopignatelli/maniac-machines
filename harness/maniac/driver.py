@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .bridge import Bridge
-from .game import Game, translate
+from .game import Game, declare_idle, translate
 from .session import Session
 from .symbols import Symbols
 
@@ -64,4 +64,6 @@ class Driver:
 def drive(session: Session, scale: int = SHOT_SCALE) -> Iterator[Driver]:
     """Connect to a session's engine, naming things with its game's symbols."""
     with session.bridge() as b:
-        yield Driver(session, b, Game(b, Symbols.load(session.game_dir)), scale)
+        game = Game(b, Symbols.load(session.game_dir))
+        declare_idle(game)
+        yield Driver(session, b, game, scale)

@@ -68,6 +68,8 @@ class FieldChecksTest(unittest.TestCase):
         check_expect(g, shlex.split("pixel 96 165 layer background"), [], [])
         check_expect(g, shlex.split("pixel 96 165 index 44"), [], [])
         check_expect(g, shlex.split("text pixels == 0"), [], [])
+        check_expect(g, shlex.split("game room_name Street"), [], [])
+        check_expect(g, shlex.split("game room 1"), [], [])
         with self.assertRaisesRegex(ExpectationFailed, "usage: expect pixel"):
             check_expect(g, shlex.split("pixel 96 layer"), [], [])
 

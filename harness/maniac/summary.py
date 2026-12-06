@@ -37,7 +37,8 @@ def summarize(state: dict, events: list[dict]) -> str:
     ego = state.get("ego") or {}
     lines.append(
         f"frame {state['frame']}  room {room}  ego #{ego.get('id')} at ({ego.get('x')},{ego.get('y')})"
-        f"  idle={f['idle']} userput={f['userput']} cutscene={f['cutscene']} talking={f['talking']}"
+        f"  idle={f['idle']} ({f.get('idle_source', 'convention')}) userput={f['userput']} "
+        f"cutscene={f['cutscene']} talking={f['talking']}"
     )
     scr = state["screen"]
     lines.append(f"screen {scr['w']}x{scr['h']}, room view starts at y={scr['main_top']} "

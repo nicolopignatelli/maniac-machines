@@ -157,7 +157,8 @@ void AgentBridge::writeState(JsonWriter &w) const {
 		.field("main_top", vs.topline).field("main_h", vs.h).field("scroll_x", vs.xstart).endObject();
 	w.key("camera").beginObject().field("x", (int)_vm->camera._cur.x).field("y", (int)_vm->camera._cur.y).endObject();
 	w.key("mouse").beginObject().field("x", (int)_vm->_mouse.x).field("y", (int)_vm->_mouse.y).endObject();
-	w.key("flags").beginObject().field("idle", isIdle()).field("userput", (int)_vm->_userPut)
+	w.key("flags").beginObject().field("idle", isIdle()).field("idle_source", idleSource())
+		.field("userput", (int)_vm->_userPut)
 		.field("cursor", (int)_vm->_cursor.state).field("cutscene", (int)_vm->vm.cutSceneStackPointer)
 		.field("talking", (bool)_vm->_haveMsg).field("talk_actor", _vm->getTalkingActor())
 		.field("sentence", (int)_vm->_sentenceNum).endObject();
