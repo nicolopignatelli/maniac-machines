@@ -1,0 +1,292 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Sun, 6 Dec 2026 15:02:40 +0100
+Subject: [PATCH] SCUMM: Record what actor and text draws put on screen
+
+Tools that inspect a running game (Maniac Machines' agent bridge) need to
+know what is visible where without looking at the picture: whether an
+actor is behind scenery, which pose it shows, which pixels are text.
+The renderers are the only place that knows, so let them record it when
+ScummEngine::_traceDraws is set (it is off by default; nothing changes
+otherwise):
+
+- Each costume draw fills the actor's CostumeDrawTrace: which pixels it
+  wrote, how many its mask plane hid or fell outside the surface, the
+  picture each limb drew, and a sequence number giving the draw order.
+- Each character drawn straight into the main virtual screen (printed
+  text, as opposed to the text surface) is kept with the pixels it
+  changed, until the next room is entered.
+
+diff --git a/engines/scumm/actor.cpp b/engines/scumm/actor.cpp
+index 3060c8b81013bb73da3991878edb023cebfa509c..657925702566962269266a601da9f162db74ce1d 100644
+--- a/engines/scumm/actor.cpp
++++ b/engines/scumm/actor.cpp
+@@ -2573,6 +2573,7 @@ void Actor::prepareDrawActorCostume(BaseCostumeRenderer *bcr) {
+ 	bcr->setPalette(_palette);
+ 	bcr->setFacing(this);
+ 	bcr->_zbuf = getClipZPlane();
++	bcr->_trace = _vm->_traceDraws ? &_drawTrace : nullptr;
+ 
+ 	bcr->_drawTop = 0x7fffffff;
+ 	bcr->_drawBottom = 0;
+diff --git a/engines/scumm/actor.h b/engines/scumm/actor.h
+index ebf4cade3f3a8f6af14654b599f4bbd4ba889dee..555d47de64fdd071525cb23db7965c3f48a1ce77 100644
+--- a/engines/scumm/actor.h
++++ b/engines/scumm/actor.h
+@@ -54,6 +54,35 @@ enum MoveFlags {
+ 	MF_FROZEN = 0x80
+ };
+ 
++/**
++ * What one costume draw put on the screen, for tools that inspect a running
++ * game. Recorded only when ScummEngine::_traceDraws is set.
++ *
++ * Coordinates are those of the renderer's output surface; add originX for
++ * room x. A pixel the costume paints is either written, hidden by the mask
++ * plane the actor is clipped against (a z-plane, or the text mask for plane
++ * 0), or outside the surface.
++ */
++struct CostumeDrawTrace {
++	uint32 sequence = 0;          ///< 0: never drawn; grows with every traced draw
++	int originX = 0;              ///< room x of surface column 0
++	int width = 0, height = 0;    ///< size of the surface
++	Common::Array<byte> coverage; ///< one bit per surface pixel: written by this draw
++	Common::Rect bounds;          ///< bounding box of the written pixels
++	uint32 written = 0, hidden = 0, outside = 0;
++	int16 limbImage[16];          ///< picture each limb drew (its index in the limb), -1: none
++	byte shadowMode = 0;          ///< nonzero: written pixels recolour what was under them
++
++	CostumeDrawTrace() { clear(); }
++	void clear();
++	void begin(uint32 seq, int origin, int w, int h, byte shadow);
++	void pixel(int x, int y, bool isOutside, bool isHidden);
++	bool covers(int x, int y) const {
++		return x >= 0 && y >= 0 && x < width && y < height &&
++			(coverage[(y * width + x) >> 3] & (1 << ((y * width + x) & 7)));
++	}
++};
++
+ struct CostumeData {
+ 	CostumeData() {
+ 		reset();
+@@ -142,6 +171,8 @@ public:
+ 	uint16 _talkScript = 0, _walkScript = 0;
+ 	bool _ignoreTurns = false;
+ 	bool _drawToBackBuf = false;
++	/** The last costume draw, while ScummEngine::_traceDraws is set. */
++	CostumeDrawTrace _drawTrace;
+ 	int32 _layer = 0;
+ 	uint16 _sound[32] = {};
+ 	CostumeData _cost;
+diff --git a/engines/scumm/base-costume.cpp b/engines/scumm/base-costume.cpp
+index d93b33e2ceca69276ff8a3f558c2c5651048af61..24681ae3d0f4f511846fae365682795a840f866f 100644
+--- a/engines/scumm/base-costume.cpp
++++ b/engines/scumm/base-costume.cpp
+@@ -28,6 +28,43 @@
+ 
+ namespace Scumm {
+ 
++void CostumeDrawTrace::clear() {
++	sequence = 0;
++	coverage.clear();
++	width = height = 0;
++	bounds = Common::Rect();
++	written = hidden = outside = 0;
++	for (int i = 0; i < 16; i++)
++		limbImage[i] = -1;
++}
++
++void CostumeDrawTrace::begin(uint32 seq, int origin, int w, int h, byte shadow) {
++	clear();
++	sequence = seq;
++	originX = origin;
++	width = w;
++	height = h;
++	shadowMode = shadow;
++	coverage.resize((w * h + 7) / 8);
++	for (uint i = 0; i < coverage.size(); i++)
++		coverage[i] = 0;
++}
++
++void CostumeDrawTrace::pixel(int x, int y, bool isOutside, bool isHidden) {
++	if (isOutside || x < 0 || y < 0 || x >= width || y >= height) {
++		outside++;
++	} else if (isHidden) {
++		hidden++;
++	} else {
++		written++;
++		coverage[(y * width + x) >> 3] |= 1 << ((y * width + x) & 7);
++		if (bounds.isEmpty())
++			bounds = Common::Rect(x, y, x + 1, y + 1);
++		else
++			bounds.extend(Common::Rect(x, y, x + 1, y + 1));
++	}
++}
++
+ byte BaseCostumeRenderer::drawCostume(const VirtScreen &vs, int numStrips, const Actor *a, bool drawToBackBuf) {
+ 	int i;
+ 	byte result = 0;
+@@ -44,6 +81,11 @@ byte BaseCostumeRenderer::drawCostume(const VirtScreen &vs, int numStrips, const
+ 	// _vm->_bytesPerPixel, but it seems unclear why.
+ 	_out.setPixels((byte *)_out.getPixels() - (_vm->_virtscr[kMainVirtScreen].xstart & 7));
+ 
++	if (_trace) {
++		const int xstart = _vm->_virtscr[kMainVirtScreen].xstart;
++		_trace->begin(++_vm->_costumeDrawSequence, xstart - (xstart & 7), _out.w, _out.h, _shadowMode);
++	}
++
+ 	_numStrips = numStrips;
+ 
+ 	if (_vm->_game.version <= 1) {
+@@ -333,11 +375,15 @@ void BaseCostumeRenderer::byleRLEDecode(ByleRLEData &compData, int16 actorHitX,
+ 						return;
+ 					}
+ 				} else {
+-					const bool masked = (y < compData.boundsRect.top || y >= compData.boundsRect.bottom)
+-						|| (compData.x < compData.boundsRect.left || compData.x >= compData.boundsRect.right)
+-						|| (compData.maskPtr && (*mask & maskbit));
++					const bool outside = (y < compData.boundsRect.top || y >= compData.boundsRect.bottom)
++						|| (compData.x < compData.boundsRect.left || compData.x >= compData.boundsRect.right);
++					const bool behind = !outside && compData.maskPtr && (*mask & maskbit);
++					const bool masked = outside || behind;
+ 					bool skipColumn = false;
+ 
++					if (color && masked && _trace)
++						_trace->pixel(compData.x, y, outside, behind);
++
+ 					if (color && !masked) {
+ 						uint16 pcolor;
+ 
+@@ -393,6 +439,8 @@ void BaseCostumeRenderer::byleRLEDecode(ByleRLEData &compData, int16 actorHitX,
+ 							} else {
+ 								*dst = pcolor;
+ 							}
++							if (_trace)
++								_trace->pixel(compData.x, y, false, false);
+ 						}
+ 					}
+ 				}
+diff --git a/engines/scumm/base-costume.h b/engines/scumm/base-costume.h
+index 2ee3dcf99e0330f5ce5ce36d01cd596980f359c1..3e1c26fd4cc60987764ca75f2296777df362a230 100644
+--- a/engines/scumm/base-costume.h
++++ b/engines/scumm/base-costume.h
+@@ -78,6 +78,8 @@ public:
+ 	byte _scaleX, _scaleY;
+ 
+ 	int _drawTop, _drawBottom;
++	/** Where to record the next draw, or nullptr. */
++	CostumeDrawTrace *_trace;
+ 	byte _paletteNum;
+ 	bool _skipLimbs;
+ 	bool _actorDrawVirScr;
+@@ -139,6 +141,7 @@ public:
+ 		_zbuf = 0;
+ 		_scaleX = _scaleY = 0;
+ 		_drawTop = _drawBottom = 0;
++		_trace = nullptr;
+ 
+ 		_vm = scumm;
+         _akosRendering = akosRendering;
+diff --git a/engines/scumm/charset.cpp b/engines/scumm/charset.cpp
+index 190e18181d0d1c1f15d27ef6fe01ea2fcdb14fa0..59b8f589868be4e1ecd84afbe0bf71cdc03ae168 100644
+--- a/engines/scumm/charset.cpp
++++ b/engines/scumm/charset.cpp
+@@ -1295,11 +1295,45 @@ void CharsetRendererClassic::printCharIntern(bool is2byte, const byte *charPtr,
+ 			drawTop = _top - _vm->_screenTop;
+ 		}
+ 
++		// Text drawn into the room's virtual screen becomes part of the picture,
++		// so note which pixels the character changed (see ScummEngine::_traceDraws).
++		const bool traced = _vm->_traceDraws && dstSurface.getPixels() != _vm->_textSurface.getPixels() &&
++			vs->number == kMainVirtScreen && _vm->_bytesPerPixel == 1;
++		const int tx0 = MAX(_left, 0), ty0 = MAX(drawTop, 0);
++		const int tx1 = MIN(_left + origWidth, (int)vs->w), ty1 = MIN(drawTop + origHeight, (int)vs->h);
++		byte *origin = (byte *)dstPtr - _left - drawTop * dstSurface.pitch;
++		Common::Array<byte> before;
++		if (traced && tx0 < tx1 && ty0 < ty1) {
++			for (int y = ty0; y < ty1; y++)
++				for (int x = tx0; x < tx1; x++)
++					before.push_back(origin[y * dstSurface.pitch + x]);
++		}
++
+ 		if (is2byte && _vm->_game.platform != Common::kPlatformFMTowns)
+ 			drawBits1(dstSurface, (ignoreCharsetMask || !vs->hasTwoBuffers) ? _left + vs->xstart : _left, drawTop, charPtr, drawTop, origWidth, origHeight);
+ 		else
+ 			drawBitsN(dstSurface, dstPtr, charPtr, *_fontPtr, drawTop, origWidth, origHeight);
+ 
++		if (!before.empty()) {
++			ScummEngine::TextGlyphTrace g;
++			g.x = tx0 + vs->xstart;
++			g.y = ty0;
++			g.w = tx1 - tx0;
++			g.h = ty1 - ty0;
++			bool changed = false;
++			for (int y = ty0, k = 0; y < ty1; y++)
++				for (int x = tx0; x < tx1; x++, k++) {
++					const byte now = origin[y * dstSurface.pitch + x];
++					g.pixels.push_back(now != before[k] ? now : -1);
++					changed |= now != before[k];
++				}
++			if (changed) {
++				if (_vm->_textGlyphTrace.size() >= ScummEngine::kMaxTextGlyphTraces)
++					_vm->_textGlyphTrace.remove_at(0);
++				_vm->_textGlyphTrace.push_back(g);
++			}
++		}
++
+ 		if (_blitAlso && vs->hasTwoBuffers) {
+ 			// FIXME: Revisiting this code, I think the _blitAlso mode is likely broken
+ 			// right now -- we are copying stuff from "dstPtr" to "back", but "dstPtr" really
+diff --git a/engines/scumm/costume.cpp b/engines/scumm/costume.cpp
+index aab00a030b9cf678cb87baacbe5136d6cd34746d..740a147fe01af7bda65bad0c1d8126323ef5f938 100644
+--- a/engines/scumm/costume.cpp
++++ b/engines/scumm/costume.cpp
+@@ -609,6 +609,8 @@ byte ClassicCostumeRenderer::drawLimb(const Actor *a, int limb) {
+ 
+ 	// Code 0x7B indicates a limb for which there is nothing to draw
+ 	if (code != 0x7B) {
++		if (_trace)
++			_trace->limbImage[limb] = code;
+ 		if (_vm->_game.id == GID_LOOM && _vm->_game.platform == Common::kPlatformPCEngine)
+ 			baseptr = frameptr + code * 2 + 2;
+ 		_srcPtr = baseptr + READ_LE_UINT16(frameptr + code * 2);
+diff --git a/engines/scumm/room.cpp b/engines/scumm/room.cpp
+index 9442ce3bce9b25e371a34d7364354d2289b5089b..21c55f9ac6e657f74156997d1f71eda2654b98e5 100644
+--- a/engines/scumm/room.cpp
++++ b/engines/scumm/room.cpp
+@@ -43,6 +43,8 @@ namespace Scumm {
+ void ScummEngine::startScene(int room, Actor *a, int objectNr) {
+ 	int i, where;
+ 
++	_textGlyphTrace.clear();
++
+ 	debugC(DEBUG_GENERAL, "Loading room %d", room);
+ 
+ #ifdef ENABLE_SCUMM_7_8
+diff --git a/engines/scumm/scumm.h b/engines/scumm/scumm.h
+index b8678bfb61f05bc2bd9e881e28ed256a6cc10d77..f9c4b6dcad619c505e5f6d5b5abd3358741d4324 100644
+--- a/engines/scumm/scumm.h
++++ b/engines/scumm/scumm.h
+@@ -954,6 +954,22 @@ public:
+ 
+ 	BaseCostumeLoader *_costumeLoader = nullptr;
+ 	BaseCostumeRenderer *_costumeRenderer = nullptr;
++	/**
++	 * Record what is drawn, for tools that inspect a running game: each
++	 * actor's last costume draw (Actor::_drawTrace) and the text drawn
++	 * straight into the room's virtual screen (_textGlyphTrace).
++	 */
++	bool _traceDraws = false;
++	uint32 _costumeDrawSequence = 0;
++	/** A character drawn into the main virtual screen rather than the text surface. */
++	struct TextGlyphTrace {
++		int x, y;                      ///< room coordinates of the top left corner
++		int w, h;
++		Common::Array<int16> pixels;   ///< colour written at each pixel, -1 where unchanged
++	};
++	/** Since the room was entered; the oldest are dropped past kMaxTextGlyphTraces. */
++	Common::Array<TextGlyphTrace> _textGlyphTrace;
++	static const uint kMaxTextGlyphTraces = 2048;
+ 
+ 	int _NESCostumeSet = 0;
+ 	void NES_loadCostumeSet(int n);

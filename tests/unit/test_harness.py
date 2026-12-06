@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from maniac.__main__ import ExpectationFailed, check_expect
+from maniac.playtest import ExpectationFailed, check_expect, field_value
 from maniac.assets import Box, Palette, save_bmp, write_boxes
 from maniac.bridge import BridgeError
 from maniac.build import BuildError, build, charset_command
@@ -144,7 +144,8 @@ class GameNamesTest(unittest.TestCase):
 class ActorBridge(FakeBridge):
     def __init__(self):
         super().__init__(actors=[
-            {"id": 1, "name": "you", "in_room": True, "walkbox": 2, "zplane": 1},
+            {"id": 1, "name": "you", "in_room": True, "walkbox": 2, "zplane": 1,
+             "drawn": {"rect": [10, 20, 8, 30], "hidden": 12, "limbs": [[15, 2]]}},
             {"id": 2, "name": "host", "in_room": True, "walkbox": 0, "zplane": 0},
         ])
 
@@ -156,7 +157,7 @@ class ExpectActorTest(unittest.TestCase):
         return check_expect(self.g, line.split(), [], [])
 
     def test_by_name_symbol_or_id(self):
-        self.assertEqual(self.expect("actor you zplane 1"), "actor you zplane == 1")
+        self.assertEqual(self.expect("actor you zplane 1"), "actor you zplane == 1 (1)")
         self.expect("actor hero zplane 1")
         self.expect("actor 2 walkbox 0")
         self.expect("actor You in_room true")  # names and booleans ignore case
@@ -169,6 +170,46 @@ class ExpectActorTest(unittest.TestCase):
             self.expect("actor ghost zplane 0")
         with self.assertRaisesRegex(ExpectationFailed, "no field 'depth'"):
             self.expect("actor you depth 1")
+
+
+class FieldChecksTest(unittest.TestCase):
+    g = Game(ActorBridge(), SYMBOLS)
+
+    def expect(self, line):
+        return check_expect(self.g, shlex.split(line), [], [])
+
+    def test_dotted_paths_reach_inside(self):
+        self.expect("actor hero drawn.rect.2 8")
+        self.expect("actor hero drawn.limbs.0.1 2")
+        self.assertEqual(field_value({"a": [1, {"b": 3}]}, "a.1.b"), 3)
+        with self.assertRaisesRegex(ExpectationFailed, "no field 'drawn.depth'"):
+            self.expect("actor hero drawn.depth 1")
+
+    def test_comparisons(self):
+        self.expect("actor hero drawn.hidden > 0")
+        self.expect("actor hero drawn.hidden <= 12")
+        self.expect("actor hero zplane != 0")
+        self.expect("actor hero zplane == 1.0")  # numbers compare as numbers
+        with self.assertRaisesRegex(ExpectationFailed, r"drawn.hidden < 5, got 12"):
+            self.expect("actor hero drawn.hidden < 5")
+        with self.assertRaisesRegex(ExpectationFailed, "needs numbers"):
+            self.expect("actor hero name > 3")
+
+    def test_pixel_and_text(self):
+        class Screen(FakeBridge):
+            def command(self, line):
+                if line == "pixel 96 165":
+                    return {"x": 96, "y": 165, "index": 44, "layer": "background"}
+                return super().command(line)
+
+            def state(self):
+                return dict(super().state(), text={"pixels": 0, "rect": [0, 0, 0, 0]})
+        g = Game(Screen(), SYMBOLS)
+        check_expect(g, shlex.split("pixel 96 165 layer background"), [], [])
+        check_expect(g, shlex.split("pixel 96 165 index 44"), [], [])
+        check_expect(g, shlex.split("text pixels == 0"), [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "usage: expect pixel"):
+            check_expect(g, shlex.split("pixel 96 layer"), [], [])
 
 
 class ExpectVerbTest(unittest.TestCase):

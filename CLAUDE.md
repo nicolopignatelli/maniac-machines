@@ -30,8 +30,10 @@ tools/export-patches scummvm|scummc # after committing changes in build/src/<nam
   shipped as files in the game directory; nothing is borrowed from example or
   test fixtures. Bundled third-party material (fonts, ...) is pinned in
   `deps.lock` together with its license.
-* Look at screenshots after visual changes; the game state doesn't show
-  rendering problems.
+* Check rendering through the bridge (`drawn`, `pixel`, `text`; see
+  docs/bridge-protocol.md#what-is-on-screen) and pin it down in playtests.
+  If something can only be checked by looking at a screenshot, that is a gap
+  in the harness: extend the bridge. Screenshots remain for judging the art.
 * Toolkit changes come with tests (tests/README.md): unit tests for logic and
   file formats, a fixture playtest for behaviour across the whole pipeline.
 * Games are user data and live outside the repository (`games/` in the

@@ -1,0 +1,226 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Playtest scripts: walkthroughs with expectations, replayed by `maniac play`.
+
+One bridge command per line, `#` comments, and `expect` lines that check the
+game's state; see docs/bridge-protocol.md#playtest-scripts. Things are named
+by number, by their symbol in the sources or by the name the player sees (see
+maniac.game).
+
+Field checks (`expect actor|verb|object REF ...`, `expect pixel X Y ...`,
+`expect text ...`) take any field of the bridge's state for that thing; a
+dotted path reaches inside (`drawn.hidden`, `rect.0`). The value is compared
+as text, ignoring case, unless an operator comes first:
+`expect actor hero drawn.hidden > 0`. Operators: == != < <= > >=.
+
+`wait_until MAX_FRAMES EXPECTATION` runs the game a frame at a time until the
+expectation holds (`wait_until 600 object door state 1`), and fails if it
+still doesn't after MAX_FRAMES.
+"""
+
+from __future__ import annotations
+
+import json
+import operator
+import shlex
+from pathlib import Path
+from typing import Callable
+
+from .bridge import BridgeError, EngineFatal
+from .game import Game
+
+OPS = {"==": operator.eq, "!=": operator.ne, "<": operator.lt, "<=": operator.le,
+       ">": operator.gt, ">=": operator.ge}
+
+
+class ExpectationFailed(Exception):
+    pass
+
+
+def _condition(args: list[str], usage: str, ref_needed: bool) -> tuple[str, str, str, str]:
+    """Split `[REF...] FIELD [OP] VALUE` into its parts."""
+    if len(args) >= 3 and args[-2] in OPS:
+        head, op, want = args[:-2], args[-2], args[-1]
+    else:
+        head, op, want = args[:-1], "==", (args[-1] if args else "")
+    if not head or (ref_needed and len(head) < 2):
+        raise ExpectationFailed(f"usage: expect {usage}")
+    return " ".join(head[:-1]), head[-1], op, want
+
+
+def field_value(item: dict, path: str):
+    """item["a"]["b"][0] for path "a.b.0"."""
+    value = item
+    for part in path.split("."):
+        if isinstance(value, dict) and part in value:
+            value = value[part]
+        elif isinstance(value, list) and part.lstrip("-").isdigit() and -len(value) <= int(part) < len(value):
+            value = value[int(part)]
+        else:
+            fields = ", ".join(value) if isinstance(value, dict) else f"{type(value).__name__} {json.dumps(value)}"
+            raise ExpectationFailed(f"no field {path!r} (at {part!r}: {fields})")
+    return value
+
+
+def _number(text: str) -> float | None:
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _check_field(what: str, item: dict, path: str, op: str, want: str) -> str:
+    value = field_value(item, path)
+    got = value if isinstance(value, str) else json.dumps(value)  # true/false/null as in the protocol
+    a, b = _number(got), _number(want)
+    if op == "==" or op == "!=":
+        same = (a == b) if a is not None and b is not None else got.strip().lower() == want.strip().lower()
+        ok = same if op == "==" else not same
+    elif a is None or b is None:
+        raise ExpectationFailed(f"{what} {path} is {got}: {op} needs numbers")
+    else:
+        ok = OPS[op](a, b)
+    if not ok:
+        raise ExpectationFailed(f"expected {what} {path} {op} {want}, got {got}")
+    return f"{what} {path} {op} {want} ({got.strip()})"
+
+
+def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) -> str:
+    """Check one `expect` line. Things are named by number, by their symbol in
+    the sources or by the name the player sees (see maniac.game)."""
+    kind = args[0] if args else ""
+    if kind == "room":
+        st = g.state()
+        want = g.number("room", args[1])
+        if st["room"] != want:
+            raise ExpectationFailed(f"expected room {args[1]}, in room {st.get('room_name') or st['room']}")
+        return f"room {args[1]}"
+    if kind in ("var", "bitvar"):
+        num = g.number(("var", "array") if kind == "var" else "bitvar", args[1])
+        got = g.command(f"{kind} {num}")["value"]
+        if got != int(args[2]):
+            raise ExpectationFailed(f"expected {kind} {args[1]} == {args[2]}, got {got}")
+        return f"{kind} {args[1]} == {got}"
+    if kind in ("has", "lacks"):
+        inv = [i for i in g.state()["inventory"] if i["ego"]]
+        want = " ".join(args[1:])
+        found = any(want.lower() in (str(i["id"]), i["name"].lower(), i.get("symbol", "").lower())
+                    for i in inv)
+        if found != (kind == "has"):
+            names = ", ".join(i["name"] for i in inv) or "(empty)"
+            raise ExpectationFailed(f"expected inventory to {'contain' if kind == 'has' else 'not contain'} {want!r}; inventory: {names}")
+        return f"{kind} {want}"
+    if kind == "said":
+        want = " ".join(args[1:]).lower()
+        if not any(want in t.lower() for t in said):
+            raise ExpectationFailed(f"nobody said {want!r}; dialogue so far: {said[-5:]}")
+        return f"said {want!r}"
+    if kind == "printed":
+        want = " ".join(args[1:]).lower()
+        if not any(want in t.lower() for t in printed):
+            raise ExpectationFailed(f"{want!r} was not printed; printed so far: {printed[-5:]}")
+        return f"printed {want!r}"
+    if kind == "state":
+        ref = " ".join(args[1:-1])
+        obj = g.object_id(ref)
+        got = next((o["state"] for o in g.state()["objects"] if o["id"] == obj), None)
+        if got != int(args[-1]):
+            raise ExpectationFailed(f"expected object {ref} in state {args[-1]}, got {got}")
+        return f"state {ref} == {got}"
+    if kind == "idle":
+        if not g.state()["flags"]["idle"]:
+            raise ExpectationFailed("expected the game to be idle (player in control)")
+        return "idle"
+    if kind in ("actor", "verb", "object"):
+        # expect actor|verb|object REF FIELD [OP] VALUE
+        ref, field, op, want = _condition(args[1:], f"{kind} REF FIELD [OP] VALUE", ref_needed=True)
+        try:
+            item = g.find(kind, ref)
+        except BridgeError as e:
+            raise ExpectationFailed(str(e)) from None
+        return _check_field(f"{kind} {ref}", item, field, op, want)
+    if kind == "pixel":
+        # expect pixel X Y FIELD [OP] VALUE   (screen coordinates)
+        if len(args) < 5:
+            raise ExpectationFailed("usage: expect pixel X Y FIELD [OP] VALUE")
+        _, field, op, want = _condition(args[3:], "pixel X Y FIELD [OP] VALUE", ref_needed=False)
+        item = g.command(f"pixel {int(args[1])} {int(args[2])}")
+        return _check_field(f"pixel {args[1]} {args[2]}", item, field, op, want)
+    if kind == "text":
+        # expect text FIELD [OP] VALUE   (text drawn in the room view)
+        _, field, op, want = _condition(args[1:], "text FIELD [OP] VALUE", ref_needed=False)
+        return _check_field("text", g.state()["text"], field, op, want)
+    raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, printed, state, actor, verb, object, pixel, text, idle)")
+
+
+class Transcript:
+    """What has been said and printed so far, from the bridge's event log."""
+
+    def __init__(self, g: Game):
+        self.g = g
+        self.said: list[str] = []
+        self.printed: list[str] = []
+
+    def update(self) -> None:
+        for e in self.g.command("events")["events"]:
+            if e["type"] == "talk":
+                self.said.append(e["text"])
+            elif e["type"] == "print":
+                self.printed.append(e["text"])
+
+    def expect(self, args: list[str]) -> str:
+        self.update()
+        return check_expect(self.g, args, self.said, self.printed)
+
+
+def wait_until(t: Transcript, max_frames: int, args: list[str]) -> str:
+    """Run frames until an expectation holds; fail after max_frames."""
+    for frames in range(max_frames + 1):
+        try:
+            return f"{t.expect(args)} after {frames} frame(s)"
+        except ExpectationFailed as e:
+            last = e
+            if frames < max_frames:
+                t.g.command("step")
+    raise ExpectationFailed(f"still not true after {max_frames} frames: {last}")
+
+
+def play(g: Game, script: Path, run: Callable[[str], dict], keep_going: bool = False) -> int:
+    """Replay a playtest script; `run` executes a command line. Returns 0 if
+    every expectation holds, 1 on failures, 2 if the engine crashed."""
+    failures = 0
+    t = Transcript(g)
+    for n, raw in enumerate(script.read_text().splitlines(), 1):
+        line = raw.split(" #", 1)[0].strip()
+        if not line or line.startswith("#"):
+            continue
+        try:
+            if line.startswith("expect "):
+                msg = t.expect(shlex.split(line)[1:])
+                print(f"{script.name}:{n}: ok   expect {msg}")
+            elif line.startswith("wait_until "):
+                args = shlex.split(line)[1:]
+                if len(args) < 2 or not args[0].isdigit():
+                    raise ExpectationFailed("usage: wait_until MAX_FRAMES EXPECTATION")
+                msg = wait_until(t, int(args[0]), args[1:])
+                print(f"{script.name}:{n}: ok   wait_until {msg}")
+            else:
+                reply = run(line)
+                extra = f" -> {reply['path']}" if "path" in reply else ""
+                if line.startswith("wait_idle") and not reply.get("idle"):
+                    extra = " (gave up: game never became idle)"
+                print(f"{script.name}:{n}: ok   {line}{extra}")
+        except ExpectationFailed as e:
+            failures += 1
+            print(f"{script.name}:{n}: FAIL {line}\n    {e}")
+            if not keep_going:
+                break
+        except EngineFatal as e:
+            print(f"{script.name}:{n}: ENGINE CRASH during {line!r}: {e}")
+            return 2
+        except BridgeError as e:
+            failures += 1
+            print(f"{script.name}:{n}: ERROR {line}\n    {e}")
+            if not keep_going:
+                break
+    print(f"{'PASS' if not failures else 'FAIL'}: {script} ({failures} failure(s))")
+    return 0 if not failures else 1

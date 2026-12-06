@@ -60,9 +60,12 @@ still queued; `step` delivers queued input as it runs.
 | `mode stepped\|realtime` | `mode` | |
 | `step [N=1]` | | Runs N frames, replies after the last one. |
 | `wait_idle [MAX=600]` | `idle` | Runs frames until the player has control (no cutscene, input enabled, nobody talking, no pending sentence, ego not walking) for 2 consecutive frames, or MAX frames pass (`idle:false`). |
-| `state` | `mode room ego screen camera mouse flags actors objects verbs inventory` | Full snapshot. |
+| `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text` | Full snapshot. |
 | `actors` / `objects` / `verbs` / `inventory` / `scripts` | same-named array | Subsets of `state`; `scripts` lists live script slots. |
 | `events` | `events` | Drains the event log: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`. |
+| `pixel X Y` | `x y index rgb layer ...` | What is on screen at a point (screen coordinates): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). |
+| `text` | `text` | Text in the room view, as in `state`. |
+| `palette` | `palette shadow` | The 256 colours in use, and the shadow table translucent actors map colours through. |
 | `screenshot PATH` | `path` | Writes the current frame as an RGB PNG at native resolution (cursor not included). |
 | `mouse X Y` | `x y` | Queues a pointer move (screen coordinates). |
 | `click X Y [right]` | `x y` | Queues a move, then a press + release on the following frame. |
@@ -97,6 +100,36 @@ still queued; `step` delivers queued input as it runs.
   pointer is on it, so it is drawn in `hicolor`), the colours `color`,
   `hicolor`, `dimcolor`, `bkcolor`, its `charset`, `key` and `image` (an
   image verb rather than text).
+
+### What is on screen
+
+The engine composes each frame from layers: the room background with the
+objects drawn into it, the actors over that in the order the engine draws
+them (each clipped by its z-plane), and text on top. Our ScummVM records what
+each actor draw and each character of text put on screen (a patch, see
+`patches/`), so the bridge can report the picture as data. Checking rendering
+doesn't need a screenshot:
+
+* Each actor's `drawn` is its last costume draw, or `null` if it isn't on
+  screen (not in the room, hidden, no costume): `rect` (screen bounding box of
+  the pixels written), `written` (pixels the draw put on screen), `visible`
+  (those not covered by actors drawn later or by text), `hidden` (pixels its
+  z-plane hid: scenery in front of it), `outside` (pixels off the screen),
+  `order` (draw order: higher is drawn later, so in front), `limbs` (the
+  picture each limb drew, `[limb, picture]` with pictures numbered in the
+  order the `.scost` lists them for that limb) and `translucent` (shadow mode:
+  it recolours what is under it). Actors also report `visible` (shown or
+  hidden by script), `scale` (x, y; 255 is full size), `elevation`, `shadow`
+  (shadow mode) and `anim_speed`.
+* Objects report `drawn`: the current state has an image and the engine draws
+  it (a parent object in the wrong state hides it, as in the engine).
+* `text` is the text in the room view: speech, and text printed onto the
+  room: `pixels`, its bounding `rect` and the palette `colors` it uses.
+  Verb text is in `verbs`.
+* `pixel X Y` names the topmost layer at a point: `text`; `actor` (with
+  `actor`, and `tinted_by` listing translucent actors over it); `object` (with
+  `object`; by its image rectangle); `background`; or `verbs` below the room
+  view (with `verb` if it is inside one).
 
 ## Harness CLI
 
@@ -151,8 +184,12 @@ expect var coins 3
 expect bitvar doorLocked 0
 expect lacks crowbar
 expect actor you zplane 1     # any field of an actor's state
+expect actor you drawn.hidden > 0     # dotted paths reach inside; == != < <= > >=
 expect verb 16 name "Examine plant"   # ...of a verb: here, a sentence line
-expect object door state 1    # ...or of an object
+expect object door drawn true # ...or of an object
+expect pixel 96 170 layer background  # what is on screen at a point
+expect text colors.0 15       # text in the room view
+wait_until 600 object door state 1    # run frames until it holds (at most 600)
 expect idle
 screenshot
 ```

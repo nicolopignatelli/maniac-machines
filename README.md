@@ -40,15 +40,18 @@ headless).
   from the host (no Homebrew, no system Python). ScummC is patched to build
   on macOS, to reject room z-planes whose size doesn't match the room, and to
   write a symbol table so the harness can use the names of a game's sources.
-* **Engine** – ScummVM with only the SCUMM engine, plus two small patches
-  (`patches/`): ScummC games get their own `scummc6` game id, and the engine
-  gets hooks for the bridge (`engine/agent_bridge/`).
+* **Engine** – ScummVM with only the SCUMM engine, plus small patches
+  (`patches/`): ScummC games get their own `scummc6` game id, the engine gets
+  hooks for the bridge (`engine/agent_bridge/`), and it records what each actor
+  and text draw puts on screen, so the bridge can report the picture as data.
 * **Asset pipeline** – `maniac.assets` writes what ScummC reads (indexed
   images, costume frames, walkboxes, z-planes, charsets rendered from TrueType
   fonts), so a game's art can be produced by a script instead of GTK editors.
 * **Harness** – `tools/maniac` builds games, starts sessions (headless or in a
-  window) and sends bridge commands; playtest scripts assert on rooms, object
-  states, inventory, variables and on-screen text.
+  window) and sends bridge commands, naming things as the game's sources do;
+  playtest scripts assert on rooms, object states, inventory, variables,
+  dialogue and on what is drawn: which actors are visible or behind scenery,
+  their poses, text, any pixel.
 
 ## Requirements
 
@@ -76,17 +79,20 @@ tools/maniac play tests/fixtures/knock-knock/playtest.txt   # the scripted walkt
 tools/maniac stop
 ```
 
-`look` prints a compact summary such as:
+`look` prints a compact summary, using the names of the game's sources and
+reporting what is drawn as well as the game state:
 
 ```
-frame 106  room 1  ego #1 at (120,184)  idle=True userput=1 cutscene=0 talking=False
+frame 106  room 1 Street  ego #1 at (120,178)  idle=True userput=1 cutscene=0 talking=False
 screen 320x200, room view starts at y=0 height 200, scroll_x=0
-objects in room (id name state screen[x,y,w,h]):
-    17 cursor                   st=0 [0, 0, 16, 16] untouchable
-    18 the door                 st=0 [208, 104, 32, 56]
+objects in room (id symbol "name" state screen[x,y,w,h]):
+    17 cursor                    st=0 [0, 0, 16, 16] untouchable
+    18 door "the door"           st=0 [208, 104, 32, 56]
 actors in room:
-     1 you                      at (120,184) screen (120,184) moving=0
-     2 host                     at (224,150) screen (224,150) moving=0
+     1 hero "you"                at (120,178) screen (120,178) moving=0
+       drawn [115, 145, 11, 34]: 300/300 px visible, 0 behind scenery, 0 off screen; pose 15:0
+     2 host                      at (224,150) screen (224,150) moving=0
+       not drawn
 inventory: (empty)
 events since last check:
   [47] you: This is the place.

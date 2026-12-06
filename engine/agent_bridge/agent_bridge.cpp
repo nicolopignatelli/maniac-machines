@@ -293,6 +293,9 @@ AgentBridge::AgentBridge(ScummEngine *vm, int listenFd, const Common::String &pa
 	  _pending(kPendingNone), _budget(0), _idleStreak(0), _idleNeeded(2) {
 	s_activeBridge = this;
 	Common::setErrorHandler(agentErrorHandler);
+	// Record what each actor draw puts on screen (Actor::_drawTrace), so the
+	// bridge can tell what is visible where.
+	_vm->_traceDraws = true;
 }
 
 AgentBridge::~AgentBridge() {
@@ -543,6 +546,256 @@ Common::String AgentBridge::objectName(int obj) const {
 	return scummTextToPlain(name);
 }
 
+// ---------------------------------------------------------------------------
+// What is on screen
+//
+// The picture is composed by the engine: the room background with the objects
+// drawn into it, the actors drawn over that in the order the engine draws
+// them (each clipped by its mask plane), and, for SCUMM v6 and older, the text
+// surface composited on top of everything. The bridge reads each layer from
+// the engine: actors from their last costume draw (Actor::_drawTrace), text
+// from the text surface, objects from their state and image rectangle.
+
+bool AgentBridge::actorDrawn(const Actor *a) const {
+	return a && a->isInCurrentRoom() && a->_visible && a->_costume && a->_drawTrace.sequence;
+}
+
+const Common::Array<int16> &AgentBridge::textMask() const {
+	// The colour of the text at each screen pixel, -1 where there is none.
+	// The screen only changes between frames, so build it once per frame.
+	if (_textMaskFrame == _frame && _textMask.size() == (uint)(_vm->_screenWidth * _vm->_screenHeight))
+		return _textMask;
+	const int w = _vm->_screenWidth, h = _vm->_screenHeight;
+	_textMask.resize(w * h);
+	for (int i = 0; i < w * h; i++)
+		_textMask[i] = -1;
+
+	// Talk and other text on the text surface, composited over the picture
+	// (SCUMM v6 and older).
+	const Graphics::Surface &t = _vm->_textSurface;
+	const int m = _vm->_textSurfaceMultiplier;
+	if (t.getPixels() && _vm->_game.version < 7)
+		for (int sy = 0; sy < h; sy++)
+			for (int sx = 0; sx < w; sx++) {
+				const int ty = sy - _vm->_screenTop;
+				if (ty < 0 || sx * m >= t.w || ty * m >= t.h)
+					continue;
+				const byte c = *(const byte *)t.getBasePtr(sx * m, ty * m);
+				if (c != CHARSET_MASK_TRANSPARENCY)
+					_textMask[sy * w + sx] = c;
+			}
+
+	// Text drawn into the room picture: there while the pixels a character
+	// wrote still hold the colour it wrote.
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+	for (uint i = 0; i < _vm->_textGlyphTrace.size(); i++) {
+		const ScummEngine::TextGlyphTrace &g = _vm->_textGlyphTrace[i];
+		for (int y = 0; y < g.h; y++)
+			for (int x = 0; x < g.w; x++) {
+				const int16 c = g.pixels[y * g.w + x];
+				const int sx = g.x + x - vs.xstart, ry = g.y + y, sy = ry + vs.topline;
+				if (c < 0 || sx < 0 || sx >= w || ry < 0 || ry >= vs.h || sy >= h)
+					continue;
+				if (*vs.getPixels(sx, ry) == c && _textMask[sy * w + sx] < 0)
+					_textMask[sy * w + sx] = c;
+			}
+	}
+	_textMaskFrame = _frame;
+	return _textMask;
+}
+
+bool AgentBridge::textAt(int sx, int sy) const {
+	if (sx < 0 || sy < 0 || sx >= _vm->_screenWidth || sy >= _vm->_screenHeight)
+		return false;
+	return textMask()[sy * _vm->_screenWidth + sx] >= 0;
+}
+
+bool AgentBridge::actorCovers(const Actor *a, int sx, int sy) const {
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+	const CostumeDrawTrace &t = a->_drawTrace;
+	return t.covers(sx + vs.xstart - t.originX, sy - vs.topline);
+}
+
+const Actor *AgentBridge::actorAt(int sx, int sy, Common::Array<int> *tints, uint32 above) const {
+	const Actor *top = nullptr;
+	for (int i = 1; i < _vm->_numActors; i++) {
+		const Actor *a = _vm->_actors[i];
+		if (!actorDrawn(a) || a->_drawTrace.sequence <= above || !actorCovers(a, sx, sy))
+			continue;
+		if (a->_drawTrace.shadowMode) {
+			// Translucent: it recolours whatever was drawn before it.
+			if (tints)
+				tints->push_back(a->_number);
+		} else if (!top || a->_drawTrace.sequence > top->_drawTrace.sequence) {
+			top = a;
+		}
+	}
+	if (tints && top) {
+		// Only tints drawn after the opaque owner recolour it.
+		Common::Array<int> after;
+		for (uint k = 0; k < tints->size(); k++)
+			if (_vm->_actors[(*tints)[k]]->_drawTrace.sequence > top->_drawTrace.sequence)
+				after.push_back((*tints)[k]);
+		*tints = after;
+	}
+	return top;
+}
+
+int AgentBridge::objectAt(int sx, int sy) const {
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+	const int rx = sx + vs.xstart, ry = sy - vs.topline;
+	int found = 0;
+	for (int i = 1; i < _vm->_numLocalObjects; i++) {
+		const ObjectData &od = _vm->_objs[i];
+		if (objectDrawn(i) && rx >= od.x_pos && rx < od.x_pos + od.width && ry >= od.y_pos && ry < od.y_pos + od.height)
+			found = od.obj_nr; // later objects are drawn over earlier ones
+	}
+	return found;
+}
+
+bool AgentBridge::objectDrawn(int i) const {
+	// As ScummEngine::drawRoomObject decides: an object with a nonzero state is
+	// drawn unless it has a parent whose state doesn't match parentstate.
+	const int mask = (_vm->_game.version <= 2) ? kObjectStateIntrinsic : 0xF;
+	const ObjectData *od = &_vm->_objs[i];
+	if (od->obj_nr < 1 || !od->state)
+		return false;
+	while (od->parent) {
+		const byte want = od->parentstate;
+		od = &_vm->_objs[od->parent];
+		if ((od->state & mask) != want)
+			return false;
+	}
+	return _vm->getObjectImage(_vm->getOBIMFromObjectData(_vm->_objs[i]), _vm->getState(_vm->_objs[i].obj_nr)) != nullptr;
+}
+
+Common::String AgentBridge::actorDrawJson(const Actor *a) const {
+	if (!actorDrawn(a))
+		return "null";
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+	const CostumeDrawTrace &t = a->_drawTrace;
+	// Written pixels that nothing drawn later covers: later opaque actors, text.
+	uint32 visible = 0;
+	for (int y = t.bounds.top; y < t.bounds.bottom; y++)
+		for (int x = t.bounds.left; x < t.bounds.right; x++) {
+			if (!t.covers(x, y))
+				continue;
+			const int sx = x + t.originX - vs.xstart, sy = y + vs.topline;
+			if (sx < 0 || sx >= _vm->_screenWidth || textAt(sx, sy))
+				continue;
+			if (!a->_drawTrace.shadowMode && actorAt(sx, sy, nullptr, t.sequence))
+				continue;
+			visible++;
+		}
+	Common::String limbs = "[";
+	for (int l = 0; l < 16; l++)
+		if (t.limbImage[l] >= 0)
+			limbs += Common::String::format("%s[%d,%d]", limbs.size() > 1 ? "," : "", l, t.limbImage[l]);
+	limbs += "]";
+	return Common::String::format(
+		"{\"order\":%u,\"rect\":[%d,%d,%d,%d],\"written\":%u,\"visible\":%u,\"hidden\":%u,\"outside\":%u,"
+		"\"limbs\":%s,\"translucent\":%s}",
+		t.sequence, t.bounds.left + t.originX - vs.xstart, t.bounds.top + vs.topline, t.bounds.width(), t.bounds.height(),
+		t.written, visible, t.hidden, t.outside, limbs.c_str(), t.shadowMode ? "true" : "false");
+}
+
+Common::String AgentBridge::textJson() const {
+	// Text in the room view: talk, and printed text. Verb text has its own
+	// state in `verbs`.
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+	const Common::Array<int16> &mask = textMask();
+	Common::Rect r;
+	uint32 n = 0;
+	bool colors[256] = {};
+	for (int sy = vs.topline; sy < vs.topline + vs.h && sy < _vm->_screenHeight; sy++)
+		for (int sx = 0; sx < _vm->_screenWidth; sx++) {
+			const int16 c = mask[sy * _vm->_screenWidth + sx];
+			if (c < 0)
+				continue;
+			n++;
+			colors[c] = true;
+			if (r.isEmpty())
+				r = Common::Rect(sx, sy, sx + 1, sy + 1);
+			else
+				r.extend(Common::Rect(sx, sy, sx + 1, sy + 1));
+		}
+	Common::String cols = "[";
+	for (int c = 0; c < 256; c++)
+		if (colors[c])
+			cols += Common::String::format("%s%d", cols.size() > 1 ? "," : "", c);
+	cols += "]";
+	return Common::String::format("{\"pixels\":%u,\"rect\":[%d,%d,%d,%d],\"colors\":%s}",
+		n, r.left, r.top, r.width(), r.height(), cols.c_str());
+}
+
+Common::String AgentBridge::pixelJson(int sx, int sy, Common::String &err) const {
+	if (sx < 0 || sy < 0 || sx >= _vm->_screenWidth || sy >= _vm->_screenHeight) {
+		err = Common::String::format("(%d,%d) is off screen (%dx%d)", sx, sy, _vm->_screenWidth, _vm->_screenHeight);
+		return "";
+	}
+	Graphics::Surface *s = g_system->lockScreen();
+	if (!s) {
+		err = "lockScreen failed";
+		return "";
+	}
+	int index = -1;
+	byte rgb[3] = {0, 0, 0};
+	if (s->format.bytesPerPixel == 1) {
+		index = *(const byte *)s->getBasePtr(sx, sy);
+		g_system->getPaletteManager()->grabPalette(rgb, index, 1);
+	} else {
+		uint32 c = s->format.bytesPerPixel == 2 ? *(const uint16 *)s->getBasePtr(sx, sy) : *(const uint32 *)s->getBasePtr(sx, sy);
+		s->format.colorToRGB(c, rgb[0], rgb[1], rgb[2]);
+	}
+	g_system->unlockScreen();
+
+	// Who drew it: the topmost layer at this point.
+	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
+	Common::String layer, extra;
+	Common::Array<int> tints;
+	const bool inRoom = sy >= vs.topline && sy < vs.topline + vs.h;
+	if (textAt(sx, sy)) {
+		layer = "\"text\"";
+	} else if (!inRoom) {
+		layer = "\"verbs\"";
+		for (int slot = 1; slot < _vm->_numVerbs; slot++) {
+			const VerbSlot &v = _vm->_verbs[slot];
+			if (v.verbid && v.curmode && !v.saveid && v.curRect.contains(sx, sy))
+				extra = Common::String::format(",\"verb\":%d", v.verbid);
+		}
+	} else if (const Actor *a = actorAt(sx, sy, &tints, 0)) {
+		layer = "\"actor\"";
+		extra = Common::String::format(",\"actor\":%d", a->_number);
+	} else if (int obj = objectAt(sx, sy)) {
+		layer = "\"object\"";
+		extra = Common::String::format(",\"object\":%d", obj);
+	} else {
+		layer = "\"background\"";
+	}
+	if (inRoom && !tints.empty()) {
+		extra += ",\"tinted_by\":[";
+		for (uint k = 0; k < tints.size(); k++)
+			extra += Common::String::format("%s%d", k ? "," : "", tints[k]);
+		extra += "]";
+	}
+	return Common::String::format("\"x\":%d,\"y\":%d,\"index\":%d,\"rgb\":[%d,%d,%d],\"layer\":%s%s",
+		sx, sy, index, rgb[0], rgb[1], rgb[2], layer.c_str(), extra.c_str());
+}
+
+Common::String AgentBridge::paletteJson() const {
+	// The palette the game is using now, and the shadow table that translucent
+	// actors (shadow mode) map the colours under them through.
+	Common::String out = "\"palette\":[";
+	for (int i = 0; i < 256; i++) {
+		const byte *c = _vm->_currentPalette + 3 * i;
+		out += Common::String::format("%s[%d,%d,%d]", i ? "," : "", c[0], c[1], c[2]);
+	}
+	out += "],\"shadow\":[";
+	for (int i = 0; i < 256; i++)
+		out += Common::String::format("%s%d", i ? "," : "", _vm->_shadowPalette ? _vm->_shadowPalette[i] : i);
+	return out + "]";
+}
+
 Common::String AgentBridge::actorsJson() const {
 	Common::String out = "[";
 	bool first = true;
@@ -558,10 +811,13 @@ Common::String AgentBridge::actorsJson() const {
 		first = false;
 		out += Common::String::format(
 			"{\"id\":%d,\"name\":%s,\"room\":%d,\"in_room\":%s,\"x\":%d,\"y\":%d,\"screen_x\":%d,\"screen_y\":%d,"
-			"\"facing\":%d,\"costume\":%d,\"moving\":%d,\"top\":%d,\"bottom\":%d,\"walkbox\":%d,\"zplane\":%d}",
+			"\"facing\":%d,\"costume\":%d,\"moving\":%d,\"top\":%d,\"bottom\":%d,\"walkbox\":%d,\"zplane\":%d,"
+			"\"visible\":%s,\"scale\":[%d,%d],\"elevation\":%d,\"shadow\":%d,\"anim_speed\":%d,\"drawn\":%s}",
 			i, jstr(scummTextToPlain(a->getActorName())).c_str(), a->getRoom(), here ? "true" : "false",
 			p.x, p.y, p.x - vs.xstart, p.y + vs.topline, a->getFacing(), a->_costume, a->_moving,
-			a->_top + vs.topline, a->_bottom + vs.topline, a->_walkbox, here ? a->getClipZPlane() : 0);
+			a->_top + vs.topline, a->_bottom + vs.topline, a->_walkbox, here ? a->getClipZPlane() : 0,
+			a->_visible ? "true" : "false", a->_scalex, a->_scaley, a->getElevation(), a->_shadowMode, a->getAnimSpeed(),
+			actorDrawJson(a).c_str());
 	}
 	return out + "]";
 }
@@ -586,11 +842,12 @@ Common::String AgentBridge::objectsJson() const {
 		_vm->getObjectXYPos(od.obj_nr, wx, wy);
 		out += Common::String::format(
 			"{\"id\":%d,\"name\":%s,\"state\":%d,\"x\":%d,\"y\":%d,\"w\":%d,\"h\":%d,"
-			"\"screen\":[%d,%d,%d,%d],\"walk\":[%d,%d],\"untouchable\":%s,\"parent\":%d}",
+			"\"screen\":[%d,%d,%d,%d],\"walk\":[%d,%d],\"untouchable\":%s,\"parent\":%d,\"drawn\":%s}",
 			od.obj_nr, jstr(objectName(od.obj_nr)).c_str(), _vm->getState(od.obj_nr),
 			od.x_pos, od.y_pos, od.width, od.height, sx, sy, od.width, od.height,
 			wx, wy,
-			_vm->getClass(od.obj_nr, kObjectClassUntouchable) ? "true" : "false", od.parent);
+			_vm->getClass(od.obj_nr, kObjectClassUntouchable) ? "true" : "false", od.parent,
+			objectDrawn(i) ? "true" : "false");
 	}
 	return out + "]";
 }
@@ -675,13 +932,14 @@ Common::String AgentBridge::stateJson() const {
 		"\"screen\":{\"w\":%d,\"h\":%d,\"main_top\":%d,\"main_h\":%d,\"scroll_x\":%d},"
 		"\"camera\":{\"x\":%d,\"y\":%d},\"mouse\":{\"x\":%d,\"y\":%d},"
 		"\"flags\":{\"idle\":%s,\"userput\":%d,\"cursor\":%d,\"cutscene\":%d,\"talking\":%s,\"talk_actor\":%d,\"sentence\":%d},"
-		"\"actors\":%s,\"objects\":%s,\"verbs\":%s,\"inventory\":%s",
+		"\"actors\":%s,\"objects\":%s,\"verbs\":%s,\"inventory\":%s,\"text\":%s",
 		_stepped ? "stepped" : "realtime", _vm->_currentRoom, egoJson.c_str(),
 		_vm->_screenWidth, _vm->_screenHeight, vs.topline, vs.h, vs.xstart,
 		_vm->camera._cur.x, _vm->camera._cur.y, _vm->_mouse.x, _vm->_mouse.y,
 		isIdle() ? "true" : "false", _vm->_userPut, _vm->_cursor.state, _vm->vm.cutSceneStackPointer,
 		_vm->_haveMsg ? "true" : "false", _vm->getTalkingActor(), _vm->_sentenceNum,
-		actorsJson().c_str(), objectsJson().c_str(), verbsJson().c_str(), inventoryJson().c_str());
+		actorsJson().c_str(), objectsJson().c_str(), verbsJson().c_str(), inventoryJson().c_str(),
+		textJson().c_str());
 }
 
 // ---------------------------------------------------------------------------
@@ -830,7 +1088,8 @@ static const char *kHelp =
 	"ping | help | quit | mode stepped|realtime | step [N] | wait_idle [max_frames] | "
 	"state | actors | objects | verbs | inventory | scripts | events | "
 	"screenshot PATH | mouse X Y | click X Y [right] | click_room X Y [right] | "
-	"click_object ID [right] | click_verb ID | key K | var N | setvar N V | bitvar N | setbitvar N V | seed N";
+	"click_object ID [right] | click_verb ID | key K | var N | setvar N V | bitvar N | setbitvar N V | seed N | "
+	"pixel X Y | palette | text";
 
 void AgentBridge::execute(const Common::String &line) {
 	Common::Array<Common::String> t = tokenize(line);
@@ -899,6 +1158,18 @@ void AgentBridge::execute(const Common::String &line) {
 		}
 		_events.clear();
 		reply(out + "]");
+	} else if (cmd == "pixel") {
+		if (!needInt(1, a) || !needInt(2, b))
+			return;
+		Common::String body = pixelJson(a, b, err);
+		if (body.empty())
+			replyError(err);
+		else
+			reply(body);
+	} else if (cmd == "palette") {
+		reply(paletteJson());
+	} else if (cmd == "text") {
+		reply("\"text\":" + textJson());
 	} else if (cmd == "screenshot") {
 		if (t.size() < 2) {
 			replyError("screenshot: missing PATH");

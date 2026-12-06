@@ -1,24 +1,55 @@
 # Knock Knock walkthrough: the game is won by knocking on the door.
 # Run alone: tools/test knock-knock
-wait_idle 3000                # intro: the hero walks in
+#
+# Rendering is checked from what the engine drew (actor `drawn`, `pixel`,
+# `text`), so no step needs a screenshot to be judged.
+
+# The intro: the hero walks in, four poses per stride, a new one every 3 frames.
+step 6
+expect actor hero drawn.limbs.0.1 2
+step 3
+expect actor hero drawn.limbs.0.1 3
+step 3
+expect actor hero drawn.limbs.0.1 4
+step 3
+expect actor hero drawn.limbs.0.1 1
+# On the way he passes behind the street lamp: its pole hides part of him.
+wait_until 100 actor hero x >= 97
+expect actor hero zplane 1
+expect actor hero drawn.hidden > 0
+expect pixel 96 170 layer background    # the pole, in front of him
+expect pixel 99 170 layer actor         # him, next to it
+
+wait_idle 3000
 expect room Street
 expect bitvar introDone 1
 expect said "This is the place."
-expect state door 0           # closed
+expect state door 0                     # closed
+expect object door drawn false          # the closed door is part of the background
 expect idle
-expect actor hero zplane 1    # further back than the street lamp: it covers him
-screenshot
-click_room 60 192             # walk round to the front of the lamp
+expect actor hero drawn.limbs.0.1 0     # standing
+expect actor hero drawn.visible 300     # all of him: nothing in front
+expect text pixels 0                    # his line is gone
+
+click_room 96 192                       # in front of the lamp
 wait_idle 3000
-expect actor hero zplane 0    # now he covers it
-screenshot
+expect actor hero zplane 0
+expect actor hero drawn.hidden 0
+expect pixel 96 170 layer actor         # now he covers the pole
+
 click_object door
-wait_idle 5000                # the knock-knock cutscene
-expect said "Knock knock."
+wait_until 600 said "Knock knock."
+expect text pixels > 0                  # the line is on screen...
+expect text colors.1 15                 # ...in the hero's talk colour
+wait_until 600 object door state 1
+expect object door drawn true
+wait_idle 5000                          # the rest of the cutscene
 expect said "Who's there?"
 expect said "remember it over soup"
 expect printed "THE END"
-expect state door 0           # closed again behind the hero
+expect text colors.1 15
+expect state door 0                     # closed again behind the hero
+expect actor hero in_room false
 expect bitvar theEnd 1
 expect idle
 screenshot

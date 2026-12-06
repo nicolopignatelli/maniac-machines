@@ -32,8 +32,10 @@ tools/maniac stop
 already holds compiled game data (`scummc6.000`) is launched as is. Add
 `--window --realtime` to watch and play it yourself.
 
-Every screenshot is worth looking at: rendering problems (wrong palette
-entries, misplaced objects, unreadable text) don't show up in the game state.
+`look` reports what is drawn as well as the game state: each actor's visible
+and hidden pixels and pose, which objects are drawn, where text is. Turn what
+you check into playtest expectations (see Playtests). Screenshots remain the
+way to judge how the art looks.
 
 ## Anatomy of a game directory
 
@@ -278,8 +280,17 @@ expect idle
 screenshot
 ```
 
+Rendering can be asserted too, from what the engine drew rather than from a
+screenshot: whether an actor is behind scenery (`expect actor hero
+drawn.hidden > 0`), which pose it shows (`drawn.limbs`), what is on screen at
+a point (`expect pixel 96 170 layer background`), where text is and in which
+colour (`expect text ...`). `wait_until MAX EXPECTATION` runs the game until
+something happens, instead of guessing a number of frames. Knock Knock's
+playtest uses all of these.
+
 The full command and expectation list is in
-[bridge-protocol.md](bridge-protocol.md#playtest-scripts).
+[bridge-protocol.md](bridge-protocol.md#playtest-scripts) (see also
+[What is on screen](bridge-protocol.md#what-is-on-screen)).
 
 ## Pitfalls
 

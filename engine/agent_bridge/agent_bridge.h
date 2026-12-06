@@ -87,6 +87,21 @@ private:
 	Common::String scriptsJson() const;
 	Common::String objectName(int obj) const;
 
+	// What is on screen, layer by layer (screen coordinates).
+	bool actorDrawn(const Actor *a) const;
+	bool actorCovers(const Actor *a, int sx, int sy) const;
+	/** The topmost opaque actor drawn after draw number `above`; translucent ones in `tints`. */
+	const Actor *actorAt(int sx, int sy, Common::Array<int> *tints, uint32 above) const;
+	/** Text colour per screen pixel, -1 for none; rebuilt once per frame. */
+	const Common::Array<int16> &textMask() const;
+	bool textAt(int sx, int sy) const;
+	bool objectDrawn(int index) const;
+	int objectAt(int sx, int sy) const;
+	Common::String actorDrawJson(const Actor *a) const;
+	Common::String textJson() const;
+	Common::String pixelJson(int sx, int sy, Common::String &err) const;
+	Common::String paletteJson() const;
+
 	bool screenshot(const Common::String &path, Common::String &err);
 	void injectMouse(int x, int y);
 	void injectClick(int x, int y, bool right);
@@ -107,6 +122,8 @@ private:
 	int _idleNeeded;
 
 	Common::Array<Common::String> _events;
+	mutable Common::Array<int16> _textMask;
+	mutable uint32 _textMaskFrame = 0xFFFFFFFF;
 	/** Injected input, one action (e.g. move+press+release) released per frame. */
 	Common::Array<Common::Array<Common::Event> > _inputQueue;
 };
