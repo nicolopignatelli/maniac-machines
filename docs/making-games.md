@@ -48,7 +48,7 @@ entries, misplaced objects, unreadable text) don't show up in the game state.
 
 `maniac build` runs, in order: `assets.py OUT_DIR`, ScummC's `char` for any
 charset still missing, `cost` for every `.scost`, `scc` for every `.scc` and
-`sld` to link. Everything lands in `build/games/NAME/` (or `-o DIR`); a failing
+`sld` to link, which also writes `symbols.json` (see Playtests). Everything lands in `build/games/NAME/` (or `-o DIR`); a failing
 step prints the exact command and the tool's output.
 
 ## Scripts: the minimum a game needs
@@ -258,10 +258,16 @@ names `cursorPrintBegin/At/Color/Center/End` and `cursorPrint("...")`.
 ## Playtests
 
 A playtest is a walkthrough with assertions; `maniac play` exits 0 when it
-passes. Refer to objects by name — ids are assigned by the linker:
+passes. Refer to things by the names of your scripts — the numbers are
+assigned by the linker. `maniac build` saves the mapping as `symbols.json`
+next to the game data, and the harness looks names up there: rooms, objects,
+actors, verbs, variables, bit variables, scripts and named walkboxes. Objects,
+actors and verbs can also be given by the name the player sees (`"the door"`).
 
 ```
 wait_idle 3000                # intro
+expect room Street
+expect bitvar introDone 1
 expect said "This is the place."
 expect state door 0
 click_object door

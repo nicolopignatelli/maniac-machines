@@ -38,7 +38,8 @@ headless).
 * **Toolchain** – `tools/bootstrap` builds everything from pinned, checksummed
   sources (`deps.lock`) into `toolchain/`, with `PATH` reset so nothing leaks in
   from the host (no Homebrew, no system Python). ScummC is patched to build
-  on macOS and to reject room z-planes whose size doesn't match the room.
+  on macOS, to reject room z-planes whose size doesn't match the room, and to
+  write a symbol table so the harness can use the names of a game's sources.
 * **Engine** – ScummVM with only the SCUMM engine, plus two small patches
   (`patches/`): ScummC games get their own `scummc6` game id, and the engine
   gets hooks for the bridge (`engine/agent_bridge/`).

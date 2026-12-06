@@ -11,7 +11,8 @@ A game directory holds:
 
 `build()` runs, in order: assets.py, char (for every "NAME.char" the scripts
 mention that assets.py did not make), cost (for every .scost), scc (for every
-.scc) and sld. Everything lands in the output directory, which `maniac start` can
+.scc) and sld, which also writes symbols.json: the number of every name in
+the scripts (see maniac.symbols). Everything lands in the output directory, which `maniac start` can
 then run.
 """
 
@@ -26,6 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .session import ROOT, TOOLCHAIN
+from .symbols import FILE as SYMBOLS_FILE
 
 BIN = TOOLCHAIN / "bin"
 INCLUDE = TOOLCHAIN / "share" / "scummc" / "include"
@@ -131,7 +133,7 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
                      "-o", str(out_dir / f"{src.stem}.roobj"), str(src)], out_dir)
         res.steps.append(f"scc {src.name}")
 
-    _run("sld", [str(BIN / "sld"), "-o", "scummc6"] + [f"{s.stem}.roobj" for s in sources],
-         out_dir)
+    _run("sld", [str(BIN / "sld"), "-o", "scummc6", "-symbols", SYMBOLS_FILE]
+         + [f"{s.stem}.roobj" for s in sources], out_dir)
     res.steps.append("sld")
     return res

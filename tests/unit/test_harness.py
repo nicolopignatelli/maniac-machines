@@ -1,70 +1,171 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Harness logic that doesn't need a running engine."""
 
+import shlex
 import tempfile
 import unittest
 from pathlib import Path
 
 from PIL import Image
 
-from maniac.__main__ import ExpectationFailed, check_expect, resolve_object
-from maniac.assets import Palette, save_bmp
+from maniac.__main__ import ExpectationFailed, check_expect
+from maniac.assets import Box, Palette, save_bmp, write_boxes
 from maniac.bridge import BridgeError
 from maniac.build import BuildError, build, charset_command
+from maniac.game import Game, translate
 from maniac.session import TOOLCHAIN
+from maniac.symbols import SymbolError, Symbols
+
+
+SYMBOLS = Symbols([
+    {"type": "room", "name": "Street", "id": 1},
+    {"type": "room", "name": "Hall", "id": 2},
+    {"type": "object", "name": "door", "id": 18, "room": "Street"},
+    {"type": "object", "name": "door", "id": 30, "room": "Hall"},
+    {"type": "object", "name": "bell", "id": 19, "room": "Street"},
+    {"type": "actor", "name": "hero", "id": 1},
+    {"type": "verb", "name": "LookAt", "id": 2},
+    {"type": "bitvar", "name": "introDone", "id": 0},
+    {"type": "var", "name": "coins", "id": 40},
+    {"type": "script", "name": "main", "id": 1, "room": "Street"},
+    {"type": "local_script", "name": "blink", "id": 200, "room": "Street"},
+    {"type": "box", "name": "porch", "id": 2, "room": "Street"},
+])
 
 
 class FakeBridge:
-    def __init__(self, names):
-        self.objs = [{"id": i, "name": n} for i, n in names.items()]
+    """Answers state() like the bridge would in room 1."""
+
+    def __init__(self, objects=None, actors=None, verbs=None):
+        self.objs = [{"id": i, "name": n} for i, n in (objects or {}).items()]
+        self.actors = actors or []
+        self.verbs = verbs or []
+        self.sent = []
 
     def state(self):
-        return {"objects": self.objs}
+        return {"room": 1, "objects": self.objs, "actors": self.actors, "verbs": self.verbs,
+                "inventory": []}
+
+    def command(self, line):
+        self.sent.append(line)
+        if line.startswith(("var ", "bitvar ")):
+            return {"value": 1}
+        if line == "scripts":
+            return {"scripts": [{"number": 1}, {"number": 200}, {"number": 7}]}
+        return {}
 
 
-class ResolveObjectTest(unittest.TestCase):
-    b = FakeBridge({17: "cursor", 18: "the door", 19: "door bell", 20: "front window"})
+class ObjectNamesTest(unittest.TestCase):
+    g = Game(FakeBridge({17: "cursor", 18: "the door", 19: "door bell", 20: "front window"}))
 
     def test_ids_pass_through(self):
-        self.assertEqual(resolve_object(self.b, "42"), 42)
+        self.assertEqual(self.g.object_id("42"), 42)
 
     def test_exact_name_wins_over_substring(self):
-        self.assertEqual(resolve_object(self.b, "door"), 18)  # not "door bell"
-        self.assertEqual(resolve_object(self.b, "The Door"), 18)
+        self.assertEqual(self.g.object_id("door"), 18)  # not "door bell"
+        self.assertEqual(self.g.object_id("The Door"), 18)
 
     def test_unique_substring(self):
-        self.assertEqual(resolve_object(self.b, "window"), 20)
+        self.assertEqual(self.g.object_id("window"), 20)
 
     def test_ambiguous_and_missing_names_are_errors(self):
         with self.assertRaisesRegex(BridgeError, "ambiguous"):
-            resolve_object(FakeBridge({1: "red key", 2: "blue key"}), "key")
-        with self.assertRaisesRegex(BridgeError, "no object named"):
-            resolve_object(self.b, "piano")
+            Game(FakeBridge({1: "red key", 2: "blue key"})).object_id("key")
+        with self.assertRaisesRegex(BridgeError, "no object called"):
+            self.g.object_id("piano")
 
 
-class ActorBridge:
-    def state(self):
-        return {"actors": [
+class SymbolsTest(unittest.TestCase):
+    def test_numbers_and_names(self):
+        self.assertEqual(SYMBOLS.id("bitvar", "introDone"), 0)
+        self.assertEqual(SYMBOLS.id("bitvar", "7"), 7)
+        self.assertEqual(SYMBOLS.name("verb", 2), "LookAt")
+
+    def test_room_qualified_and_current_room(self):
+        with self.assertRaisesRegex(SymbolError, "ambiguous: Street::door, Hall::door"):
+            SYMBOLS.id("object", "door")
+        self.assertEqual(SYMBOLS.id("object", "Hall::door"), 30)
+        self.assertEqual(SYMBOLS.id("object", "door", room="Street"), 18)
+
+    def test_unknown_names_list_the_known_ones(self):
+        with self.assertRaisesRegex(SymbolError, "known: coins"):
+            SYMBOLS.id("var", "gold")
+        with self.assertRaisesRegex(SymbolError, "no symbol table"):
+            Symbols().id("var", "gold")
+
+    def test_load_reads_what_sld_writes(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "symbols.json").write_text(
+                '{"version":6,"symbols":[\n  {"type":"bitvar","name":"theEnd","id":1}\n]}\n')
+            self.assertEqual(Symbols.load(d).id("bitvar", "theEnd"), 1)
+            self.assertFalse(Symbols.load(Path(d) / "missing"))
+
+
+class GameNamesTest(unittest.TestCase):
+    def setUp(self):
+        self.b = FakeBridge({18: "the door", 19: "door bell"},
+                            actors=[{"id": 1, "name": "you"}],
+                            verbs=[{"id": 2, "name": "Look at"}, {"id": 3, "name": "Open"}])
+        self.g = Game(self.b, SYMBOLS)
+
+    def send(self, line):
+        return translate(self.g, shlex.split(line))
+
+    def test_symbols_of_the_current_room_win(self):
+        self.assertEqual(self.send("click_object door"), ["click_object", "18"])
+        self.assertEqual(self.send("click_object bell right"), ["click_object", "19", "right"])
+        self.assertEqual(self.send("click_object hero"), ["click_object", "1"])
+
+    def test_display_names_still_work(self):
+        self.assertEqual(self.send('click_object "door bell"'), ["click_object", "19"])
+        self.assertEqual(self.send('click_verb "Open"'), ["click_verb", "3"])
+
+    def test_verbs_and_variables(self):
+        self.assertEqual(self.send("click_verb LookAt"), ["click_verb", "2"])
+        self.assertEqual(self.send("setvar coins 5"), ["setvar", "40", "5"])
+        self.assertEqual(self.send("bitvar introDone"), ["bitvar", "0"])
+        with self.assertRaisesRegex(BridgeError, "no var/array called 'gold'"):
+            self.send("var gold")
+
+    def test_replies_are_labelled(self):
+        st = self.g.state()
+        self.assertEqual(st["room_name"], "Street")
+        self.assertEqual([o.get("symbol") for o in st["objects"]], ["door", "bell"])
+        self.assertEqual(st["verbs"][0]["symbol"], "LookAt")
+        scripts = self.g.command("scripts")["scripts"]
+        self.assertEqual([s.get("symbol") for s in scripts], ["main", "blink", None])
+
+    def test_expectations_take_names(self):
+        self.assertEqual(check_expect(self.g, ["room", "Street"], [], []), "room Street")
+        self.assertEqual(check_expect(self.g, ["bitvar", "introDone", "1"], [], []), "bitvar introDone == 1")
+        self.assertIn("bitvar 0", self.b.sent)
+
+
+class ActorBridge(FakeBridge):
+    def __init__(self):
+        super().__init__(actors=[
             {"id": 1, "name": "you", "in_room": True, "walkbox": 2, "zplane": 1},
             {"id": 2, "name": "host", "in_room": True, "walkbox": 0, "zplane": 0},
-        ]}
+        ])
 
 
 class ExpectActorTest(unittest.TestCase):
-    b = ActorBridge()
+    g = Game(ActorBridge(), SYMBOLS)
 
     def expect(self, line):
-        return check_expect(self.b, line.split(), [], [])
+        return check_expect(self.g, line.split(), [], [])
 
-    def test_by_name_or_id(self):
+    def test_by_name_symbol_or_id(self):
         self.assertEqual(self.expect("actor you zplane 1"), "actor you zplane == 1")
+        self.expect("actor hero zplane 1")
         self.expect("actor 2 walkbox 0")
         self.expect("actor You in_room true")  # names and booleans ignore case
+        self.expect("actor hero walkbox_name porch")  # named walkboxes
 
     def test_mismatch_and_unknown_names_fail(self):
         with self.assertRaisesRegex(ExpectationFailed, "got 1"):
             self.expect("actor you zplane 0")
-        with self.assertRaisesRegex(ExpectationFailed, "no actor 'ghost'"):
+        with self.assertRaisesRegex(ExpectationFailed, "no actor called 'ghost'"):
             self.expect("actor ghost zplane 0")
         with self.assertRaisesRegex(ExpectationFailed, "no field 'depth'"):
             self.expect("actor you depth 1")
@@ -93,6 +194,38 @@ class BuildErrorsTest(unittest.TestCase):
             with self.assertRaises(BuildError) as cm:
                 build(game, game / "out")
             self.assertIn("Z-plane 1 is 320x144 but the room image is 320x200", cm.exception.output)
+
+    @unittest.skipUnless((TOOLCHAIN / "bin" / "scc").is_file(), "toolchain missing (run tools/bootstrap)")
+    def test_build_writes_the_symbol_table(self):
+        with tempfile.TemporaryDirectory() as d:
+            game = Path(d)
+            save_bmp(Image.new("P", (320, 200), 0), game / "bg.bmp", Palette())
+            write_boxes(game / "floor.box", [Box.rect(0, 150, 100, 190, name="left"),
+                                             Box.rect(100, 150, 200, 190, name="right")])
+            (game / "game.scc").write_text(
+                '// SPDX-License-Identifier: GPL-3.0-or-later\n'
+                'verb Open;\n'
+                'bit flagA, flagB;\n'
+                'int counter;\n'
+                'room Test {\n'
+                '    image = "bg.bmp";\n'
+                '    boxd = "floor.box";\n'
+                '    object lamp { x = 0; y = 0; w = 8; h = 8; name = "the lamp"; }\n'
+                '    local script blink() { flagB = 1; }\n'
+                '    script main(int bootParam) { flagA = 1; counter = Open; }\n'
+                '}\n')
+            build(game, game / "out")
+            syms = Symbols.load(game / "out")
+            self.assertEqual(syms.lookup("room", "Test")["id"], 1)
+            self.assertEqual(syms.lookup("object", "lamp")["room"], "Test")
+            self.assertEqual(syms.lookup("local_script", "blink")["id"], 200)
+            self.assertEqual(syms.lookup("script", "main")["id"], 1)
+            # Bit variables by bit number, as the engine and the bridge count them.
+            self.assertEqual(sorted(syms.id("bitvar", n) for n in ("flagA", "flagB")), [0, 1])
+            self.assertGreater(syms.id("var", "counter"), 0)
+            self.assertGreater(syms.id("verb", "Open"), 0)
+            # Walkboxes as the engine numbers them: box 0 is its dummy box.
+            self.assertEqual([syms.id("box", n) for n in ("left", "right")], [1, 2])
 
     def test_missing_charset_explains_how_to_make_one(self):
         with tempfile.TemporaryDirectory() as d:

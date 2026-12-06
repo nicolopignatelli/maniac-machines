@@ -1,0 +1,258 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Sun, 6 Dec 2026 14:48:32 +0100
+Subject: [PATCH] sld: Write the symbol table with -symbols
+
+Tools that inspect a running game only see numbers: variable 34, object
+18, verb 3. The linker is the one place that knows which name in the
+sources each number belongs to, so let it write that mapping as JSON.
+
+Bit variables are listed by their engine bit index, without the bit 15
+flag the bytecode uses to address them.
+
+Local scripts and named walkboxes are numbered by the compiler and never
+linked by name, so room object files didn't carry their names. scc now
+writes them in an 'lsym' block, which sld reads for the symbol table
+only; it doesn't end up in the game data.
+
+diff --git a/man/tools/sld.xml b/man/tools/sld.xml
+index 8cf87756df685fa2f17a3295e2313ac34305054d..fb968b4b9bf8b96fe6ce2d6619fcfa5ee271b9b2 100644
+--- a/man/tools/sld.xml
++++ b/man/tools/sld.xml
+@@ -72,6 +72,13 @@
+       <param name="write-room-names">
+         Fill the RNAM block with the room names.
+       </param>
++      <param name="symbols" arg="file">
++        <short>Write the symbol table to a JSON file.</short>
++        Lists every named variable, bit variable, array, room, script,
++        local script, object, actor, verb, class, costume, charset, sound,
++        colour cycle and voice with the number the linker gave it, so that
++        tools inspecting the running game can refer to them by name.
++      </param>
+       <param name="v">
+         Enable verbose output.
+       </param>
+diff --git a/scc_ld.c b/scc_ld.c
+index 40254a73d6f9ecd3fa636686515a3fcbdbb31954..09bc0714caaaac7c4478dc6dd08ede65306e567c 100644
+--- a/scc_ld.c
++++ b/scc_ld.c
+@@ -85,6 +85,8 @@ struct scc_ld_room_st {
+   scc_ld_block_t* snd;
+   scc_ld_block_t* cost;
+   scc_ld_block_t* chset;
++  /// Local script names, from the lsym block: only for -symbols
++  scc_ld_block_t* lsym;
+ };
+ 
+ typedef struct scc_ld_voice_st scc_ld_voice_t;
+@@ -178,6 +180,7 @@ void scc_ld_room_free(scc_ld_room_t* room) {
+   scc_ld_block_list_free(room->scr);
+   scc_ld_block_list_free(room->snd);
+   scc_ld_block_list_free(room->cost);
++  scc_ld_block_list_free(room->lsym);
+ 
+   free(room);
+ }
+@@ -439,6 +442,14 @@ scc_ld_room_t* scc_ld_parse_room(scc_fd_t* fd,int max_len) {
+       SCC_LIST_ADD(room->snd,snd_last,blk);
+       break;
+ 
++    case MKID('l','s','y','m'):
++      room->lsym = scc_fd_read_block(fd,type,len);
++      if(!room->lsym) {
++	scc_ld_room_free(room);
++	return NULL;
++      }
++      break;
++
+     case MKID('v','o','i','c'):
+       if(!scc_ld_parse_voice(fd,room,len)) {
+         scc_ld_room_free(room);
+@@ -1377,6 +1388,7 @@ int scc_ld_write_sou(scc_ld_voice_t* v,scc_fd_t* fd) {
+ static char* out_file = NULL;
+ static int dump_rooms = 0;
+ static int write_room_names = 0;
++static char* symbols_file = NULL;
+ static int enckey = 0;
+ static int max_local = 200;
+ static int max_array = 100;
+@@ -1395,10 +1407,98 @@ static scc_param_t scc_ld_params[] = {
+   { "v", SCC_PARAM_FLAG, LOG_MSG, LOG_V, &scc_log_level },
+   { "vv", SCC_PARAM_FLAG, LOG_MSG, LOG_DBG, &scc_log_level },
+   { "write-room-names", SCC_PARAM_FLAG, 0, 1, &write_room_names },
++  { "symbols", SCC_PARAM_STR, 0, 0, &symbols_file },
+   { "help", SCC_PARAM_HELP, 0, 0, &sld_help },
+   { NULL, 0, 0, 0, NULL }
+ };
+ 
++static const char* scc_ld_sym_type_name(scc_symbol_t* s) {
++  switch(s->type) {
++  case SCC_RES_VAR:
++    return (s->subtype & SCC_VAR_ARRAY) ? "array" : "var";
++  case SCC_RES_BVAR:   return "bitvar";
++  case SCC_RES_ROOM:   return "room";
++  case SCC_RES_SCR:    return "script";
++  case SCC_RES_LSCR:   return "local_script";
++  case SCC_RES_COST:   return "costume";
++  case SCC_RES_SOUND:  return "sound";
++  case SCC_RES_CHSET:  return "charset";
++  case SCC_RES_VERB:   return "verb";
++  case SCC_RES_OBJ:    return "object";
++  case SCC_RES_CYCL:   return "cycle";
++  case SCC_RES_ACTOR:  return "actor";
++  case SCC_RES_CLASS:  return "class";
++  case SCC_RES_VOICE:  return "voice";
++  case SCC_RES_BOX:    return "box";
++  default:             return NULL;
++  }
++}
++
++static void scc_ld_write_sym_list(FILE* f, scc_symbol_t* sym, int* first) {
++  for( ; sym ; sym = sym->next) {
++    const char* type = scc_ld_sym_type_name(sym);
++    if(type) {
++      // Bit variables are addressed with bit 15 set in the bytecode; the
++      // engine numbers them from 0.
++      int id = sym->type == SCC_RES_BVAR ? sym->addr & 0x7FFF : sym->addr;
++      fprintf(f, "%s\n  {\"type\":\"%s\",\"name\":\"%s\",\"id\":%d",
++              *first ? "" : ",", type, sym->sym, id);
++      if(sym->parent)
++        fprintf(f, ",\"room\":\"%s\"", sym->parent->sym);
++      fprintf(f, "}");
++      *first = 0;
++    }
++    if(sym->type == SCC_RES_ROOM && sym->childs)
++      scc_ld_write_sym_list(f, sym->childs, first);
++  }
++}
++
++static void scc_ld_write_lsym(FILE* f, scc_ld_room_t* room, int* first) {
++  scc_ld_block_t* blk = room->lsym;
++  int pos = 0;
++
++  if(!blk || !room->sym) return;
++  while(pos + 2 <= blk->data_len) {
++    scc_symbol_t s = { .type = blk->data[pos] };
++    int nlen = blk->data[pos + 1];
++    const char* type = scc_ld_sym_type_name(&s);
++    if(pos + 2 + nlen + 2 > blk->data_len) break;
++    if(type) {
++      fprintf(f, "%s\n  {\"type\":\"%s\",\"name\":\"%.*s\",\"id\":%d,\"room\":\"%s\"}",
++              *first ? "" : ",", type, nlen, (char*)blk->data + pos + 2,
++              blk->data[pos + 2 + nlen] | (blk->data[pos + 3 + nlen] << 8), room->sym->sym);
++      *first = 0;
++    }
++    pos += 2 + nlen + 2;
++  }
++  if(pos != blk->data_len)
++    scc_log(LOG_WARN,"Truncated local symbols in room %s.\n",room->sym->sym);
++}
++
++/// Write the symbol table: every named resource with the number the linker
++/// gave it, so tools that inspect the running game can use the names of the
++/// sources. Symbol names are C identifiers, so they need no JSON escaping.
++static int scc_ld_write_symbols(scc_ns_t* ns, char* path) {
++  FILE* f = fopen(path, "w");
++  scc_ld_room_t* r;
++  int first = 1;
++
++  if(!f) {
++    scc_log(LOG_ERR,"Failed to open %s: %s\n",path,strerror(errno));
++    return 0;
++  }
++  fprintf(f, "{\"version\":%d,\"symbols\":[", ns->target->version);
++  scc_ld_write_sym_list(f, ns->glob_sym, &first);
++  for(r = scc_room ; r ; r = r->next)
++    scc_ld_write_lsym(f, r, &first);
++  fprintf(f, "\n]}\n");
++  if(fclose(f)) {
++    scc_log(LOG_ERR,"Failed to write %s: %s\n",path,strerror(errno));
++    return 0;
++  }
++  return 1;
++}
++
+ int main(int argc,char** argv) {
+   scc_ld_room_t* r;
+   scc_cl_arg_t* files,*f;
+@@ -1455,6 +1555,9 @@ int main(int argc,char** argv) {
+       out_file = default_name;
+   }
+ 
++  if(symbols_file && !scc_ld_write_symbols(scc_ns, symbols_file))
++    return 6;
++
+   // write the voice file
+   if(scc_voice) {
+     char name[255];
+diff --git a/scc_roobj.c b/scc_roobj.c
+index 4e3babb6cfb0f6fd8489d78e58edc75b5ee82ee6..b79fcfcec34d62f69eb3f3d709ae615df0c7cb54 100644
+--- a/scc_roobj.c
++++ b/scc_roobj.c
+@@ -1424,6 +1424,36 @@ int scc_roobj_write_cycl(scc_roobj_cycl_t* c, scc_fd_t* fd) {
+   return 1;
+ }
+ 
++// Names that only exist inside a room, for the linker's symbol table
++// (sld -symbols): local scripts and walkboxes. The compiler numbers them and
++// they are never linked by name, so the STAB leaves them out.
++static int scc_is_lsym(scc_symbol_t* s) {
++  if(s->type == SCC_RES_BOX) return 1;
++  return s->type == SCC_RES_LSCR &&
++    strcmp(s->sym,"entry") && strcmp(s->sym,"exit");
++}
++
++static int scc_lsym_block_size(scc_roobj_t* ro) {
++  scc_symbol_t* s;
++  int size = 0;
++
++  for(s = ro->sym->childs ; s ; s = s->next)
++    if(scc_is_lsym(s)) size += 1 + 1 + strlen(s->sym) + 2;
++  return size;
++}
++
++static void scc_write_lsym_block(scc_roobj_t* ro, scc_fd_t* fd) {
++  scc_symbol_t* s;
++
++  for(s = ro->sym->childs ; s ; s = s->next) {
++    if(!scc_is_lsym(s)) continue;
++    scc_fd_w8(fd,s->type);
++    scc_fd_w8(fd,strlen(s->sym));
++    scc_fd_write(fd,s->sym,strlen(s->sym));
++    scc_fd_w16le(fd,s->addr);
++  }
++}
++
+ int scc_roobj_write(scc_roobj_t* ro, scc_ns_t* ns, scc_fd_t* fd) {
+   scc_pal_t* pals;
+   scc_rmim_t* rmim;
+@@ -1432,12 +1462,14 @@ int scc_roobj_write(scc_roobj_t* ro, scc_ns_t* ns, scc_fd_t* fd) {
+   scc_roobj_res_t* res;
+   int i;
+   int num_obj = 0;
+-  int stab_len;
++  int stab_len, lsym_len;
+   int rmhd_size = ro->target->version == 7 ? 10 : 6;
+   int size = 8 + rmhd_size;
+ 
+   stab_len = scc_stab_size(ns);
+   if(stab_len) size += 8 + stab_len;
++  lsym_len = scc_lsym_block_size(ro);
++  if(lsym_len) size += 8 + lsym_len;
+   
+   // CYCL
+   size += 8 + scc_roobj_cycl_size(ro->cycl);
+@@ -1506,6 +1538,12 @@ int scc_roobj_write(scc_roobj_t* ro, scc_ns_t* ns, scc_fd_t* fd) {
+     scc_write_stab(fd,ro,ns);
+   }
+ 
++  if(lsym_len) {
++    scc_fd_w32(fd,MKID('l','s','y','m'));
++    scc_fd_w32be(fd,lsym_len + 8);
++    scc_write_lsym_block(ro,fd);
++  }
++
+   scc_fd_w32(fd,MKID('C','Y','C','L'));
+   scc_fd_w32be(fd,8 + scc_roobj_cycl_size(ro->cycl));
+   scc_roobj_write_cycl(ro->cycl,fd);

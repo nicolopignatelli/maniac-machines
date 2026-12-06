@@ -107,22 +107,41 @@ tools/maniac stop
 `screenshot` without a path saves to `runs/current/shots/NNNN.png`, upscaled 3x
 for easier viewing (`NNNN@1x.png` is the native frame).
 
+### Names instead of numbers
+
+The bridge speaks numbers; the harness translates the names of the game's
+sources. `maniac build` has ScummC's linker write `symbols.json` next to the
+game data (`sld -symbols`): every room, object, actor, verb, variable, bit
+variable, array, script, local script, costume, charset, sound and named
+walkbox with its number. With it, `tools/maniac do` and playtests accept:
+
+| Command | Names |
+|---|---|
+| `var` / `setvar`, `bitvar` / `setbitvar` | variable symbols (`setbitvar introDone 1`) |
+| `click_object` | object or actor symbols, else the name shown in the game (`click_object door`, `click_object "the door"`) |
+| `click_verb` | verb symbols, else the verb's text (`click_verb LookAt`, `click_verb "Look at"`) |
+
+When two rooms declare the same name, the current room's wins; `Room::name`
+picks another. Replies are labelled too: `room_name`, and a `symbol` on
+objects, actors, verbs, inventory items and scripts; actors standing in a
+named walkbox get `walkbox_name`.
+
 ### Playtest scripts
 
 Plain text, one bridge command per line, `#` comments, plus expectations:
 
 ```
 wait_idle
-click_verb 3          # "Pick up"
-click_object 120
+click_verb PickUp     # or click_verb 3, or click_verb "Pick up"
+click_object key       # object symbol, shown name ("the key") or number
 wait_idle
 expect has key
 expect said "a rusty key"     # speech, case-insensitive substring
 expect printed "THE END"      # text drawn onto the screen
 expect state door 1           # object state, by id or name
-expect room 2
-expect var 34 1
-expect bitvar 7 0
+expect room Hall              # rooms, variables, objects... by name or number
+expect var coins 3
+expect bitvar doorLocked 0
 expect lacks crowbar
 expect actor you zplane 1     # any field of the actor's state, by name or id
 expect idle
