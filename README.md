@@ -151,6 +151,8 @@ Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),
   and input model, coordinates, playtest script syntax.
 * [docs/development.md](docs/development.md) – how the bootstrap works, bumping
   dependencies, changing ScummVM/ScummC, adding bridge commands.
+* [docs/todo.md](docs/todo.md) – what is planned between the roadmap's
+  milestones.
 
 ## Roadmap
 
@@ -163,6 +165,8 @@ Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),
    standard library for verbs, inventory and dialogue~~ (`maniac.story`).
 4. Solvability checks on the puzzle graph and automated walkthroughs.
 5. Linux support.
+
+The steps in between are in [docs/todo.md](docs/todo.md).
 
 ## Credits
 
