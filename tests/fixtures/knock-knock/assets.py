@@ -7,8 +7,8 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from maniac.assets import (Box, Palette, check_size, make_charset, paste, save_bmp, sprite,
-                           write_boxes)
+from maniac.assets import (Palette, Prop, check_size, layout_floor, make_charset, paste,
+                           save_bmp, save_zplane, sprite, write_boxes)
 
 OUT = Path(sys.argv[1])
 
@@ -44,6 +44,17 @@ pal.add("cursor_bg", (255, 0, 255), index=255)
 
 # -- background: a street at night --------------------------------------------
 W, H = 320, 200
+LAMP_BASE = (90, 184, 101, 189)  # where the street lamp stands on the pavement
+
+
+def street_lamp(draw: ImageDraw.ImageDraw, pole: int, light: int) -> None:
+    """The street lamp, drawn into the background and into its z-plane."""
+    draw.rectangle([94, 70, 97, 186], fill=pole)
+    draw.rectangle(LAMP_BASE, fill=pole)
+    draw.polygon([(86, 70), (105, 70), (100, 58), (91, 58)], fill=pole)
+    draw.rectangle([90, 60, 101, 69], fill=light)
+
+
 bg = Image.new("P", (W, H), 0)
 d = ImageDraw.Draw(bg)
 
@@ -99,13 +110,14 @@ for y0 in (160, 172, 184):
 d.rectangle([0, 194, W, 199], fill=P["curb"])
 d.rectangle([200, 160, 247, 164], fill=P["stone"])  # doorstep
 
-d.rectangle([94, 70, 97, 186], fill=P["pole"])  # street lamp
-d.rectangle([90, 184, 101, 189], fill=P["pole"])
-d.polygon([(86, 70), (105, 70), (100, 58), (91, 58)], fill=P["pole"])
-d.rectangle([90, 60, 101, 69], fill=P["lamp"])
+street_lamp(d, P["pole"], P["lamp"])
 
 check_size(bg, "background")
 save_bmp(bg, OUT / "street.bmp", pal)
+
+# -- the street lamp's mask: what covers actors who walk behind it ------------
+lamp = Image.new("P", (W, H), 0)
+street_lamp(ImageDraw.Draw(lamp), 1, 1)
 
 # -- the open door (object state 1) ---------------------------------------------
 door = Image.new("P", (32, 56), P["inside"])
@@ -262,8 +274,13 @@ hero_pal = HERO + [(0, 0, 0)] * (16 - len(HERO))
 for name, rows in frames.items():
     save_bmp(sprite(rows, KEY, outline=1), OUT / f"hero_{name}.bmp", hero_pal, ncolors=16)
 
-# -- walkboxes ------------------------------------------------------------------
-write_boxes(OUT / "street.box", [Box.rect(8, 166, 312, 196, name="pavement")])
+# -- walkboxes and z-planes -------------------------------------------------------
+# The pavement, with the lamp standing on it: the hero walks around its base,
+# behind it when further back and in front of it when nearer.
+floor = layout_floor((8, 166, 312, 196), [Prop(LAMP_BASE, lamp)])
+write_boxes(OUT / "street.box", floor.boxes)
+for n, plane in enumerate(floor.zplanes, 1):  # the room lists them in this order
+    save_zplane(plane, OUT / f"street_z{n}.bmp")
 
 # -- text -----------------------------------------------------------------------
 # Press Start 2P (OFL-1.1) at its 8px design size, outlined in black so it

@@ -8,7 +8,8 @@ from pathlib import Path
 
 from PIL import Image
 
-from maniac.assets import EGA, Palette, check_size, paste, save_bmp, sprite
+from maniac.assets import EGA, Palette, check_size, paste, save_bmp, save_zplane, sprite
+from scumm_formats import read_indexed_bmp
 
 
 class PaletteTest(unittest.TestCase):
@@ -55,6 +56,34 @@ class BmpTest(unittest.TestCase):
         check_size(Image.new("P", (320, 200)), "ok")
         with self.assertRaises(ValueError):
             check_size(Image.new("P", (30, 16)), "bad")
+
+
+class ZplaneTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+
+    def test_two_colours_and_raw_indices(self):
+        mask = Image.new("P", (16, 8), 0)
+        mask.putpalette([255, 255, 255] * 256)  # index 0 is white: only indices count
+        mask.putpixel((3, 2), 40)
+        bmp = read_indexed_bmp(save_zplane(mask, self.dir / "z.bmp"))
+        self.assertEqual(bmp.ncolors, 2)  # ScummC warns about anything else
+        self.assertEqual(bmp.pixels[2][3], 1)
+        self.assertEqual(sum(map(sum, bmp.pixels)), 1)
+
+    def test_bilevel_images(self):
+        mask = Image.new("1", (8, 8), 0)
+        mask.putpixel((7, 7), 1)
+        bmp = read_indexed_bmp(save_zplane(mask, self.dir / "z.bmp"))
+        self.assertEqual(bmp.pixels[7][7], 1)
+
+    def test_needs_a_mask_image_in_multiples_of_8(self):
+        with self.assertRaises(ValueError):
+            save_zplane(Image.new("RGB", (8, 8)), self.dir / "z.bmp")
+        with self.assertRaises(ValueError):
+            save_zplane(Image.new("P", (12, 8)), self.dir / "z.bmp")
 
 
 class SpriteTest(unittest.TestCase):

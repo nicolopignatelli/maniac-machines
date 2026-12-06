@@ -11,7 +11,7 @@ joke that goes wrong in the friendliest way. Clicking anywhere else walks.
 |---|---|
 | `knockknock.scc` | The room, the door, and the game's input, sentence and cutscene scripts. |
 | `hero.scost` | The hero's costume: standing, walking and talking. |
-| `assets.py` | Draws the background, the open door, the cursor and the hero's frames, writes the walkbox and renders the text charset (Press Start 2P, outlined). |
+| `assets.py` | Draws the background, the street lamp's z-plane, the open door, the cursor and the hero's frames, writes the walkboxes (which put the hero behind or in front of the lamp) and renders the text charset (Press Start 2P, outlined). |
 | `playtest.txt` | The walkthrough, with assertions on dialogue, object state and the ending. |
 
 ```sh

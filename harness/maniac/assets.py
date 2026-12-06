@@ -13,6 +13,9 @@ SCUMM v6 conventions worth knowing:
 - A costume BMP has its own small palette (16 or 32 entries). Pixel value i
   is drawn with room palette entry `first + i`, where `first` comes from
   `palette([first-last])` in the .scost file. Pixel 0 is transparent.
+- Scenery that actors walk behind goes in z-planes (`save_zplane`); the
+  walkbox an actor stands in picks the plane that covers it (`Box.mask`).
+  `layout_floor` builds both for props standing on a floor.
 - Text is drawn with a charset; make one from a TrueType font with
   `make_charset` (see maniac.charset).
 """
@@ -104,6 +107,33 @@ def check_size(img: Image.Image, what: str) -> None:
         raise ValueError(f"{what} is {w}x{h}; SCUMM needs multiples of 8")
 
 
+def save_zplane(mask: Image.Image, path: str | Path) -> Path:
+    """Write a z-plane: the scenery drawn in front of actors.
+
+    `mask` is a mode "1", "L" or "P" image the size of the room's background
+    (ScummC rejects any other size); every non-zero pixel is in front. Rooms
+    list their planes in `zplane = { "plane1.bmp", ... }`. An actor is hidden
+    behind the pixels of plane n while it stands in a walkbox whose `mask` is
+    n; mask 0 keeps it in front of everything (see Box).
+    """
+    check_size(mask, "z-plane")
+    bits = Image.frombytes("P", mask.size, coverage(mask).point(lambda v: v and 1).tobytes())
+    return save_bmp(bits, path, [(0, 0, 0), (255, 255, 255)], ncolors=2)
+
+
+def coverage(img: Image.Image) -> Image.Image:
+    """A mode "L" mask, 255 where `img` is non-zero and 0 elsewhere.
+
+    For mode "P" images this goes by palette index, not by the colour the
+    index stands for, so index 0 is empty whatever colour the palette gives it.
+    """
+    if img.mode == "1":
+        img = img.convert("L")
+    if img.mode not in ("L", "P"):
+        raise ValueError(f"expected a mode '1', 'L' or 'P' image, not {img.mode!r}")
+    return Image.frombytes("L", img.size, bytes(255 if v else 0 for v in img.tobytes()))
+
+
 # -- pixel art from text ----------------------------------------------------------
 
 def sprite(rows: list[str], key: dict[str, int], outline: int | None = None) -> Image.Image:
@@ -151,7 +181,9 @@ class Box:
     clockwise from the top-left corner, as the engine expects).
 
     Boxes that share an edge (same x for vertical edges, same y for horizontal
-    ones, overlapping span) are connected. `scale` 255 means no scaling.
+    ones, overlapping span) are connected. `mask` n hides actors standing in
+    the box behind z-plane n (see save_zplane); 0 keeps them in front of all
+    scenery. `scale` 255 means no scaling.
     """
     points: list[tuple[int, int]]
     name: str = ""
@@ -263,3 +295,73 @@ def write_boxes(path: str | Path, boxes: list[Box],
     path = Path(path)
     path.write_bytes(out)
     return path
+
+
+# -- floors with props: walkboxes and z-planes together ---------------------------
+
+MAX_ZPLANES = 7  # ScummVM accepts at most 8 z-buffers per room, the first being none
+
+
+@dataclass
+class Prop:
+    """Scenery standing on the floor: a lamp post, a pillar, a table.
+
+    `footprint` (x1, y1, x2, y2, inclusive, room coordinates) is where it
+    stands: actors walk around it, are drawn behind the prop while their feet
+    are further back than its front edge (y < y2) and in front of it from
+    there on. `mask` is a room-sized image, non-zero where the prop is drawn;
+    draw it with the same code that paints the prop into the background.
+    """
+    footprint: tuple[int, int, int, int]
+    mask: Image.Image
+
+
+@dataclass
+class Floor:
+    boxes: list[Box]
+    zplanes: list[Image.Image]  # plane 1 first; save each with save_zplane
+
+
+def layout_floor(area: tuple[int, int, int, int], props: list[Prop]) -> Floor:
+    """Walkboxes and z-planes for a rectangular floor with props standing on it.
+
+    The floor `area` (x1, y1, x2, y2) is cut into bands at every footprint's
+    top and front edge; footprints are left out of their bands, so actors go
+    around them. An actor is clipped by one z-plane only, the one named by its
+    box's mask, so the planes are nested: plane k holds every prop at the k
+    nearest depths, and a band gets the plane of all the props in front of it
+    (0 when there are none). Props at the same depth share a plane.
+    """
+    ax1, ay1, ax2, ay2 = area
+    for p in props:
+        x1, y1, x2, y2 = p.footprint
+        if not (ax1 <= x1 <= x2 <= ax2 and ay1 <= y1 < y2 <= ay2):
+            raise ValueError(f"footprint {p.footprint} is not inside the floor {area}")
+        if props[0].mask.size != p.mask.size:
+            raise ValueError("prop masks must all be the size of the room")
+
+    depths = sorted({p.footprint[3] for p in props}, reverse=True)  # nearest first
+    if len(depths) > MAX_ZPLANES:
+        raise ValueError(f"props at {len(depths)} depths need {len(depths)} z-planes; "
+                         f"the engine supports {MAX_ZPLANES}")
+    zplanes = []
+    for d in depths:
+        plane = Image.new("L", props[0].mask.size, 0)
+        for p in props:
+            if p.footprint[3] >= d:
+                plane.paste(255, mask=coverage(p.mask))
+        zplanes.append(plane)
+
+    ys = sorted({ay1, ay2} | {y for p in props for y in (p.footprint[1], p.footprint[3])})
+    boxes = []
+    for top, bottom in zip(ys, ys[1:]):
+        mask = sum(1 for d in depths if d >= bottom)  # props in front of this band
+        x = ax1
+        for bx1, bx2 in sorted((p.footprint[0], p.footprint[2]) for p in props
+                               if p.footprint[1] <= top and bottom <= p.footprint[3]):
+            if bx1 - 1 >= x:
+                boxes.append(Box.rect(x, top, bx1 - 1, bottom, mask=mask))
+            x = max(x, bx2 + 1)
+        if x <= ax2:
+            boxes.append(Box.rect(x, top, ax2, bottom, mask=mask))
+    return Floor(boxes, zplanes)

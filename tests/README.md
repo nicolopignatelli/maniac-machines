@@ -15,7 +15,7 @@ session. It needs a bootstrapped toolchain.
 |---|---|
 | `run.py` | The runner behind `tools/test`. |
 | `unit/` | `unittest` modules (`test_*.py`) for logic and file formats that don't need a running engine. |
-| `unit/scumm_formats.py` | Independent decoders for charset and walkbox files, used to compare our output with ScummC's. |
+| `unit/scumm_formats.py` | Independent decoders for charset, walkbox and indexed BMP files, used to compare our output with ScummC's. |
 | `fixtures/NAME/` | A game the suite builds, starts headless and replays with `playtest.txt`. |
 
 ## Unit tests
@@ -24,7 +24,8 @@ Plain standard-library `unittest`, run with the toolchain's Python and the
 harness on the import path. Where an asset writer replaces one of ScummC's
 tools, the test compares the two: `make_charset` against `char` on the same
 font, `write_boxes` against a box file saved by ScummC's box editor (shipped
-with ScummC's sources). Tests that need the toolchain skip themselves when it
+with ScummC's sources). `save_zplane` is checked by reading the BMP's palette
+indices directly, as ScummC does. Tests that need the toolchain skip themselves when it
 isn't bootstrapped.
 
 ## Fixture games
@@ -39,7 +40,7 @@ Each directory in `fixtures/` with a `playtest.txt` is a test:
 
 | Fixture | Covers |
 |---|---|
-| `knock-knock` | The toolkit's own pipeline: `maniac build`, generated art, costumes, walkboxes and charsets, object names, object states, speech and printed text. Also the worked example in `docs/making-games.md`. |
+| `knock-knock` | The toolkit's own pipeline: `maniac build`, generated art, costumes, walkboxes, z-planes and charsets, object names, object states, speech and printed text. Also the worked example in `docs/making-games.md`. |
 | `openquest` | ScummC's OpenQuest example (downloaded with ScummC, not stored here), built with ScummC's own Makefile: verbs, inventory, cutscenes and a larger game. |
 
 To add one, create `fixtures/NAME/` with the game's sources (or a `build.sh`)

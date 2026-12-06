@@ -557,10 +557,10 @@ Common::String AgentBridge::actorsJson() const {
 		first = false;
 		out += Common::String::format(
 			"{\"id\":%d,\"name\":%s,\"room\":%d,\"in_room\":%s,\"x\":%d,\"y\":%d,\"screen_x\":%d,\"screen_y\":%d,"
-			"\"facing\":%d,\"costume\":%d,\"moving\":%d,\"top\":%d,\"bottom\":%d}",
+			"\"facing\":%d,\"costume\":%d,\"moving\":%d,\"top\":%d,\"bottom\":%d,\"walkbox\":%d,\"zplane\":%d}",
 			i, jstr(scummTextToPlain(a->getActorName())).c_str(), a->getRoom(), here ? "true" : "false",
 			p.x, p.y, p.x - vs.xstart, p.y + vs.topline, a->getFacing(), a->_costume, a->_moving,
-			a->_top + vs.topline, a->_bottom + vs.topline);
+			a->_top + vs.topline, a->_bottom + vs.topline, a->_walkbox, here ? a->getClipZPlane() : 0);
 	}
 	return out + "]";
 }

@@ -95,3 +95,27 @@ def read_box_file(path: str | Path) -> BoxFile:
         rows.pop()
     scal = data[end + mlen:]
     return BoxFile(boxes, data[:end], rows, scal)
+
+
+@dataclass
+class IndexedBmp:
+    width: int
+    height: int
+    ncolors: int
+    pixels: list[list[int]]  # rows, top first
+
+
+def read_indexed_bmp(path: str | Path) -> IndexedBmp:
+    """Read an uncompressed 8-bit BMP's palette indices, as ScummC does
+    (Pillow decodes black-and-white 8-bit BMPs as mode "1" and loses them)."""
+    data = Path(path).read_bytes()
+    offset, = struct.unpack_from("<I", data, 10)
+    width, height, _planes, bpp, compression = struct.unpack_from("<iiHHI", data, 18)
+    ncolors, = struct.unpack_from("<I", data, 46)
+    if bpp != 8 or compression != 0:
+        raise ValueError(f"{path}: {bpp} bpp, compression {compression}; expected plain 8-bit")
+    stride = (width + 3) & ~3
+    rows = [list(data[offset + y * stride:offset + y * stride + width]) for y in range(abs(height))]
+    if height > 0:  # stored bottom-up
+        rows.reverse()
+    return IndexedBmp(width, abs(height), ncolors or 256, rows)

@@ -160,7 +160,24 @@ def check_expect(b, args: list[str], said: list[str], printed: list[str]) -> str
         if not b.state()["flags"]["idle"]:
             raise ExpectationFailed("expected the game to be idle (player in control)")
         return "idle"
-    raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, printed, state, idle)")
+    if kind == "actor":
+        # expect actor NAME|ID FIELD VALUE   (FIELD is any key of the bridge's actor state)
+        if len(args) < 4:
+            raise ExpectationFailed("usage: expect actor NAME|ID FIELD VALUE")
+        who, field, want = " ".join(args[1:-2]), args[-2], args[-1]
+        actors = b.state()["actors"]
+        actor = next((a for a in actors
+                      if str(a["id"]) == who or (a["name"] or "").lower() == who.lower()), None)
+        if actor is None:
+            names = ", ".join(f"{a['id']}:{a['name']}" for a in actors) or "(none)"
+            raise ExpectationFailed(f"no actor {who!r}; actors: {names}")
+        if field not in actor:
+            raise ExpectationFailed(f"actors have no field {field!r}; fields: {', '.join(actor)}")
+        got = json.dumps(actor[field]).strip('"')  # true/false like the protocol, not True/False
+        if got.lower() != want.lower():
+            raise ExpectationFailed(f"expected actor {who} {field} == {want}, got {got}")
+        return f"actor {who} {field} == {got}"
+    raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, printed, state, actor, idle)")
 
 
 def play(s: Session, script: Path, keep_going: bool) -> int:

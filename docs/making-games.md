@@ -88,8 +88,9 @@ ScummC's function reference is in `build/src/scummc-*/man/functions/*.xml`
 `maniac.assets` (importable from `assets.py`) writes everything ScummC reads:
 
 ```python
-from maniac.assets import (Box, Palette, check_size, make_charset, paste,
-                           save_bmp, sprite, write_boxes)
+from maniac.assets import (Box, Palette, Prop, check_size, layout_floor,
+                           make_charset, paste, save_bmp, save_zplane, sprite,
+                           write_boxes)
 ```
 
 ### Palette
@@ -185,6 +186,48 @@ horizontal ones); the route matrix between them is computed for you. A named
 box (`Box.rect(..., name="bridge")`) becomes a symbol scripts can use, e.g.
 with `setBoxFlags`.
 
+### Depth: walking behind scenery
+
+Actors are drawn over the room's background, so anything painted into it — a
+lamp post, a pillar, a table — is behind them unless the room says otherwise.
+For scenery standing on a rectangular floor, describe each piece as a `Prop`
+and let `layout_floor` produce the walkboxes and the z-planes together:
+
+```python
+lamp = Image.new("P", (W, H), 0)
+street_lamp(ImageDraw.Draw(lamp), 1, 1)          # same code as the background
+floor = layout_floor((8, 166, 312, 196), [Prop((90, 184, 101, 189), lamp)])
+write_boxes(OUT / "street.box", floor.boxes)
+for n, plane in enumerate(floor.zplanes, 1):
+    save_zplane(plane, OUT / f"street_z{n}.bmp")
+```
+
+and list the planes in the room, plane 1 first:
+`zplane = { "street_z1.bmp" };`. A prop's *footprint* is where it stands on
+the floor (inclusive room coordinates). Actors walk around it, are hidden
+behind the prop while their feet are further back than its front edge, and
+are drawn over it from there on. The mask is a room-sized image, non-zero
+where the prop is drawn; drawing it with the same function as the background
+keeps the two from drifting apart.
+
+How it works, for rooms that need something else:
+
+* **Z-planes** are masks the size of the room (the build fails on any other
+  size): every set pixel is scenery that can cover actors. `save_zplane`
+  writes one from a Pillow image (any non-zero pixel is set).
+* **Box masks** say which plane covers the actors standing in a box:
+  `Box.rect(..., mask=n)` hides them behind plane *n*'s pixels; mask 0 (the
+  default) keeps them in front of everything.
+* The engine clips an actor against **one** plane only, so a plane must hold
+  *everything* in front of the boxes that use it. `layout_floor` therefore
+  nests them: plane 1 holds the nearest props, plane 2 those and the next
+  nearest, and so on; props at the same depth share a plane. A room can have
+  at most 7.
+
+Check the result with screenshots, and in playtests with
+`expect actor you zplane 1`: the bridge reports each actor's `walkbox` and
+the `zplane` the engine clips it against.
+
 ### Text and fonts
 
 Text needs a charset. `make_charset` renders a TrueType font into one:
@@ -236,6 +279,9 @@ The full command and expectation list is in
 
 * `voice` is a ScummC keyword (it declares sounds); don't name an actor that.
 * Image sizes and object positions must be multiples of 8.
+* An actor walks over scenery it should pass behind: the scenery needs a
+  z-plane and the boxes behind it a mask. See
+  [Depth](#depth-walking-behind-scenery).
 * Legs a blur while the actor walks at a normal pace: no animation speed is
   set, so the walk cycle advances every frame. See
   [Walking](#walking-speed-and-animation).

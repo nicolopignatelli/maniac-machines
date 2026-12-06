@@ -37,13 +37,14 @@ headless).
 
 * **Toolchain** – `tools/bootstrap` builds everything from pinned, checksummed
   sources (`deps.lock`) into `toolchain/`, with `PATH` reset so nothing leaks in
-  from the host (no Homebrew, no system Python).
+  from the host (no Homebrew, no system Python). ScummC is patched to build
+  on macOS and to reject room z-planes whose size doesn't match the room.
 * **Engine** – ScummVM with only the SCUMM engine, plus two small patches
   (`patches/`): ScummC games get their own `scummc6` game id, and the engine
   gets hooks for the bridge (`engine/agent_bridge/`).
 * **Asset pipeline** – `maniac.assets` writes what ScummC reads (indexed
-  images, costume frames, walkboxes, charsets rendered from TrueType fonts), so
-  a game's art can be produced by a script instead of GTK editors.
+  images, costume frames, walkboxes, z-planes, charsets rendered from TrueType
+  fonts), so a game's art can be produced by a script instead of GTK editors.
 * **Harness** – `tools/maniac` builds games, starts sessions (headless or in a
   window) and sends bridge commands; playtest scripts assert on rooms, object
   states, inventory, variables and on-screen text.

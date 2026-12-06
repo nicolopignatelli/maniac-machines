@@ -1,0 +1,32 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Maniac Machines <noreply@maniac-machines.invalid>
+Date: Sun, 6 Dec 2026 13:53:11 +0100
+Subject: [PATCH] Reject room z-planes that don't match the room image
+
+The engine reads a room's z-planes with the room's own width and height.
+sld encoded planes of any size without complaint, so a mismatched mask
+came out garbled in the game. Fail the room instead, naming both sizes.
+
+diff --git a/scc_roobj.c b/scc_roobj.c
+index d18b5c856463affc61573a715999d5d63c59247f..4e3babb6cfb0f6fd8489d78e58edc75b5ee82ee6 100644
+--- a/scc_roobj.c
++++ b/scc_roobj.c
+@@ -872,6 +872,18 @@ scc_rmim_t* scc_roobj_gen_rmim(scc_roobj_t* ro) {
+     else break;
+   }
+ 
++  // The engine reads z-planes with the room's dimensions: a plane of any
++  // other size would be encoded without complaint and come out garbled.
++  for(i = 1 ; i < nz+1 ; i++) {
++    if(ro->zplane[i]->w != ro->image->w ||
++       ro->zplane[i]->h != ro->image->h) {
++      scc_log(LOG_ERR,"Z-plane %d is %dx%d but the room image is %dx%d.\n",
++              i,ro->zplane[i]->w,ro->zplane[i]->h,
++              ro->image->w,ro->image->h);
++      return NULL;
++    }
++  }
++
+   rmim = calloc(1,sizeof(scc_rmim_t));
+   rmim->num_z_buf = nz;
+ 

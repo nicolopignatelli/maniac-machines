@@ -15,6 +15,7 @@ bit introDone, theEnd;
 
 room Street {
     image = "street.bmp";
+    zplane = { "street_z1.bmp" };   // the street lamp, see assets.py
     boxd = "street.box";
     trans = 0;
 
@@ -77,11 +78,12 @@ room Street {
         setActorIgnoreBoxes();
         putActorAt(host, 224, 150, Street);
 
-        putActorAt(VAR_EGO, 30, 184, Street);
+        // The intro walk passes behind the street lamp.
+        putActorAt(VAR_EGO, 30, 178, Street);
         unless(introDone) {
             introDone = 1;
             cutscene() {
-                walkActorTo(VAR_EGO, 120, 184);
+                walkActorTo(VAR_EGO, 120, 178);
                 waitForActor(VAR_EGO);
                 egoSay("This is the place.");
                 waitForMessage();

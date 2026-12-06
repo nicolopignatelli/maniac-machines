@@ -5,6 +5,11 @@ expect room 1
 expect said "This is the place."
 expect state door 0           # closed
 expect idle
+expect actor you zplane 1     # further back than the street lamp: it covers him
+screenshot
+click_room 60 192             # walk round to the front of the lamp
+wait_idle 3000
+expect actor you zplane 0     # now he covers it
 screenshot
 click_object door
 wait_idle 5000                # the knock-knock cutscene

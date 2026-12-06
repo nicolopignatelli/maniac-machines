@@ -85,7 +85,11 @@ still queued; `step` delivers queued input as it runs.
 * Objects report both (`x,y,w,h` in room space and `screen:[x,y,w,h]`), plus
   `walk:[x,y]`, the room point actors walk to for the object's current state.
 * Actors are listed when they have a costume or are in the current room
-  (invisible actors without a costume can still speak).
+  (invisible actors without a costume can still speak). Besides position and
+  `facing`, `moving` and `top`/`bottom` (screen rows of the drawn costume),
+  each reports its `walkbox` and the `zplane` the engine clips it against
+  when drawing: 0 means in front of all scenery, *n* means hidden behind the
+  pixels of the room's z-plane *n* (it follows the walkbox's mask).
 
 ## Harness CLI
 
@@ -120,6 +124,7 @@ expect room 2
 expect var 34 1
 expect bitvar 7 0
 expect lacks crowbar
+expect actor you zplane 1     # any field of the actor's state, by name or id
 expect idle
 screenshot
 ```
