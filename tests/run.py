@@ -63,6 +63,11 @@ def run_fixture(fixture: Path) -> bool:
             for line in (proc.stdout + proc.stderr).rstrip().splitlines():
                 print(f"    {line}")
             return False
+        # A fixture may check more than a playtest can, on the same session:
+        # check.py is test code and may use the harness's internals.
+        check = fixture / "check.py"
+        if check.is_file():
+            return _step([sys.executable, "-s", str(check)], "check.py")
         return True
     finally:
         subprocess.run([MANIAC, "stop"], capture_output=True)

@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A red bar with its feet at the actor's position.
+palette([224-239]);
+picture still = { path = "figure.bmp", position = { -5, -39 } };
+limb body;
+anim init = { E = { body(still) }; W = { body(still) }; N = { body(still) }; S = { body(still) }; };
+anim stand = { E = { body(still) }; W = { body(still) }; N = { body(still) }; S = { body(still) }; };

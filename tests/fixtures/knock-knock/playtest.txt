@@ -34,12 +34,8 @@ expect text pixels 0                    # his line is gone
 
 # The lamp's light: a translucent actor that relights what is under it.
 expect actor light drawn.translucent true
-expect pixel 80 152 tinted_by_symbols.0 light
-expect pixel 80 152 rgb.0 112           # the pavement (88,88,98), scaled by
-expect pixel 80 152 rgb.1 100           # (330,300,220)/256 in 6-bit steps
-expect pixel 80 152 rgb.2 80
+expect pixel 80 152 tinted_by_symbols.0 light   # the pavement under the lamp is lit
 expect pixel 30 152 rgb.0 88            # out of the light: the pavement as painted
-expect pixel 30 152 rgb.2 98
 
 # The verbs, under the room, and the sentence line above them.
 expect verb WalkTo mode visible

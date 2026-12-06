@@ -72,6 +72,8 @@ class LayersTest(unittest.TestCase):
     def test_games_use_only_the_game_api(self):
         wrong = []
         for path in (ROOT / "tests" / "fixtures").glob("*/*.py"):
+            if path.name == "check.py":  # a fixture's test code, not the game's
+                continue
             for mod in imported_modules(path):
                 if mod.startswith("maniac") and mod != maniac.GAME_API:
                     wrong.append(f"{path.relative_to(ROOT)} imports {mod}")

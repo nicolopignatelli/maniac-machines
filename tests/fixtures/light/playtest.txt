@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The translucent actor is drawn over the right half; check.py then compares
+# the engine's shadow table and the lit colours with maniac.assets.
+wait_idle 100
+expect actor light drawn.translucent true
+expect pixel 240 50 tinted_by_symbols.0 light
+expect pixel 80 50 layer background

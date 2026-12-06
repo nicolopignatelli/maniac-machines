@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# layout_floor against the engine: behind both posts the figure is clipped
+# by plane 2, which holds both; between them by plane 1, the near post only;
+# in front of both, by none.
+wait_idle 100
+
+# Behind both posts.
+setvar targetX 103
+setvar targetY 145
+step 2
+expect actor figure zplane 2
+expect actor figure drawn.hidden > 0
+expect pixel 103 125 layer background   # the far post, in front of it
+setvar targetX 203
+step 2
+expect actor figure drawn.hidden > 0
+expect pixel 203 125 layer background   # the near post too
+
+# Between them: in front of the far post, behind the near one.
+setvar targetY 165
+step 2
+expect actor figure zplane 1
+expect actor figure drawn.hidden > 0
+expect pixel 203 140 layer background
+setvar targetX 103
+step 2
+expect actor figure drawn.hidden 0
+expect pixel 103 140 layer actor
+
+# In front of both.
+setvar targetY 186
+step 2
+expect actor figure zplane 0
+expect actor figure drawn.hidden 0
+setvar targetX 203
+step 2
+expect actor figure drawn.hidden 0
+expect pixel 203 160 layer actor

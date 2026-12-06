@@ -1,0 +1,32 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A translucent actor over half of a room of colour stripes: what the
+// engine's shadow table does, for check.py to compare with maniac.assets.
+
+#include <scummVars6.s>
+#include "light.sch"
+
+actor light;
+
+room Stripes {
+    image = "stripes.bmp";
+    chset font @ 1 = "text.char";
+    cost lightCost = "light.cost";
+
+    local script entry() {
+        setRoomShadow(LIGHT_RED, LIGHT_GREEN, LIGHT_BLUE, LIGHT_FIRST, LIGHT_LAST);
+        setCurrentActor(light);
+        initActor();
+        setActorCostume(lightCost);
+        setActorShadowMode(32);
+        setActorIgnoreBoxes();
+        putActorAt(light, 160, 199, Stripes);
+    }
+
+    script main(int bootParam) {
+        setScreen(0, 200);
+        initCharset(font);
+        cursorOn();
+        userPutOn();
+        startRoom(Stripes);
+    }
+}
