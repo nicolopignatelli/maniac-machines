@@ -102,6 +102,15 @@ class WarningsTest(unittest.TestCase):
         with self.assertRaisesRegex(ExpectationFailed, "didn't warn 'sound'"):
             t.expect(["warned", "sound"])
 
+    def test_said_and_not_said(self):
+        t = Transcript(Game(self.Events([{"type": "talk", "text": "Ahoy there!"}])))
+        self.assertEqual(t.expect(["said", "ahoy"]), "said 'ahoy'")
+        self.assertEqual(t.expect(["not_said", "Welcome"]), "not_said 'welcome'")
+        with self.assertRaisesRegex(ExpectationFailed, r"somebody said 'ahoy'; dialogue so far: \['Ahoy there!'\]"):
+            t.expect(["not_said", "ahoy"])
+        with self.assertRaisesRegex(ExpectationFailed, "nobody said 'welcome'"):
+            t.expect(["said", "welcome"])
+
 
 class ExpectVerbTest(unittest.TestCase):
     g = Game(FakeBridge({18: "the door"}, verbs=[

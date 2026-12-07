@@ -22,11 +22,13 @@ what the story became. Comments name the story.py line each part comes from.
 from __future__ import annotations
 
 import re
+import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from PIL import Image
 
+from . import charset as charsets
 from . import music
 from . import scene as scenes
 from . import story as st
@@ -91,6 +93,7 @@ class Compiler:
         self.loops: dict[str, tuple[int, int]] = {}  # tune -> its loop point (beat, tick), as iMUSE counts
         self.voicing = voices.Voicing(out)
         self.room_voices: dict[str, voices.Line] = {}  # the voices the file being written says
+        self.steps: dict[int, tuple[int, int]] | None = None  # the cutscene being written: its actions' numbers
 
     # -- checks ---------------------------------------------------------------
 
@@ -175,12 +178,14 @@ class Compiler:
                   for x, y in lay.slots]
         spots += [("an inventory arrow", xy) for xy in (lay.arrows or ())] if lay.slots else []
         spots += [("a dialogue line", xy) for xy in lay.lines]
+        spots += [("a dialogue arrow", xy) for xy in (lay.line_arrows or ())] if self.scrolls() else []
         for what, (x, y) in spots:
             if not (0 <= x < w and lay.view_height <= y < h):
                 self.error(f"the interface puts {what} at ({x}, {y}), outside the panel under the room "
                            f"(rows {lay.view_height}-{h - 1})", g.where)
         if len(lay.slots) > 16:
             self.error(f"the interface has {len(lay.slots)} inventory slots; the library has 16", g.where)
+        self.check_labels()
         for room in g.rooms:
             scene = self.scenes.get(room.name)
             if scene is None:
@@ -229,12 +234,86 @@ class Compiler:
         for d in g.dialogues:
             self.check_dialogue(d)
         for thing in self.things():
+            if thing.right is not None and thing.right not in verbs:
+                self.error(f"{thing.name}.right_click: the verb {thing.right.label!r} is not in the interface",
+                           thing.right_where)
             for h in thing.handlers:
                 if h.verb not in verbs:
                     self.error(f"{thing.name}: the verb {h.verb.label!r} is not in the interface", h.where)
                 if h.target is not None and not isinstance(h.target, st.Item) and not isinstance(thing, st.Item):
                     self.error(f"{h.verb.label} {thing.name} {h.verb.prep} {h.target.name}: a two-object "
                                "sentence starts with something the player carries (an item)", h.where)
+
+    def check_labels(self) -> None:
+        """The interface's text, measured with the game's charset as the
+        engine measures it: nothing under the room overlaps anything else,
+        and all of it fits on the screen (the engine leaves out a letter that
+        would cross its right edge). The sentence line is checked at its
+        longest, dialogue lines with the longest line of any dialogue."""
+        g, lay = self.game, self.layout
+        assert lay is not None
+        path = self.out / f"{g.font}.char"
+        if not path.is_file():
+            self.error(f"the font {g.font}.char doesn't exist: make it in assets.py with "
+                       f"maniac.assets.make_charset(OUT / \"{g.font}.char\", ...)", g.where)
+            return
+        try:
+            cs = charsets.read_charset(path)
+        except (ValueError, IndexError, struct.error) as e:
+            self.error(f"the font {g.font}.char can't be read: {e}", g.where)
+            return
+
+        def longest(texts) -> str:
+            return max(texts, key=cs.width, default="")
+
+        def text(what: str, x: int, y: int, words: str) -> tuple[str, int, int, int, int]:
+            return what, x, y, x + cs.width(words), y + cs.bottom(words)
+
+        # What a sentence can name: what the pointer can be on, each with the
+        # thing it is (an item lying in a room is the item). A sentence of
+        # two names two different things.
+        names = [(o.item or o, o.label) for r in g.rooms for o in r.objects] + [(i, i.label) for i in g.items]
+        names += [(a, a.label) for a in g.actors if a is not g.player and a.costume]
+        name = longest(label for _, label in names)
+        sentence = longest([f"{v.label} {name}" for v in g.verbs]
+                           + [f"{v.label} {i.label} {v.prep} {label}" for v in g.verbs if v.prep
+                              for i in g.items for thing, label in names if thing is not i])
+        W, H = st.SCREEN
+        boxes = [text(f"the sentence line ({sentence!r} at its longest)", *lay.sentence, sentence)]
+        boxes += [text(f"the verb {b.verb.label!r}", b.x, b.y, b.verb.label) for b in lay.buttons]
+        sw, sh = lay.slot_size
+        boxes += [(f"inventory slot {i + 1}", x, y, x + sw, y + sh) for i, (x, y) in enumerate(lay.slots)]
+        if lay.slots and lay.arrows:
+            boxes += [text(f"the inventory arrow {label!r}", x, y, label)
+                      for (x, y), label in zip(lay.arrows, lay.arrow_labels, strict=True)]
+        line = longest(o.text for d in g.dialogues for n in d.nodes for o in n.options)
+        lines = [text(f"dialogue line {i + 1}", x, y, line) for i, (x, y) in enumerate(lay.lines[:8])] \
+            if line else []
+        if self.scrolls() and lay.line_arrows:
+            lines += [text(f"the dialogue arrow {label!r}", x, y, label)
+                      for (x, y), label in zip(lay.line_arrows, lay.line_arrow_labels, strict=True)]
+        for what, x0, y0, x1, y1 in boxes + lines:
+            if x1 > W:
+                self.error(f"interface: {what} runs from x={x0} to {x1}, past the screen's right "
+                           f"edge ({W}): the engine leaves out the letters beyond it", g.where)
+            if y1 > H:
+                self.error(f"interface: {what} runs from y={y0} to {y1}, past the screen's bottom "
+                           f"({H})", g.where)
+        # The verbs, the sentence line and the inventory show together; the
+        # dialogue lines show instead of them.
+        for group in (boxes, lines):
+            for i, (a, ax0, ay0, ax1, ay1) in enumerate(group):
+                for b, bx0, by0, bx1, by1 in group[i + 1:]:
+                    if ax0 < bx1 and bx0 < ax1 and ay0 < by1 and by0 < ay1:
+                        self.error(f"interface: {a} ({ax0},{ay0})-({ax1},{ay1}) overlaps {b} "
+                                   f"({bx0},{by0})-({bx1},{by1})", g.where)
+
+    def scrolls(self) -> bool:
+        """Whether a dialogue node can offer more lines than the interface
+        shows, so that its arrows scroll them."""
+        lay = self.layout
+        shown = min(len(lay.lines), 8) if lay else 0
+        return any(len(n.options) > shown for d in self.game.dialogues for n in d.nodes)
 
     def check_sounds(self) -> None:
         """Every sound has its file, of its kind; every tune that loops, a loop point."""
@@ -347,6 +426,8 @@ class Compiler:
                 else:
                     self.point(a.at, a.room, a.where)
             elif isinstance(a, st.Cutscene):
+                if in_cutscene:
+                    self.error("a cutscene can't be inside another: put its actions in the outer one", a.where)
                 self.check_actions(a.actions, room, context, True, False, later)
             elif isinstance(a, st.PanTo):
                 self.camera_target(a, room)
@@ -365,6 +446,9 @@ class Compiler:
                 self.point(a.at, room, a.where)
             elif isinstance(a, st.Talk) and context == "dialogue":
                 self.error("talk can't start a dialogue from inside one; use the node's lines", a.where)
+            elif isinstance(a, st.Talk) and in_cutscene:
+                self.error("talk can't be in a cutscene: the player can't pick a line while a cutscene "
+                           "holds the input; talk after it", a.where)
             elif isinstance(a, st.Custom):
                 self.check_custom(a)
             elif isinstance(a, (st.Play, st.Stop)) and a.sound not in self.game.sounds:
@@ -433,7 +517,6 @@ class Compiler:
             self.error(f"dialogue {d.name} has no nodes", d.where)
             return
         names = {n.name for n in d.nodes}
-        lines = len(self.layout.lines) if self.layout else 0
         reached = {d.nodes[0].name}
         todo = [d.nodes[0]]
         by_name = {n.name: n for n in d.nodes}
@@ -450,9 +533,6 @@ class Compiler:
                 self.error(f"dialogue {d.name}: no line leads to node {n.name}", n.where)
             if not n.options:
                 self.error(f"dialogue {d.name}: node {n.name} has no lines", n.where)
-            if len(n.options) > lines:
-                self.error(f"dialogue {d.name}: node {n.name} has {len(n.options)} lines; the interface "
-                           f"shows {lines}", n.where)
             for o in n.options:
                 if o.to and o.to not in names:
                     self.error(f"dialogue {d.name}: line {o.text!r} goes to {o.to!r}, which is not a node", o.where)
@@ -569,8 +649,150 @@ class Compiler:
     def emit(self, actions: list[st.Action], room: st.Room | None, ind: str) -> list[str]:
         out: list[str] = []
         for a in actions:
+            if self.steps is not None:   # in a cutscene: a skip takes over from here
+                out.append(f"{ind}cutStep = {self.steps[id(a)][0]};")
             out += self.emit_one(a, room, ind)
         return out
+
+    # -- cutscenes, and skipping them ------------------------------------------------------
+    # Esc skips a cutscene (VAR_CUTSCENEEXIT_KEY): the engine jumps to the
+    # cutscene's override block, which ScummC runs at the end of the
+    # cutscene too, so it does its work when VAR_OVERRIDE says the cutscene
+    # was skipped. The game must end up as the whole cutscene would have
+    # left it: every action is numbered, the cutscene sets cutStep to an
+    # action's number as it starts it, and the override does what the
+    # actions from cutStep on would still have done, each at once (the
+    # one under way included: a walk ends where it was going, a pan where
+    # it was panning to). A condition the cutscene has passed keeps the
+    # branch it took; one it hasn't is decided when skipping, after what
+    # comes before it is done.
+
+    def cutscene(self, a: st.Cutscene, room: st.Room | None, ind: str) -> list[str]:
+        steps: dict[int, tuple[int, int]] = {}
+        last = 0
+
+        def number(actions: list[st.Action]) -> None:
+            nonlocal last
+            for x in actions:
+                last += 1
+                first = last
+                if isinstance(x, st.When):
+                    number(x.then)
+                    number(x.otherwise)
+                steps[id(x)] = (first, last)
+        number(a.actions)
+        self.steps = steps
+        body = self.emit(a.actions, room, ind + "        ")
+        self.steps = None
+        skip = [f"{ind}            {ln}" for ln in self.skip_prologue(a.actions)]
+        skip += self.skip_lines(a.actions, room, ind + "            ", steps)
+        return ([f"{ind}cutscene() {{", f"{ind}    try {{"] + body
+                + [f"{ind}    }} override {{",
+                   f"{ind}        if(VAR_OVERRIDE) {{    // skipped: do at once what it still had to do"]
+                + skip + [f"{ind}        }}", f"{ind}    }}", f"{ind}}}"])
+
+    @staticmethod
+    def flat(actions: list[st.Action]) -> list[st.Action]:
+        out: list[st.Action] = []
+        for a in actions:
+            out.append(a)
+            if isinstance(a, st.When):
+                out += Compiler.flat(a.then) + Compiler.flat(a.otherwise)
+        return out
+
+    def skip_prologue(self, actions: list[st.Action]) -> list[str]:
+        """What a skip stops first, wherever it comes: the line being said,
+        the library's scripts the cutscene waits on, and the sounds it plays
+        once (those it loops are put right by the actions)."""
+        every = self.flat(actions)
+        out = ["stopTalking();"]
+        if any(isinstance(x, (st.PanTo, st.Follow)) for x in every):
+            out += ["stopScript(Lib::follow);", "stopScript(Lib::panTo);"]
+        if any(isinstance(x, st.Fade) for x in every):
+            out.append("stopScript(Lib::fade);")
+        once = {x.sound.name: x.sound for x in every if isinstance(x, st.Play) and not x.loop}
+        out += [f"stopSound({self.ref(snd)});" for snd in once.values()]
+        return out
+
+    def skip_lines(self, actions: list[st.Action], room: st.Room | None, ind: str,
+                   steps: dict[int, tuple[int, int]]) -> list[str]:
+        """The override's work for `actions`: what each still had to do,
+        for cutStep at it or before it."""
+        out: list[str] = []
+
+        def block(cond: str, lines: list[str]) -> None:
+            if lines:
+                out.extend([f"{ind}if({cond}) {{"] + lines + [f"{ind}}}"])
+
+        for a in actions:
+            first, last = steps[id(a)]
+            if isinstance(a, st.When):
+                # Not reached: decide it now. Inside a branch: go on in it.
+                block(f"cutStep <= {first}", self.instant_all([a], room, ind + "    "))
+                split = steps[id(a.then[-1])][1] if a.then else first
+                block(f"cutStep > {first} && cutStep <= {split}",
+                      self.skip_lines(a.then, room, ind + "    ", steps))
+                block(f"cutStep > {split} && cutStep <= {last}",
+                      self.skip_lines(a.otherwise, room, ind + "    ", steps))
+            else:
+                block(f"cutStep <= {first}", [f"{ind}    {ln}" for ln in self.instant(a, room)])
+        return out
+
+    def instant_all(self, actions: list[st.Action], room: st.Room | None, ind: str) -> list[str]:
+        """What `actions` do, at once, from their start."""
+        out: list[str] = []
+        for a in actions:
+            if isinstance(a, st.When):
+                then = self.instant_all(a.then, room, ind + "    ")
+                other = self.instant_all(a.otherwise, room, ind + "    ")
+                cond = self.cond(a.cond)
+                if then:
+                    out += [f"{ind}if({cond}) {{"] + then
+                    out += ([f"{ind}}} else {{"] + other if other else []) + [f"{ind}}}"]
+                elif other:
+                    out += [f"{ind}unless({cond}) {{"] + other + [f"{ind}}}"]
+            else:
+                out += [f"{ind}{ln}" for ln in self.instant(a, room)]
+        return out
+
+    def instant(self, a: st.Action, room: st.Room | None) -> list[str]:
+        """What one action leaves behind, done at once: nothing for what
+        passes (a line said, a pause, a sound played once); the end of a
+        walk, a pan, a fade or a screen effect; the rest as it is."""
+        if isinstance(a, (st.Say, st.Pause)):
+            return []
+        if isinstance(a, st.Play):
+            if not a.loop:
+                return []
+            snd = self.ref(a.sound)
+            return [f"unless(isSoundRunning({snd})) {{"] + [f"    {ln}" for ln in self.play_lines(a.sound, True)] \
+                + ["}"]
+        if isinstance(a, st.WalkTo):
+            who = self.actor_ref(a.actor)
+            if isinstance(a.to, st.Actor):
+                return [f"Lib::besideActor({who}, {a.to.name});"]
+            if isinstance(a.to, st.Object):
+                # Where walkActorToObj goes: the object's hotspot, then
+                # facing the way its scene area says.
+                area = self.scenes[a.to.room.name]["areas"][a.to.area]
+                x, y = area["hotspot"]
+                return [f"putActorAt({who}, {x}, {y}, {a.to.room.name});", f"setCurrentActor({who});",
+                        f"setActorDirection({ANGLES[area['facing']]});"]
+            p = self.point(a.to, room, a.where)
+            return [f"putActorAt({who}, {p[1][0]}, {p[1][1]}, {p[0].name});"] if p else []
+        if isinstance(a, st.Face):
+            return [f"setCurrentActor({self.actor_ref(a.actor)});", f"setActorDirection({ANGLES[a.direction]});"]
+        if isinstance(a, st.Fade):
+            r, g, b = a.level
+            return [f"Lib::fade({r}, {g}, {b}, 0);"]
+        if isinstance(a, st.ScreenEffect):
+            return [f"{'fadeIn' if a.enter else 'fadeOut'}({st.ENTER_EFFECTS['cut']});    // {a.effect}, at once"]
+        if isinstance(a, st.PanTo):
+            x = self.camera_target(a, room)
+            return [f"Lib::cameraAt({x});"] if x is not None else []
+        if isinstance(a, st.Follow):
+            return [f"Lib::cameraOn({self.actor_ref(a.actor)});"]
+        return [ln.strip() for ln in self.emit_one(a, room, "")]
 
     def check_voices(self) -> None:
         for a in self.game.actors:
@@ -665,8 +887,7 @@ class Compiler:
             effects = st.ENTER_EFFECTS if a.enter else st.LEAVE_EFFECTS
             lines = [f"{'fadeIn' if a.enter else 'fadeOut'}({effects[a.effect]});    // {a.effect}"]
         elif isinstance(a, st.Cutscene):
-            body = self.emit(a.actions, room, ind + "    ")
-            return [f"{ind}cutscene() {{"] + body + [f"{ind}}}"]
+            return self.cutscene(a, room, ind)
         elif isinstance(a, st.When):
             then = self.emit(a.then, room, ind + "    ")
             out = [f"{ind}if({self.cond(a.cond)}) {{"] + then
@@ -747,6 +968,28 @@ class Compiler:
             out += [f"{ind}    Story::defaultReply(vrb, objA, objB);", f"{ind}    return;"]
         return out
 
+    def right_verb(self, thing: st.Thing) -> st.Verb:
+        """What a right click on `thing` does: its own right_click verb, else
+        Talk to for an actor, Walk to for an exit (going through it), Pick
+        up for an item lying in a room, Open for an object that opens,
+        else Look at; each only when the interface has it. Walk to when
+        nothing else fits."""
+        if thing.right is not None:
+            return thing.right
+        verbs = self.game.verbs
+        handled = {h.verb for h in self.handlers_of(thing) if h.target is None}
+        if isinstance(thing, st.Actor):
+            picks = [st.TALK_TO]
+        elif isinstance(thing, st.Object) and thing.exit_to is not None:
+            picks = [st.WALK_TO]
+        elif isinstance(thing, st.Object) and thing.item is not None:
+            picks = [st.PICK_UP]
+        elif st.OPEN in handled:
+            picks = [st.OPEN]
+        else:
+            picks = []
+        return next((v for v in [*picks, st.LOOK_AT] if v in verbs), st.WALK_TO)
+
     def handlers_of(self, thing: st.Thing) -> list[st.Handler]:
         """Two-object handlers belong to the item they start with: a handler
         given to the second object moves to the first."""
@@ -780,6 +1023,7 @@ class Compiler:
                   f"#define CHOICE_LINES {min(len(lay.lines), 8)}",
                   f"#define INV_VERB {st.USE.ident if st.USE in verbs else 0}",
                   f"#define VIEW_HEIGHT {lay.view_height}",
+                  f"#define VERB_COLOR {lay.colors.verb}", f"#define RIGHT_COLOR {lay.colors.right}",
                   f"#define ITEMS_ROOM {'Items' if g.items else 0}", ""]
         actors = [a.name for a in g.actors] + [n for s in self.scenes.values() for n in s["lights"]]
         lines.append(f"actor {', '.join(actors)};")
@@ -850,6 +1094,12 @@ class Compiler:
         for i, (x, y) in enumerate(lay.lines[:8]):
             out += [f"        setCurrentVerb(Choice0 + {i});", "        initVerb();", f"        setVerbXY({x}, {y});",
                     f"        setVerbColor({c.line});", f"        setVerbHiColor({c.highlight});"]
+        arrows = lay.line_arrows or ((0, 0), (0, 0))
+        for verb, (x, y), label in zip(("ChoiceUp", "ChoiceDown"), arrows, lay.line_arrow_labels, strict=True):
+            out += [f"        setCurrentVerb({verb});", "        initVerb();", f"        setVerbName({_q(label)});",
+                    f"        setVerbXY({x}, {y});", f"        setVerbColor({c.arrows});",
+                    f"        setVerbHiColor({c.highlight});"]
+        out += ["        setCurrentVerb(ChoiceAway);", "        initVerb();"]
         out.append("    }")
 
         # The library's hooks.
@@ -880,6 +1130,16 @@ class Compiler:
                 out += [f"        case {v.ident}:", f"            egoSay({self.said(None, v.reply, None)});",
                         "            return;"]
         out += ["        }", f"        egoSay({self.said(None, st.USE.reply, None)});", "    }"]
+        player = g.player
+        default = next((v for v in (st.LOOK_AT,) if v in g.verbs), st.WALK_TO)
+        out += ["", "    script rightVerb(int obj) {", f"        libResult = {default.ident};"]
+        for thing in self.things():
+            if thing is player or (isinstance(thing, st.Actor) and not thing.costume):
+                continue
+            v = self.right_verb(thing)
+            if v is not default:
+                out.append(f"        if(obj == {self.ref(thing)}) libResult = {v.ident};")
+        out.append("    }")
 
         # Dialogues.
         for d in g.dialogues:

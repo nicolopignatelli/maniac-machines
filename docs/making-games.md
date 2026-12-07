@@ -9,9 +9,13 @@ engine runs.
 The running example is [Knock Knock](../tests/fixtures/knock-knock), the
 smallest complete game (one room, one hero, one door, one joke); read its
 `story.py`, `assets.py` and `playtest.txt` alongside this page.
-[Greenhouse](../tests/fixtures/greenhouse) shows the rest: an inventory,
+[Greenhouse](../tests/fixtures/greenhouse) shows a puzzle: an inventory,
 two-object verbs, a dialogue, two rooms. Both are fixtures of the test suite,
-so they are guaranteed to build and play with the current toolkit.
+so they are guaranteed to build and play with the current toolkit, as are
+the small ones that show one feature each (`tests/fixtures/scrolling`,
+`voices`, `scaling`, `cycles`, `transitions`, `music`, `verb-row`,
+`right-click`, `dialogue-scroll`, `cutscenes`; see
+[tests/README.md](../tests/README.md)), quoted below.
 
 Games made with the toolkit must be original works: no recreations of
 existing games, their characters, art or music.
@@ -138,16 +142,33 @@ inventory and, during a dialogue, the lines to pick from. Two presets:
   columns) and the inventory to its right with arrows to scroll it. The room
   view is 144 rows high.
 * `VerbRow(verbs)`: one row of verbs under the sentence line, and a row of
-  inventory slots below it when the game has items. For few verbs; without
-  items the room view is 176 rows high.
+  six inventory slots below it when the game has items, with arrows at
+  either end to scroll it a row at a time. For few verbs; the room view is
+  176 rows high without items, 144 with them.
 
-Their positions, spacing, slot sizes and `Colors` are parameters. The verbs
+Their positions, spacing, slot sizes and `Colors` are parameters. The build
+measures every label with the game's font, as the engine does, and fails
+when two overlap (verbs, the sentence line at its longest, the inventory,
+the dialogue lines and their arrows) or one runs off the screen, where the
+engine would leave letters out. The verbs
 are `Verb` objects; the standard ones are `WALK_TO LOOK_AT PICK_UP USE OPEN
 CLOSE PUSH PULL TALK_TO GIVE`, and `Verb("Smell", reply="Nothing.")` makes
 another. A verb has a key (by default its first letter), a reply the player
 says when nothing handles it, and, for `USE` ("with") and `GIVE` ("to"), a
 preposition that makes it take two objects. Walk to is always there, a
 button or not; clicking an empty spot walks there.
+
+**The right mouse button** uses a thing's own verb at once, whatever
+sentence was being made: `thing.right_click(verb)` sets it, else it is Talk
+to for an actor, Walk to for an exit (going through it), Pick up for an item
+lying in a room, Open for an object with an Open handler, and Look at for
+the rest; each only if the interface has it (Walk to otherwise). While the
+pointer is on a thing, that verb's button shows in `Colors.right` (15, the
+highlight colour). A right click anywhere else does what the left one does.
+
+```python
+wrench.right_click(USE)    # a right click on the wrench: "Use the wrench with"
+```
 
 ### Actors
 
@@ -191,8 +212,8 @@ screen while the room moves under them, and when they stop it goes on to
 centre them at the same pace. It stops at the room's edges (its centre stays
 half a screen in from them) while the player walks on. `pan_to(...)` shows
 something elsewhere in the room, `follow()` brings the camera back to the
-player (see the actions below). Greenhouse's garden is 720 wide, and pans to
-the gardener the first time the player comes in:
+player (see the actions below). The `scrolling` fixture's garden is 720
+wide, and pans to the gardener the first time the player comes in:
 
 ```python
 garden.on_enter(place(gardener, "gardener"),
@@ -217,8 +238,8 @@ garden.on_enter(place(gardener, "gardener"),
   `stop(lamp)`, `start(lamp)` and the condition `is_running(lamp)`. With
   `running=False` it is stopped until something starts it. A stopped cycle
   stays stopped when the player leaves and comes back; cycles the story
-  doesn't name just run. Greenhouse's shed lamp blinks, and the switch by
-  the door turns it off and on:
+  doesn't name just run. The `cycles` fixture's shed lamp blinks, and the
+  switch by the door turns it off and on:
 
 ```python
 lamp = shed.cycle("lamp")
@@ -245,11 +266,11 @@ by another: `Transition(leave, enter)`, for the whole game
 Leaving by anything but `none`, the screen is black when the next room comes
 in; so a scroll that pushes one room out with the next goes with `none`, and
 then the player leaves the old picture first (a frame before the room
-changes), to show in the new room only. Greenhouse irises everywhere, except
-out of the shed, where the garden pushes the shed out:
+changes), to show in the new room only. The `transitions` fixture irises
+everywhere, except out of the shed, where the garden pushes the shed out:
 
 ```python
-game = Game("Greenhouse", ..., transition=Transition("iris", "iris"))
+game = Game("Transitions", ..., transition=Transition("iris", "iris"))
 shed.exit("door", "the door", to=garden, at="from_shed", transition=Transition("none", "scroll_left"))
 ```
 
@@ -267,16 +288,16 @@ and text too. The level belongs to the game, not to a room: it stays as it
 is through room changes until a fade changes it (a room is entered at the
 level the game is at). So fading out of one room into another is `fade(0)`,
 `go_to(...)` and, in the next room's `on_enter`, `fade(255)`. Fades work
-with colour cycles: the cycling colours fade too. Greenhouse's shed dims
-when its lamp is off, and the sun sets at the end:
+with colour cycles: the cycling colours fade too. The `transitions`
+fixture's shed dims when its light is off, and the sun sets at the end:
 
 ```python
-switch.on(USE, when(is_running(lamp), stop(lamp), say("Off."), fade(96),
-                    otherwise=[start(lamp), say("On."), fade(255)]))
-shed.on_enter(when(not_(is_running(lamp)), fade(96, seconds=0)))
-garden.on_enter(place(gardener, "gardener"), fade(255), ...)     # daylight
-can.on(USE, flowerbed, ..., screen_out("dissolve"), fade((255, 170, 120), seconds=0),
-       screen_in("dissolve"), end_game("THE END"))
+switch.on(USE, when(dark, clear_flag(dark), say("On."), fade(255),
+                    otherwise=[set_flag(dark), say("Off."), fade(96)]))
+shed.on_enter(when(dark, fade(96, seconds=0)))
+garden.on_enter(fade(255))                                        # daylight
+bench.on(USE, say("Time for a rest."), screen_out("dissolve"), fade((255, 170, 120), seconds=0),
+         screen_in("dissolve"), end_game("THE END"))
 ```
 
 ### Handlers: what a verb does
@@ -306,7 +327,7 @@ Actions:
 | `add(counter, n)`, `set_counter(counter, n)` | Counters: `game.counter(name)`. |
 | `give(item)` / `take(item)` | The player gets / loses an item. |
 | `go_to(room, point, transition=None)` | Enter another room (by the game's transition, or this one). Nothing can follow it: leaving a room ends its scripts. |
-| `cutscene(actions...)` | Run with the player's input off. (Esc doesn't skip cutscenes yet.) |
+| `cutscene(actions...)` | Run with the player's input off; Esc skips the rest. See [Cutscenes](#cutscenes). |
 | `when(cond, actions..., otherwise=[...])` | Conditions: a flag, `has(item)`, `lacks(item)`, `is_state(obj, s)`, `counter.at_least(n)`, `not_`, `all_`, `any_`. |
 | `once(flag, actions...)` | The first time only (the flag remembers). |
 | `talk(dialogue)` | Run a dialogue until it ends. |
@@ -317,6 +338,30 @@ Actions:
 | `fade(level, seconds=0.5)` | Change the screen's brightness (0-255, or a tint) a step a frame and wait. See [Transitions and fades](#transitions-and-fades). |
 | `screen_out(effect="cut")` / `screen_in(effect="cut")` | Take the room off the screen by a screen effect, and show it again. |
 | `end_game(text="THE END")` | Put the interface away, print the text, ignore clicks from then on. |
+
+### Cutscenes
+
+`cutscene(actions...)` runs its actions with the player's input off, and the
+player can skip the rest with Esc. Skipping leaves the game as the whole
+cutscene would: what the actions from there on would still have done is
+done at once, the one under way included.
+
+* What stays happens: states, flags, counters, items, cycles started or
+  stopped, `place`, `face`, `end_game`.
+* Walks end where they were going (by an object, facing the way its scene
+  area says; beside an actor, on the side the walker comes from). Pans and
+  follows leave the camera where they would, fades at their level, screen
+  effects as they would (at once, without the effect).
+* Lines are not said, pauses not waited; a sound the cutscene plays once is
+  stopped, a tune it loops is started if it isn't playing.
+* A condition the cutscene has already passed keeps the branch it took; one
+  it hasn't reached is decided when skipping, after what comes before it is
+  done.
+* Game actions (`action`, `scumm`) run as written, waits and all.
+
+A cutscene can't hold `go_to` (leaving the room would end it halfway),
+`talk` (the player couldn't pick a line) or another cutscene. A playtest
+presses Esc with `key esc`.
 
 ### Items and the inventory
 
@@ -355,8 +400,13 @@ The player says the line picked (unless `say=False`), its actions run, and
 the dialogue goes to the node `to`, ends (`end=True`) or offers the same
 node again. A `once` line isn't offered after it was picked (a flag
 `DIALOGUE_saidN` remembers); a `when` line only while its condition holds.
-The build checks that every node is reachable, every `to` exists, some line
-ends the dialogue and no node has more lines than the interface shows.
+The build checks that every node is reachable, every `to` exists and some
+line ends the dialogue.
+
+A node can offer more lines than the interface shows (four rows under the
+verb grid): then arrows beside the first and the last row (`^`, `v`, left of
+the lines; `Layout.line_arrows` places them elsewhere) scroll them a line at
+a time, and picking a line shows the lines from the first again.
 
 ### Sounds and music
 
@@ -428,7 +478,7 @@ gardener = game.actor("gardener", "the gardener", costume="gardener",
 * The build writes each voice as an 8-bit VOC file into the game's SOU
   file, `scummc6.sou` beside the data (about 22 KB a second), and every
   line into `lines.json`. eSpeak NG speaks the same on every run and
-  platform: Greenhouse's 30 lines are the same files on macOS and Linux.
+  platform: the `voices` fixture's lines are the same files on macOS and Linux.
 
 ### Game actions in ScummC
 
@@ -663,7 +713,7 @@ would stand still too. The `light` test fixture shows it.
 
 The bridge reports each cycle (`cycles` in the state: `running`, `delay`,
 `steps`), and `pixel`, `region` and `palette` the colours shown, so a
-playtest can pin a cycle's speed (Greenhouse waits for a step, then checks
+playtest can pin a cycle's speed (the `cycles` fixture waits for a step, then checks
 that the next comes 15 frames later), its direction (the colour a pixel
 shows after so many steps) and its look (`mark` and `expect changed`).
 
@@ -682,8 +732,8 @@ make_charset(OUT / "text.char", "press-start-2p", 8, style="outline", line_gap=2
   build output. Any other `.ttf`/`.otf` works by path.
 * `style="outline"` (default) or `"shadow"` keeps text readable over busy
   backgrounds; the outline uses room colour `outline_color` (default 0).
-  Mind the width it adds when labels sit side by side: Greenhouse's verb grid
-  uses `"shadow"`.
+  Mind the width it adds when labels sit side by side (the build fails on
+  labels that overlap): the fixtures' verb grids use `"shadow"`.
 * A bitmap font in ScummC's BMP layout (`NAME.bmp`) is compiled automatically
   when nothing else made `NAME.char`.
 
@@ -757,7 +807,7 @@ theme.save(OUT / "theme.mid")
     license): closer to real instruments, like a Sound Canvas of the time.
   Write for the one you choose: the same notes sound quite different, so
   balance the parts' `volume` by ear (`maniac start --window --realtime`,
-  or `record`). Greenhouse uses `"gm"`, Knock Knock `"adlib"`.
+  or `record`). The `music` fixture uses `"gm"`, Knock Knock `"adlib"`.
   AdLib sounds the same, sample for sample, on every machine; General MIDI
   differs by rounding between platforms, so check its `audio` levels with
   a margin rather than its digest.
@@ -870,10 +920,14 @@ at the beginning of a word, outside quotes; quote arguments with spaces.
   door open`), and objects in the bridge's replies carry their `state_name`
   (`wait_until 600 object door state_name open`).
 * `said TEXT` and `printed TEXT`: something said or printed so far in the
-  playtest contains TEXT (case ignored). Anything earlier counts, so check a
-  line soon after the step that causes it.
+  playtest contains TEXT (case ignored); `not_said TEXT`: nothing said so
+  far does. Anything earlier counts, so check a line soon after the step
+  that causes it.
 * `offered TEXT`, `not_offered TEXT`: a dialogue line (any visible verb)
-  shows TEXT, or none does. `choose TEXT` clicks it.
+  shows TEXT, or none does (lines scrolled out of sight don't show).
+  `choose TEXT` clicks it, scrolling the lines to it first if it is out of
+  sight.
+* `click_object THING right` clicks with the right mouse button.
 * `actor`, `verb`, `object REF FIELD [OP] VALUE`, `pixel X Y FIELD ...`,
   `region X Y W H FIELD ...`, `text FIELD ...`, `game FIELD ...` (the whole
   state): any field of what the bridge reports, a dotted path reaching
@@ -946,7 +1000,7 @@ that the theme has looped (`expect sound theme frames > 900`). To hear the resul
 
 **Voices.** The mouth moves on the same frames on every run too: on frame N
 of a voice, the engine's speech clock reads 2 × (N − 1) ticks of 1/60 s.
-Greenhouse pins the gardener's recorded "Here." that way, its mouth
+The `voices` fixture pins the gardener's recorded "Here." that way, its mouth
 closing between the two syllables (`wait_until 300 voice line
 gardener_here_f17d`, then `step` and `expect actor gardener anim ...`). See
 [Voices](bridge-protocol.md#voices).

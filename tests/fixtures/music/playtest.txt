@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Music on General MIDI: the game's driver, a tune per room switching at the
+# door, and the music a save was made with playing again after a load.
+# Run alone: tools/test music
+
+wait_idle 300
+expect game music_driver fluidsynth         # General MIDI: the story says music="gm"
+expect playing shed_theme
+expect audio 30 peak > 0
+save shed
+
+click_object door
+wait_idle 1000
+expect room Garden
+expect stopped shed_theme                   # each room its tune
+expect playing garden_theme
+expect not_playing shed_theme
+expect audio 30 peak > 0
+
+click_object shed_door
+wait_idle 1000
+expect room Shed
+expect playing shed_theme
+expect not_playing garden_theme
+
+click_object door
+wait_idle 1000
+expect playing garden_theme
+load shed
+wait_idle 100
+expect room Shed
+expect playing shed_theme                   # the music saved with the game plays again
+expect not_playing garden_theme

@@ -139,7 +139,7 @@ To make your own game, start with [docs/making-games.md](docs/making-games.md).
 | `patches/` | Our changes to ScummVM and ScummC, as `git format-patch` files. |
 | `engine/agent_bridge/` | The bridge, compiled into ScummVM's SCUMM engine. |
 | `harness/maniac/` | Python harness behind `tools/maniac`, the story layer (`story.py`, `storyc.py`, the ScummC standard library in `lib/`) and the asset pipeline (`assets.py`, `scene.py`, `charset.py`). |
-| `tests/` | Test suite: unit tests and fixture games with playtests (`knock-knock` and `greenhouse` are also the reference examples). |
+| `tests/` | Test suite: unit tests and fixture games with playtests, a small one per feature (`knock-knock` and `greenhouse` are also the reference examples). |
 | `docs/` | Game-making guide, protocol reference and development guide. |
 
 Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),

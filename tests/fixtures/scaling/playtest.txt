@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Actor scaling: a walkbox whose Scale makes the player smaller further back.
+# Run alone: tools/test scaling
+
+wait_idle 300
+expect actor you scale "[255, 255]"         # the lawn has no scale: full size
+expect actor you drawn.rect.2 16
+expect actor you drawn.rect.3 24
+
+# The path's walkbox has a Scale, 170/255 at its far end (row 84), full
+# size where it meets the lawn (row 104). At the pond's hotspot, row 88,
+# the engine gives 255 - 85 * 16 / 20 = 187.
+click_verb LookAt
+click_object pond
+wait_idle 1000
+expect said "The water ripples."
+expect actor you y 88
+expect actor you walkbox_name path
+expect actor you scale "[187, 187]"
+expect actor you drawn.rect.2 13            # 16 x 24 as drawn
+expect actor you drawn.rect.3 18
+
+# Back on the lawn, full size again.
+click_room 60 124
+wait_idle 1000
+expect actor you y 124
+expect actor you scale "[255, 255]"
+expect actor you drawn.rect.3 24

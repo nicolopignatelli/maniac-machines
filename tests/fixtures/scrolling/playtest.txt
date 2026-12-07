@@ -1,0 +1,93 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# A room wider than the screen: the camera panning, following the player by
+# single pixels, stopping at the room's edges, `approach`, regions in room
+# coordinates, and the camera after loading a save.
+# Run alone: tools/test scrolling
+
+# The first time, the camera pans to the gardener and back (a cutscene),
+# at the player's pace, as far as the room's edge lets it: he stands at 660.
+wait_until 100 game camera.mode pan
+expect game screen.room_w 720
+expect object flowerbed on_screen false
+wait_until 300 game camera.x 560
+expect game camera.max_x 560                # 720 - half a screen
+expect actor gardener on_screen true
+wait_idle 1000
+expect said "Mind the roses!"
+expect game camera.mode follow              # follow(): back on the player, following
+expect game camera.follows_symbol hero
+expect game camera.x 160
+expect game screen.scroll_x 0
+expect actor gardener on_screen false
+expect actor gardener in_room true
+expect object flowerbed on_screen false
+
+# Walking right past three quarters of the screen, the room scrolls under
+# the player at their pace: they keep their place on screen. Once they stop,
+# the camera goes on to centre them, at the same pace.
+click 316 120
+wait_until 200 game screen.scroll_x > 3
+expect actor you moving > 0
+expect actor you screen_x 244
+step 1
+expect actor you screen_x 244              # the room scrolls by pixels: no jitter
+step 7
+expect actor you moving > 0
+expect actor you screen_x 244
+wait_until 100 actor you moving 0
+expect game camera.moving true              # still on its way to centre them
+expect game flags.idle false                # so the game doesn't wait for the player yet
+wait_idle 100
+expect game camera.x 316                    # centred on the player
+expect actor you screen_x 160
+
+# The room now stands still 4 pixels off its 8-pixel columns (scroll_x 156).
+# Walking on within the middle of the screen, the player leaves no trail.
+expect game screen.scroll_x 156
+mark behind 330 92 50 32 room
+click 236 120
+wait_idle 1000
+expect actor you x 392
+expect game camera.x 316                    # it had no need to move
+expect unchanged behind
+
+# The can lies off screen to the left now: walk back toward it.
+expect object can on_screen false
+approach can
+expect object can on_screen true
+click_verb LookAt
+click_object can
+wait_idle 1000
+expect said "Empty."
+
+# The gardener is off screen to the right: the camera follows; idle waits
+# for it to stop.
+approach gardener
+expect actor gardener on_screen true
+expect game camera.moving false
+expect game camera.x > 160
+
+# The far end: the camera stops at the room's edge, the player walks on.
+click_room 708 120
+wait_idle 1000
+expect actor you x 708
+expect game camera.x 560
+expect game screen.scroll_x 400
+expect object flowerbed on_screen true
+save far_end
+mark roses 584 84 32 8 room                 # some roses, in room coordinates
+
+# Walking back left past the camera's trigger scrolls the room again; the
+# same spot of the room shows the same roses.
+click_room 470 120
+wait_idle 1000
+expect game screen.scroll_x < 400
+expect unchanged roses
+
+# A save made at the far end comes back with its camera.
+load far_end
+wait_idle 100
+expect game camera.x 560
+expect game camera.mode follow
+expect actor you x 708
+expect unchanged roses

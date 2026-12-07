@@ -21,6 +21,10 @@ room coordinates after a `room` word (`expect region 580 88 120 28 room
 layers.object > 0`): the same spot of a scrolling room wherever the camera
 is, as long as it is all on screen.
 
+`expect said TEXT` holds once a line containing TEXT was said since the
+playtest began (`not_said`: none was); `printed` likewise for text printed
+on screen.
+
 `approach THING` walks the player toward an object or actor off screen in a
 room wider than the screen, until it is on screen (maniac.driver).
 
@@ -165,11 +169,13 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
             verb = "contain" if kind == "has" else "not contain"
             raise ExpectationFailed(f"expected inventory to {verb} {want!r}; inventory: {names}")
         return f"{kind} {want}"
-    if kind == "said":
+    if kind in ("said", "not_said"):
         want = " ".join(args[1:]).lower()
-        if not any(want in t.lower() for t in said):
-            raise ExpectationFailed(f"nobody said {want!r}; dialogue so far: {said[-5:]}")
-        return f"said {want!r}"
+        hit = any(want in t.lower() for t in said)
+        if hit != (kind == "said"):
+            raise ExpectationFailed(f"{'nobody' if kind == 'said' else 'somebody'} said {want!r}; "
+                                    f"dialogue so far: {said[-5:]}")
+        return f"{kind} {want!r}"
     if kind == "printed":
         want = " ".join(args[1:]).lower()
         if not any(want in t.lower() for t in printed):
@@ -294,9 +300,9 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
         _, field, op, want = _condition(args[1:], "text FIELD [OP] VALUE", ref_needed=False)
         return _check_field("text", g.state()["text"], field, op, want)
     raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, "
-                            "printed, state, offered, not_offered, actor, verb, object, pixel, region, text, game, "
-                            "idle, warned, changed, unchanged, played, ended, stopped, playing, not_playing, "
-                            "sound, audio, voiced, voice, cycle, transition)")
+                            "not_said, printed, state, offered, not_offered, actor, verb, object, pixel, region, "
+                            "text, game, idle, warned, changed, unchanged, played, ended, stopped, playing, "
+                            "not_playing, sound, audio, voiced, voice, cycle, transition)")
 
 
 class Transcript:

@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# A dialogue node with more lines than the interface shows: arrows scroll
+# them a line at a time; `choose` scrolls to a line as a player would.
+# Run alone: tools/test dialogue-scroll
+
+wait_idle 300
+click_verb TalkTo
+click_object keeper
+wait_idle 1000
+
+# Seven lines, four rows: the first four show, and the arrow beside the
+# last row scrolls on.
+expect offered "Question one?"
+expect offered "Question four?"
+expect not_offered "Question five?"
+expect verb ChoiceUp mode hidden
+expect verb ChoiceDown mode visible
+expect verb ChoiceDown rect.0 0                 # left of the rows, which start at 8
+expect verb ChoiceDown rect.1 179               # beside the last row
+expect verb Choice0 rect.1 146
+
+click_verb ChoiceDown
+wait_idle 100
+expect not_offered "Question one?"
+expect offered "Question two?"
+expect offered "Question five?"
+expect verb ChoiceUp mode visible
+expect verb ChoiceUp rect "[0, 146, 7, 3]"      # "^", beside the first row
+click_verb ChoiceDown
+wait_idle 100
+click_verb ChoiceDown
+wait_idle 100
+expect offered "Just once?"
+expect offered "Bye."
+expect verb ChoiceDown mode hidden              # the last line shows: no further
+
+# A line picked from a scrolled list is the line clicked.
+choose "Just once?"
+wait_idle 1000
+expect said "Only once."
+# Then the lines show from the first again; the one said once is gone.
+expect offered "Question one?"
+expect verb ChoiceUp mode hidden
+click_verb ChoiceDown
+wait_idle 100
+click_verb ChoiceDown
+wait_idle 100
+expect verb ChoiceDown mode hidden              # six lines now: two clicks reach the last
+expect offered "Bye."
+expect not_offered "Just once?"
+
+# choose scrolls back to a line that is out of sight.
+choose "Question one?"
+wait_idle 1000
+expect said "Answer one."
+choose "Bye."
+wait_idle 1000
+expect verb Give mode visible                   # the verbs are back
+expect verb ChoiceDown mode hidden

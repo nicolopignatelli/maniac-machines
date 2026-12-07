@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The compact interface with an inventory: where VerbRow puts the verbs and
+# the slots, the row scrolling by its arrows, items used through it.
+# Run alone: tools/test verb-row
+
+wait_idle 300
+# Under the 144 rows of the room: the sentence line, the verbs 11 rows
+# lower, and the inventory's slots (40 by 24) under them, their arrows at
+# either end.
+expect game screen.main_h 144
+expect verb WalkTo rect "[24, 157, 56, 8]"
+expect verb LookAt rect.1 157
+expect verb PickUp rect.1 157
+expect verb Use rect.1 157
+expect verb InvSlot0 rect "[16, 170, 24, 16]"   # the shell's icon, 24 by 16
+expect verb 52 rect "[176, 170, 24, 16]"        # InvSlot4: the bottle, the fifth thing carried
+expect verb 52 mode visible
+expect verb 53 mode hidden                      # InvSlot5: nothing more yet
+expect verb InvUp mode hidden
+expect verb InvDown mode hidden
+
+# Picking up the rope fills the sixth slot; the bucket makes seven things,
+# one more than the row shows, and the arrow on the right appears.
+click_verb PickUp
+click_object rope
+wait_idle 1000
+expect has rope
+expect verb 53 mode visible
+expect verb 53 rect.0 216
+expect verb InvDown mode hidden
+click_verb PickUp
+click_object bucket
+wait_idle 1000
+expect has bucket
+expect verb InvDown mode visible
+expect verb InvDown rect "[260, 170, 7, 8]"     # ">", drawn from its first column of ink
+expect verb InvUp mode hidden
+
+# The arrow moves the row on by a whole row: the bucket, alone; the arrow
+# on the left brings the first six back.
+click_verb InvDown
+wait_until 10 verb 49 mode hidden               # InvSlot1
+expect verb InvSlot0 mode visible
+expect verb InvUp mode visible
+expect verb InvUp rect "[4, 170, 7, 8]"         # "<"
+expect verb InvDown mode hidden
+click_verb LookAt
+click_object bucket
+wait_idle 1000
+expect said "A red bucket."
+click_verb InvUp
+wait_until 10 verb 53 mode visible
+expect verb InvUp mode hidden
+expect verb InvDown mode visible
+
+# Use waits for a second thing: the rope with the boat.
+click_verb Use
+click_object rope
+wait_until 10 verb SentenceLine name "Use the rope with"
+click_object boat
+wait_idle 1000
+expect said "The boat won't drift off now."

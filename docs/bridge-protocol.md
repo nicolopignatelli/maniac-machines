@@ -405,6 +405,7 @@ click_object key       # object symbol, shown name ("the key") or number
 wait_idle
 expect has key
 expect said "a rusty key"     # speech, case-insensitive substring
+expect not_said "Bye"         # nobody said anything containing this (so far)
 expect printed "THE END"      # text drawn onto the screen
 expect state door 1           # object state: a number, or a story's state name (open)
 expect room Hall              # rooms, variables, objects... by name or number
@@ -426,7 +427,9 @@ expect object can class_names has ClassUntouchable   # has, lacks: in a list
 mark sky 0 0 320 40           # remember what a rectangle shows (add `room` for room coordinates)...
 expect changed sky            # ...and compare later (or: expect unchanged sky)
 save before-door              # a named save of this build; load before-door goes back
-choose "Who are you?"         # click the visible verb showing this text: a dialogue line
+choose "Who are you?"         # click the visible verb showing this text: a dialogue line (scrolled to)
+click_object captain right    # the right mouse button: the thing's own verb
+key esc                       # skip a cutscene
 expect offered "Bye."         # a visible verb shows this text (expect not_offered: none does)
 wait_until 600 object door state 1    # run frames until it holds (at most 600)
 expect warned "not in room"   # an engine warning; any other one fails the playtest
@@ -449,7 +452,7 @@ screenshot
 
 * `#` starts a comment at the beginning of a word, outside quotes, so
   `expect said "Item #3"` works.
-* `said`, `printed`, `played`, `ended`, `stopped` and `voiced` look at everything said,
+* `said`, `not_said`, `printed`, `played`, `ended`, `stopped` and `voiced` look at everything said,
   printed or played since the playtest began, so an earlier line can satisfy
   a later expectation; check soon after the step that causes it.
 * `var` and `bitvar` compare for equality; the field checks (`actor`, `verb`,
@@ -467,7 +470,10 @@ screenshot
   half-built sentence, so approach before picking the verb.
 * `choose`, `offered` and `not_offered` compare a verb's text as drawn,
   ignoring case and surrounding spaces; hidden verbs never count (dialogue
-  lines put away keep their text).
+  lines put away keep their text). When no line shows the text and the
+  standard library's dialogue arrows (`ChoiceUp`, `ChoiceDown`) do, `choose`
+  clicks them as a player would, back to the first line and then on, until
+  one does.
 
 `maniac play` exits 0 if all expectations hold, 1 on failure, 2 if the engine
 crashed (`--keep-going` reports every failure instead of stopping at the

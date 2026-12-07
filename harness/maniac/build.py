@@ -172,7 +172,15 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
     compiled = None
     if story.is_file():
         try:
-            compiled = compile_story(story_model.load(story), out_dir)
+            game = story_model.load(story)
+        except StoryError as e:
+            raise BuildError("story", [], str(e)) from None
+        # The story's checks measure the interface's text with its font.
+        if not (out_dir / f"{game.font}.char").is_file():
+            _run("char", charset_command(game.font, [out_dir, game_dir]), out_dir)
+            res.steps.append(f"char {game.font}")
+        try:
+            compiled = compile_story(game, out_dir)
         except StoryError as e:
             raise BuildError("story", [], str(e)) from None
         sources = compiled.sources + sources

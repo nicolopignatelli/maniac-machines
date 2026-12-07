@@ -75,6 +75,8 @@ room Lib {
     // floor doesn't, so then the line stays blank.
     script showSentence() {
         if(libMode != MODE_PLAY) return;
+        if(sntcPrep) showRightVerb(0);
+        else showRightVerb(hoverObj);
         setCurrentVerb(SentenceLine);
         if(sntcPrep) {
             sntcObjB = hoverObj;
@@ -122,6 +124,32 @@ room Lib {
                 showSentence();
             }
             breakScript();
+        }
+    }
+
+    // Show in the highlight colour the verb a right click on `obj` would use
+    // (none for 0, or while a two-object sentence waits for its second),
+    // and the one shown before in its own colour again. Only verbs with a
+    // button show; they are redrawn only while the interface is up.
+    script showRightVerb(int obj) {
+        int vrb;
+        vrb = 0;
+        if(obj) {
+            Story::rightVerb(obj);
+            vrb = libResult;
+            if(vrb < FIRST_BUTTON) vrb = 0;
+        }
+        if(vrb == rightShown) return;
+        if(rightShown) {
+            setCurrentVerb(rightShown);
+            setVerbColor(VERB_COLOR);
+            if(libMode == MODE_PLAY) redrawVerb();
+        }
+        rightShown = vrb;
+        if(vrb) {
+            setCurrentVerb(vrb);
+            setVerbColor(RIGHT_COLOR);
+            redrawVerb();
         }
     }
 
@@ -185,14 +213,37 @@ room Lib {
         resetSentence();
     }
 
+    // A right click on a thing: the verb the story gives it for that
+    // (Story::rightVerb), in place of whatever sentence was being made.
+    script rightClick(int obj) {
+        Story::rightVerb(obj);
+        sntcVerb = libResult;
+        sntcPrep = 0;
+        sntcObjB = 0;
+        stopSentence();
+        clickObject(obj);
+    }
+
     // Called by the engine for every click: area 1 is a verb (cmd is its
-    // number, also when its key was pressed), area 2 the room, area 4 a key.
+    // number, also when its key was pressed), area 2 the room, area 4 a
+    // key; btn is 1 for the left button (and keys), 2 for the right. A
+    // right click on a thing uses its right-click verb (rightClick); on
+    // anything else it does what the left button does.
     script inputHandler(int area, int cmd, int btn) {
         int obj;
         if(libMode == MODE_OVER) return;
         if(libMode == MODE_DIALOGUE) {
-            if(area == 1 && cmd >= Choice0 && cmd < Choice0 + numChoices)
+            if(area != 1) return;
+            if(cmd >= Choice0 && cmd < Choice0 + CHOICE_LINES && cmd - Choice0 < numChoices - choiceOffset) {
                 chosenLine = choiceIds[cmd - Choice0];
+                choiceOffset = 0;
+            } else if(cmd == ChoiceUp && choiceOffset > 0) {
+                choiceOffset--;
+                chosenLine = -1;        // offer the lines again, one further back
+            } else if(cmd == ChoiceDown && choiceOffset + CHOICE_LINES < numChoices) {
+                choiceOffset++;
+                chosenLine = -1;
+            }
             return;
         }
         if(area == 1) {
@@ -213,6 +264,10 @@ room Lib {
             if(cmd >= InvSlot0 && cmd < InvSlot0 + INV_SLOTS) {
                 obj = findInventory(VAR_EGO, cmd - InvSlot0 + 1 + invOffset);
                 unless(obj) return;
+                if(btn == 2) {
+                    rightClick(obj);
+                    return;
+                }
                 if(sntcVerb == WalkTo && !sntcPrep) {
                     if(INV_VERB == 0) return;
                     sntcVerb = INV_VERB;
@@ -230,7 +285,8 @@ room Lib {
             if(obj == VAR_EGO) obj = 0;
         }
         if(obj) {
-            clickObject(obj);
+            if(btn == 2) rightClick(obj);
+            else clickObject(obj);
             return;
         }
         resetSentence();
@@ -274,30 +330,57 @@ room Lib {
     // -- dialogue ---------------------------------------------------------------
     // The story's dialogue scripts call beginDialogue, then for each line
     // they offer: offer(id) and setVerbName("the line"); then showChoices,
-    // and wait while chosenLine is 0.
+    // and wait while chosenLine is 0. A node may offer more lines than the
+    // interface shows (CHOICE_LINES): those from choiceOffset on show, and
+    // arrows scroll them a line at a time; a click on one sets chosenLine
+    // to -1, and the dialogue script offers its lines again.
 
     script beginDialogue() {
+        showRightVerb(0);
         showInterface(0);
         libMode = MODE_DIALOGUE;
         hoverObj = 0;
+        choiceOffset = 0;
     }
 
     script offer(int id) {
-        if(numChoices >= CHOICE_LINES) return;
-        choiceIds[numChoices] = id;
-        setCurrentVerb(Choice0 + numChoices);
+        int slot;
+        slot = numChoices - choiceOffset;
         numChoices++;
+        if(slot < 0 || slot >= CHOICE_LINES) {
+            setCurrentVerb(ChoiceAway);
+            return;
+        }
+        choiceIds[slot] = id;
+        setCurrentVerb(Choice0 + slot);
     }
 
     script showChoices() {
-        int i;
+        int i, last;
         chosenLine = 0;
+        // Fewer lines than before (one said once, say): scroll back as far
+        // as the last ones fill the lines, and have them offered again.
+        last = numChoices - CHOICE_LINES;
+        if(last < 0) last = 0;
+        if(choiceOffset > last) {
+            choiceOffset = last;
+            chosenLine = -1;
+            return;
+        }
         for(i = 0 ; i < CHOICE_LINES ; i++) {
             setCurrentVerb(Choice0 + i);
-            if(i < numChoices) setVerbOn();
+            if(i < numChoices - choiceOffset) setVerbOn();
             else setVerbOff();
             redrawVerb();
         }
+        setCurrentVerb(ChoiceUp);
+        if(choiceOffset > 0) setVerbOn();
+        else setVerbOff();
+        redrawVerb();
+        setCurrentVerb(ChoiceDown);
+        if(choiceOffset < last) setVerbOn();
+        else setVerbOff();
+        redrawVerb();
     }
 
     // Put the offered lines away (after one was picked).
@@ -308,6 +391,12 @@ room Lib {
             setVerbOff();
             redrawVerb();
         }
+        setCurrentVerb(ChoiceUp);
+        setVerbOff();
+        redrawVerb();
+        setCurrentVerb(ChoiceDown);
+        setVerbOff();
+        redrawVerb();
         numChoices = 0;
     }
 
@@ -370,6 +459,31 @@ room Lib {
         cameraFollowActor(act);
     }
 
+    // Where panTo(x, ...) leaves the camera, at once: at x (within the
+    // room's edges), following nobody. For skipped cutscenes.
+    script cameraAt(int x) {
+        if(x < VAR_CAMERA_MIN_X) x = VAR_CAMERA_MIN_X;
+        if(x > VAR_CAMERA_MAX_X) x = VAR_CAMERA_MAX_X;
+        setCameraAt(x);
+        panCameraTo(x);
+    }
+
+    // -- skipped cutscenes ------------------------------------------------------------
+
+    // Put `act` where walking to the actor `target` leaves them: beside
+    // them, on the side `act` comes from, as far off as the engine walks
+    // (o6_walkActorToObj: one and a half times target's width, scaled).
+    script besideActor(int act, int target) {
+        int x, dist;
+        if(getActorRoom(act) != VAR_ROOM || getActorRoom(target) != VAR_ROOM) return;
+        dist = getActorXScale(target) * getActorWidth(target) / 255;
+        dist += dist / 2;
+        x = getObjectX(target);
+        if(x < getObjectX(act)) x += dist;
+        else x -= dist;
+        putActorAt(act, x, getObjectY(target), VAR_ROOM);
+    }
+
     // -- fades ---------------------------------------------------------------------
     // The screen's brightness, by channel: 255 is full, 0 black. Fades scale
     // all 256 colours of the room's palette, so the interface and text fade
@@ -428,6 +542,7 @@ room Lib {
     // The game is over: the interface goes away and clicks do nothing more
     // (the game still counts as waiting for the player, who can only quit).
     script endGame() {
+        showRightVerb(0);
         theEnd = 1;
         hideChoices();
         showInterface(0);

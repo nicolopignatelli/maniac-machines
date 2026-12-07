@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import shutil
 import struct
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
@@ -155,9 +156,8 @@ def make_charset(path: str | Path, font: str | Path, px: int, style: str = "outl
     grow = {"plain": 0, "outline": 2, "shadow": 1}[style]
     height = top - bottom + grow + line_gap
     bpp = 1 if style == "plain" else 2
-    num = max(glyphs) + 1
 
-    blobs: dict[int, bytes] = {}
+    placed: dict[int, tuple[int, int, int, list[list[int]]]] = {}
     for code, (advance, left, gtop, rows) in glyphs.items():
         rows, dx, _ = _decorate(rows, style)
         x = left + dx
@@ -166,15 +166,28 @@ def make_charset(path: str | Path, font: str | Path, px: int, style: str = "outl
         y = top - gtop if rows else 0
         gw = len(rows[0]) if rows else 0
         w = max(advance - x, gw)  # SCUMM advances by x + w
+        placed[code] = (x, y, w, [r + [0] * (w - gw) for r in rows])
+    path = write_charset(path, placed, height, bpp, outline_color)
+    # Keep the font's license with the game: the glyphs end up in its data files.
+    license_file = fpath.with_suffix(".OFL.txt")
+    if license_file.is_file():
+        shutil.copy2(license_file, path.parent / license_file.name)
+    return path
+
+
+def write_charset(path: str | Path, glyphs: dict[int, tuple[int, int, int, list[list[int]]]], height: int,
+                  bpp: int = 2, outline_color: int = 0) -> Path:
+    """Write a SCUMM v6 charset: for each byte value, (x, y, width, rows),
+    rows being `width` pixel values each (0 transparent, 1 the text colour,
+    2 the outline); `height` is the line height."""
+    blobs: dict[int, bytes] = {}
+    for code, (x, y, w, rows) in glyphs.items():
         h = len(rows)
         if not (-128 <= x < 128 and -128 <= y < 128 and w < 256 and h < 256):
             raise ValueError(f"glyph {code} is too large for a SCUMM charset")
-        bits = []
-        for r in rows:
-            bits.extend(r + [0] * (w - gw))
         packed = bytearray()
         acc, used = 0, 0
-        for v in bits:
+        for v in (v for r in rows for v in r):
             acc = (acc << bpp) | v
             used += bpp
             if used == 8:
@@ -183,7 +196,7 @@ def make_charset(path: str | Path, font: str | Path, px: int, style: str = "outl
         if used:
             packed.append(acc << (8 - used))
         blobs[code] = struct.pack("<BBbb", w, h, x, y) + bytes(packed)
-
+    num = max(glyphs) + 1
     table, body, off = b"", b"", 4 + num * 4
     for code in range(num):
         if code in blobs:
@@ -200,8 +213,50 @@ def make_charset(path: str | Path, font: str | Path, px: int, style: str = "outl
     out = b"CHAR" + struct.pack(">I", 8 + size) + struct.pack("<IH", size - 15, 0x0363) + colors + data
     path = Path(path)
     path.write_bytes(out)
-    # Keep the font's license with the game: the glyphs end up in its data files.
-    license_file = fpath.with_suffix(".OFL.txt")
-    if license_file.is_file():
-        shutil.copy2(license_file, path.parent / license_file.name)
     return path
+
+
+@dataclass(frozen=True)
+class Glyph:
+    x: int          # offsets from the pen, as drawn
+    y: int
+    width: int
+    height: int
+
+
+@dataclass
+class Charset:
+    """A SCUMM v6 charset's measures, as the engine reads them."""
+    height: int                                  # the line height
+    glyphs: dict[int, Glyph] = field(default_factory=dict)
+
+    def width(self, text: str) -> int:
+        """How wide `text` is drawn on its own (a verb, a line), as the
+        engine ends its rectangle: each glyph advances the pen by its x
+        offset and its width, except the first, whose x offset the engine
+        ignores (ScummEngine::drawString sets _disableOffsX). A byte the
+        charset has no glyph for draws nothing and takes no room."""
+        glyphs = [self.glyphs[c] for c in text.encode("latin-1", "replace") if c in self.glyphs]
+        return sum(g.x + g.width for g in glyphs) - (glyphs[0].x if glyphs else 0)
+
+    def bottom(self, text: str) -> int:
+        """The lowest row `text` draws, from its top: where the engine ends
+        the text's rectangle."""
+        return max((self.glyphs[c].y + self.glyphs[c].height
+                    for c in text.encode("latin-1", "replace") if c in self.glyphs), default=0)
+
+
+def read_charset(path: str | Path) -> Charset:
+    """Read the measures of a charset written by make_charset or ScummC's char."""
+    data = Path(path).read_bytes()
+    if data[:4] != b"CHAR":
+        raise ValueError(f"{path}: not a SCUMM charset (no CHAR block)")
+    base = 8 + 4 + 2 + 15              # block header, size, version, colour map
+    _bpp, height, num = struct.unpack_from("<BBH", data, base)
+    cs = Charset(height)
+    for code in range(num):
+        off = struct.unpack_from("<I", data, base + 4 + code * 4)[0]
+        if off:
+            w, h, x, y = struct.unpack_from("<BBbb", data, base + off)
+            cs.glyphs[code] = Glyph(x, y, w, h)
+    return cs

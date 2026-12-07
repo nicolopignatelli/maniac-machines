@@ -24,6 +24,8 @@ from .session import Session
 from .symbols import Symbols
 
 SHOT_SCALE = 3
+# choose scrolls the dialogue lines at most this many lines each way.
+SCROLL_LIMIT = 64
 # approach clicks this far in from the screen's edge (and up to EDGE_SEARCH
 # further in, past anything clickable there). A walk there scrolls the room
 # about half a screen, so it gives up after two walks per screen of room width
@@ -73,11 +75,33 @@ class Driver:
         return self.game.command(shlex.join(toks))
 
     def choose(self, text: str) -> dict:
-        shown = self.game.shown_verbs(text)
+        """Click the dialogue line showing `text`; when it isn't among the
+        lines shown, scroll them first (see scroll_to_line)."""
+        shown = self.game.shown_verbs(text) or self.scroll_to_line(text)
         if not shown:
             offered = [v["name"] for v in self.game.state()["verbs"] if v["mode"] == "visible" and v["name"]]
             raise BridgeError(f"no visible line {text!r}; on screen: {offered}")
         return self.game.command(f"click_verb {shown[0]['id']}")
+
+    def scroll_to_line(self, text: str) -> list[dict]:
+        """Scroll the dialogue lines with the standard library's arrows
+        (ChoiceUp, ChoiceDown) as a player would, a click at a time, back
+        to the first line, then on until one shows `text`. -> the verbs
+        showing it, [] when none does (or the game has no such arrows)."""
+        try:
+            arrows = [self.game.verb_id("ChoiceUp"), self.game.verb_id("ChoiceDown")]
+        except BridgeError:
+            return []
+        for arrow in arrows:
+            for _ in range(SCROLL_LIMIT):
+                if self.game.find("verb", str(arrow))["mode"] != "visible":
+                    break
+                self.game.command(f"click_verb {arrow}")
+                self.game.command("wait_idle 100")
+                shown = self.game.shown_verbs(text)
+                if shown:
+                    return shown
+        return []
 
     def approach(self, ref: str) -> dict:
         """Walk the player toward an object or actor of the room until it is

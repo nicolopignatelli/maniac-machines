@@ -1,12 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""maniac.charset.make_charset: SCUMM charsets rendered from TrueType fonts."""
+"""maniac.charset: SCUMM charsets rendered from TrueType fonts, and measured."""
 
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
-from maniac.charset import FONTS, cmap_codepoints, font_path, make_charset
+from maniac import charset as charsets
+from maniac.charset import FONTS, cmap_codepoints, font_path, make_charset, write_charset
 from maniac.toolchain import TOOLCHAIN
 from scumm_formats import read_charset
 
@@ -74,6 +75,24 @@ class CharsetTest(unittest.TestCase):
         self.make()
         self.assertTrue((self.dir / f"{FONT}.OFL.txt").is_file())
 
+    def test_measures_agree_with_the_decoder(self):
+        # maniac.charset.read_charset measures what make_charset and ScummC's
+        # `char` write as the independent decoder reads it.
+        ref_path = self.dir / "ref.char"
+        subprocess.run([str(TOOLCHAIN / "bin" / "char"), "-ochar", str(ref_path),
+                        "-font", str(font_path(FONT)), "-ch", str(8 * 64), "-hdpi", "72", "-vdpi", "72"],
+                       check=True, capture_output=True)
+        ours = make_charset(self.dir / "o.char", FONT, 8, style="outline")
+        for path in (ref_path, ours):
+            decoded, measured = read_charset(path), charsets.read_charset(path)
+            self.assertEqual(measured.height, decoded.height)
+            self.assertEqual(set(measured.glyphs), set(decoded.glyphs))
+            space = decoded.glyphs[32]
+            for code, g in decoded.glyphs.items():
+                self.assertEqual(measured.width(chr(code)), g.w)                    # drawn first
+                self.assertEqual(measured.width(" " + chr(code)), space.w + g.advance)
+                self.assertEqual(measured.bottom(chr(code)), g.y + g.h)
+
     def test_unknown_style_is_rejected(self):
         with self.assertRaises(ValueError):
             self.make(style="glow")
@@ -81,6 +100,25 @@ class CharsetTest(unittest.TestCase):
     def test_unknown_font_is_reported(self):
         with self.assertRaises(FileNotFoundError):
             font_path("no-such-font")
+
+
+class MeasureTest(unittest.TestCase):
+    def test_text_is_measured_as_the_engine_draws_it(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "m.char"
+            # "A" 5 wide from the pen, "j" 3 wide drawn 1 left and 2 below
+            # the others, a space 4 wide with nothing drawn.
+            write_charset(path, {65: (0, 0, 5, [[1] * 5] * 7), 106: (-1, 2, 3, [[1] * 3] * 8),
+                                 32: (0, 0, 4, [])}, 10, bpp=1)
+            cs = charsets.read_charset(path)
+        self.assertEqual(cs.height, 10)
+        self.assertEqual(cs.width("A"), 5)
+        self.assertEqual(cs.width("Aj A"), 5 + 2 + 4 + 5)    # each advances by x + width
+        self.assertEqual(cs.width("jA"), 3 + 5)              # but the first, drawn at the pen
+        self.assertEqual(cs.width("A?"), 5)                  # no glyph: nothing drawn, no room taken
+        self.assertEqual(cs.bottom("A"), 7)
+        self.assertEqual(cs.bottom("Aj"), 10)
+        self.assertEqual(cs.bottom(" "), 0)
 
 
 if __name__ == "__main__":

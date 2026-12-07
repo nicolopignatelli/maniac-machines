@@ -21,14 +21,14 @@ done, and say where (a fixture, a module).
   MuseScore General SoundFont, chosen per game (`Game(..., music="gm")`,
   default `"adlib"`, written to `game.json`) and per session (`maniac
   start --music`); the bridge reports the `music_driver` the engine picked.
-  Pinned in the Greenhouse fixture.
+  Pinned in the `music` fixture.
 * ~~**Voice with lip sync**~~: `voice=Voice(...)` on actors, recordings
   in the game's `voices/` (named by `tools/maniac voices`), eSpeak NG for
   the lines without one (`maniac.voice`); the build writes the voices and
   their mouth times into the SOU file, and the engine moves the speaker's
   mouth (`talkStart`/`talkStop`). The bridge reports the `voice` playing,
   voice events and each actor's `anim`, and drives the speech clock in
-  stepped sessions. Pinned in the Greenhouse fixture.
+  stepped sessions. Pinned in the `voices` fixture.
 
 ## 2. Scenes
 
@@ -39,7 +39,7 @@ done, and say where (a fixture, a module).
   `approach` walks toward what is off screen. Settled the coordinates: the
   scene and the story in room coordinates, what is on screen in screen
   coordinates (docs/bridge-protocol.md#coordinates). It needed no change to
-  the scene format. Pinned in the Greenhouse fixture.
+  the scene format. Pinned in the `scrolling` fixture.
 
 One revision of the scene contract (scene format 2): each of these adds to
 what `assets.py` declares in a `Scene`, so they went together and the
@@ -48,15 +48,14 @@ format changed once:
 * ~~**Actor scaling**~~: a walkbox's `scale` is a size or a `Scale` (a size
   by row) in one of the room's 4 scale slots; the build checks that sizes
   stay in range within a box and agree where boxes meet. Pinned in the
-  Greenhouse fixture (the path to the pond).
+  `scaling` fixture.
 * ~~**Colour cycling**~~: `Palette.cycle` and `Scene.cycle` (a range, a
   delay, a direction); the story starts and stops them (`room.cycle`,
   `start`, `stop`, `is_running`), keeping them stopped across visits. The
   bridge reports each cycle's steps (protocol 7, from an engine observer
   patch); `expect cycle` in playtests. A light can't fall on cycling
   colours: the engine doesn't redraw it when they move (pinned in the
-  `light` fixture). Pinned in the Greenhouse fixture (the pond and the
-  shed's lamp).
+  `light` fixture). Pinned in the `cycles` fixture.
 
 ## 3. Transitions
 
@@ -71,23 +70,35 @@ format changed once:
   playtests. Found on the way: box wipes asserted on a room view lower than
   200 (patched), and the engine doesn't load a colour with every channel 252
   or more past entry 15 (Palette and the scene build refuse it). Pinned in
-  the Greenhouse fixture. Not offered: the transition speed
+  the `transitions` fixture. Not offered: the transition speed
   (`VAR_FADE_DELAY`), dimming the room but not the interface.
 
 ## 4. Story layer
 
 Self-contained additions to the interface; nothing else depends on them:
 
-* Catch overlapping interface labels at build time, measuring text widths
-  from the charset.
-* A right-click alternative verb (Look at, Talk to, Open by default).
-* Scrolling for dialogue nodes with more lines than the interface shows.
-* **Skippable cutscenes.** Esc does nothing today: the compiler emits
-  ScummC's `cutscene` without the `try { } override { }` the engine jumps
-  to. Skipping must still leave the game as the whole cutscene would (states
-  set, items given, actors placed, the camera where `pan_to`/`follow` leave
-  it), so the override has to apply what the skipped actions change.
-* A test game using the compact verb row (`VerbRow`) with an inventory.
+* ~~Catch overlapping interface labels at build time~~: the build measures
+  every label with the game's charset as the engine does
+  (`maniac.charset.read_charset`; the engine ignores the first letter's x
+  offset) and fails on labels that overlap or run off the screen: verbs,
+  the sentence line at its longest, inventory slots and arrows, dialogue
+  lines and their arrows. Pinned in the `verb-row` fixture (`check.py`
+  compares every label drawn with the measure).
+* ~~A right-click alternative verb~~: `thing.right_click(verb)`, else Talk
+  to, Walk to (exits), Pick up (items lying), Open (objects that open) or
+  Look at; the verb shows highlighted under the pointer (`Colors.right`).
+  Pinned in the `right-click` fixture.
+* ~~Scrolling for dialogue nodes~~: a node offers any number of lines;
+  arrows beside the rows scroll them a line at a time (`Layout.line_arrows`),
+  and `choose` scrolls to a line. Pinned in the `dialogue-scroll` fixture.
+* ~~Skippable cutscenes~~: Esc skips the rest of a cutscene, and the
+  override does at once what the actions from there on would still have
+  done (each action numbered; a condition passed keeps its branch). A
+  cutscene can't hold `talk` or another cutscene. `expect not_said` in
+  playtests. Pinned in the `cutscenes` fixture (skipped at six points,
+  compared with playing it through).
+* ~~A test game using the compact verb row with an inventory~~: the
+  `verb-row` fixture.
 
 ## 5. Solvability
 
@@ -97,6 +108,10 @@ Self-contained additions to the interface; nothing else depends on them:
   to explore branches.
 
 ## Done
+
+* ~~One fixture per feature~~: Greenhouse split into `scrolling`, `voices`,
+  `scaling`, `cycles`, `transitions` and `music`; it keeps the puzzle across
+  rooms and saves (tests/README.md#what-goes-where).
 
 * ~~Harness primitives~~: `region` (many pixels at once: layers, tinted,
   colours, brightness, a digest; `mark` and `expect changed` in playtests),

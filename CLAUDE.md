@@ -45,8 +45,10 @@ tools/linux tools/bootstrap|tools/test   # the same on Linux, in Docker (own too
   in the harness: extend the bridge. Screenshots remain for judging the art.
   Sound likewise: `sounds`, sound events and `audio` (see
   docs/bridge-protocol.md#what-is-heard); recordings are for the ear.
-* Toolkit changes come with tests (tests/README.md): unit tests for logic and
-  file formats, a fixture playtest for behaviour across the whole pipeline.
+* Toolkit changes come with tests (tests/README.md#what-goes-where): unit
+  tests for logic and file formats, a fixture playtest for behaviour across
+  the whole pipeline, in a small fixture of the feature's own rather than
+  in Knock Knock or Greenhouse.
 * Games are user data and live outside the repository (`games/` in the
   checkout is git-ignored); fixture games for tests live in `tests/fixtures/`.
 * Every source file carries a GPL-3.0-or-later SPDX header.

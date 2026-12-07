@@ -18,6 +18,9 @@
 // hidden verbs whose names are prepositions ("with", "to") from PREP_VERBS.
 verb WalkTo @ 1;
 verb SentenceLine @ 40, InvUp @ 41, InvDown @ 42;
+// Scrolling the dialogue lines; ChoiceAway is never shown: an offered line
+// outside the lines shown is named on it.
+verb ChoiceUp @ 43, ChoiceDown @ 44, ChoiceAway @ 45;
 verb InvSlot0 @ 48, InvSlot1 @ 49, InvSlot2 @ 50, InvSlot3 @ 51,
      InvSlot4 @ 52, InvSlot5 @ 53, InvSlot6 @ 54, InvSlot7 @ 55,
      InvSlot8 @ 56, InvSlot9 @ 57, InvSlot10 @ 58, InvSlot11 @ 59,
@@ -34,15 +37,18 @@ verb Choice0 @ 64, Choice1 @ 65, Choice2 @ 66, Choice3 @ 67,
 // preposition between them (0 while there is no second object to pick).
 int sntcVerb, sntcObjA, sntcObjB, sntcPrep;
 int hoverObj;       // what is under the pointer: object, actor or item
+int rightShown;     // the verb shown highlighted: what a right click on hoverObj does (0: none)
 int invOffset;      // the first inventory item shown, counting from 0
 int libMode;        // MODE_*
 int libResult;      // what a hook (Story::needsTarget, ...) answers
-int numChoices;     // the dialogue lines offered so far
+int numChoices;     // the dialogue lines offered so far, shown or not
+int choiceOffset;   // the first offered line shown, counting from 0 (scrolling)
 int chosenLine;     // the id of the line picked, 0 while waiting
 int* choiceIds;     // the id of each dialogue line offered
 bit theEnd;         // the game is over
 int fadeR, fadeG, fadeB;  // the screen's brightness by channel, 255 full (Lib::fade)
 bit leavingRoom;    // the player is on their way out of the room shown (go_to)
+int cutStep;        // the action a cutscene is at: where a skip (Esc) takes over (story code)
 
 room Lib {
     script start();
@@ -59,6 +65,8 @@ room Lib {
     script cameraOn(int act);
     script panTo(int x, int speed);
     script follow(int act, int speed);
+    script cameraAt(int x);
+    script besideActor(int act, int target);
     script fade(int r, int g, int b, int frames);
     // The engine's hooks, and helpers: not for stories to call.
     script inputHandler(int area, int cmd, int btn);
@@ -67,6 +75,8 @@ room Lib {
     script cutsceneEnd(int type);
     script watchPointer();
     script clickObject(int obj);
+    script rightClick(int obj);
+    script showRightVerb(int obj);
     script applyFade();
     script enterRoom();
 }
@@ -87,6 +97,8 @@ room Story {
     script actorVerb(int vrb, int act, int objB);
     // What the player says when nothing handles a sentence.
     script defaultReply(int vrb, int objA, int objB);
+    // libResult = the verb a right click on `obj` uses.
+    script rightVerb(int obj);
 }
 
 // The room holding the objects the player can carry: story.sch defines

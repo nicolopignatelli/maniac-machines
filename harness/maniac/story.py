@@ -148,6 +148,7 @@ class Colors:
     sentence: int = 11     # the sentence line
     line: int = 7          # a dialogue line
     arrows: int = 7        # inventory arrows
+    right: int = 15        # the verb a right click would use, on what the pointer is on
 
 
 @dataclass
@@ -170,6 +171,15 @@ class Layout:
     lines: list[tuple[int, int]]          # dialogue lines, left ends
     colors: Colors
     arrow_labels: tuple[str, str] = ("^", "v")   # scroll the inventory back, forward
+    # Scroll the dialogue lines back, forward (when a node offers more than
+    # the lines shown): by default left of the first and the last line.
+    line_arrows: tuple[tuple[int, int], tuple[int, int]] | None = None
+    line_arrow_labels: tuple[str, str] = ("^", "v")
+
+    def __post_init__(self):
+        shown = self.lines[:8]
+        if self.line_arrows is None and shown:
+            self.line_arrows = ((max(shown[0][0] - 8, 0), shown[0][1]), (max(shown[-1][0] - 8, 0), shown[-1][1]))
 
 
 class Interface:
@@ -269,6 +279,17 @@ class Thing:
         self.name = _ident(self.kind, name, where, symbol=True)
         self.label = _text(f"{self.kind} label", label, where)
         self.handlers: list[Handler] = []
+        self.right: Verb | None = None
+        self.right_where: str | None = None
+
+    def right_click(self, verb: Verb) -> Thing:
+        """The verb a right click on this thing uses, in place of the one
+        the library picks (see Compiler.right_verb)."""
+        where = _where()
+        if not isinstance(verb, Verb):
+            raise StoryError(f"{self.name}.right_click: {verb!r} is not a verb", where)
+        self.right, self.right_where = verb, where
+        return self
 
     def on(self, verb: Verb, *args) -> Thing:
         """What happens on `verb`: `door.on(LOOK_AT, say(...))`. A thing
@@ -1386,7 +1407,7 @@ def describe(game: Game) -> str:
                    + ("; counters: " + ", ".join(c.name for c in game.counters) if game.counters else ""))
 
     def handlers(thing: Thing, ind: str) -> list[str]:
-        lines = []
+        lines = [f"{ind}right click: {thing.right.label}"] if thing.right else []
         for h in thing.handlers:
             what = h.verb.label + (f" {h.verb.prep} {h.target.name}" if h.target else "")
             lines.append(f"{ind}{what}: " + "; ".join(_act(a) for a in h.actions))

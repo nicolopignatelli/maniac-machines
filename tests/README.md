@@ -50,18 +50,41 @@ Each directory in `fixtures/` with a `playtest.txt` is a test:
 
 | Fixture | Covers |
 |---|---|
-| `knock-knock` | The toolkit's own pipeline from a story: `maniac build`, the story compiler and standard library with the one-row interface, a scene with generated art, costumes, walkboxes, z-planes and a light, charsets, symbol and state names, the sentence line, object states, cutscenes, speech and printed text, the end of the game, what is on screen (actor draws and poses, pixels, text) and what is heard (sound effects made with `maniac.assets.sound`, played, waited for and stopped; a tune made with `maniac.assets.music` looping in the street under them; their levels frame by frame; `check.py` records the knock in two runs and compares them). Also the worked example in `docs/making-games.md`. |
-| `greenhouse` | The rest of a story: the classic verb grid, an inventory (items carried, lying in a room, given by actions), two-object verbs, a dialogue graph, two rooms with exits, conditions, a game action in ScummC; clicking inventory items and picking dialogue lines from playtests; a tune per room on General MIDI (`music="gm"`), switching at the door and back after loading a save; a garden wider than the screen: the camera following the player and stopping at the room's edges, a cutscene panning to the gardener and back, `approach`, regions in room coordinates, the camera after loading a save; voices: both actors speak (eSpeak NG), the gardener's "Here." from a recording assets.py makes, his mouth pinned frame by frame; depth and colour: the player smaller up a scaled path, the pond's water cycling, the shed's lamp cycling backward, stopped and started by a switch and staying off across visits and saves; transitions and fades: rooms coming by an iris (step by step, `during`), the garden pushing the shed out without the player in both, the shed dimming with its lamp off and the level carried into the garden, a sunset by dissolves and a tint, saves coming back at full brightness. |
+| `knock-knock` | The toolkit's own pipeline from a story, and the worked example in `docs/making-games.md`: `maniac build`, the story compiler and standard library with the one-row interface (no items), a scene with generated art, costumes, walkboxes, z-planes and a light, charsets, symbol and state names, the sentence line, object states, cutscenes, speech and printed text, the end of the game, what is on screen (actor draws and poses, pixels, text) and what is heard (sound effects made with `maniac.assets.sound`, played, waited for and stopped; a tune made with `maniac.assets.music` looping on AdLib under them; their levels frame by frame; `check.py` records the knock in two runs and compares them). |
+| `greenhouse` | A puzzle across rooms and saves: the classic verb grid, an inventory (items carried, lying in a room, given by actions), two-object verbs, a dialogue graph, two rooms with exits, conditions, a game action in ScummC; clicking inventory items and picking dialogue lines from playtests; saves bringing the puzzle back half way and at the start, and in a new session (`check.py`). |
+| `scrolling` | A room wider than the screen: the camera following the player by single pixels and stopping at the room's edges, a cutscene panning to an actor and back, `approach`, regions in room coordinates, the camera after loading a save. |
+| `voices` | Lines spoken by eSpeak NG and from a recording, and the speaker's mouth moving with the recording, frame by frame. |
+| `scaling` | A walkbox with a `Scale`: the player smaller up a path, full size again on the lawn. |
+| `cycles` | Colour cycles: their speed and direction, stopped and started by the story, staying stopped across visits and saves. |
+| `transitions` | Room transitions step by step (`during`): an iris, a room pushing the last one out, dissolves; fades frame by frame, their level carried across rooms and brought back by saves. |
+| `verb-row` | The compact interface with an inventory: where `VerbRow` puts the verbs and the slots, the row scrolling by its arrows, an item used through it; `check.py` compares every label the engine draws with the build's measure of it, which its overlap checks rely on. |
+| `right-click` | The right mouse button: each kind of thing's verb (Talk to, Walk to through an exit, Pick up, Open, Look at, an item's own), shown highlighted under the pointer, a right click replacing a half-built sentence. |
+| `dialogue-scroll` | A dialogue node with more lines than the interface shows: the arrows beside them, scrolling a line at a time, `choose` scrolling to a line. |
+| `cutscenes` | Cutscenes skipped with Esc: `check.py` plays one through, then skips it at six points from the same save, and compares what each leaves (items, flags, counter, states, actors and their facing, camera, music, cycle, brightness, control) with playing it through. |
+| `music` | General MIDI (`music="gm"`): a tune per room, switching at the door and after loading a save. |
 | `depth` | `maniac.assets.layout_floor` against the engine: two props at different depths, nested z-planes, an actor moved behind, between and in front of them. |
 | `light` | `maniac.assets.shadow_table` against the engine: a translucent actor over colour stripes; `check.py` compares the whole shadow table and the lit colours, and, over a stripe that cycles, that the table follows the colours while the light's pixels on screen don't. |
 | `declared-idle` | A game that declares `awaitingPlayer` and so decides when it is idle, with input off. |
 | `engine-warnings` | Engine warnings reaching playtests: a game that provokes one, and a playtest that expects it. |
 | `openquest` | ScummC's OpenQuest example (downloaded with ScummC, not stored here), built with ScummC's own Makefile: verbs and the sentence line, inventory, cutscenes and a larger game. |
 
+### What goes where
+
+* **Unit tests** for what the compiler writes and the mistakes it reports,
+  and for file formats and other logic that needs no engine.
+* **A fixture per feature**: what one feature does in the engine gets a
+  small game of its own (`scrolling`, `cycles`, ...), written as a
+  `story.py` when it is a story feature, in ScummC when it checks an engine
+  rule `maniac.assets` copies (`depth`, `light`). It covers the feature
+  whole, including how it behaves across rooms and saves, and nothing else,
+  so changing one feature leaves the others' playtests alone.
+* **Whole games** only for what single features can't show: Knock Knock,
+  the docs' worked example, and Greenhouse, a puzzle whose features depend
+  on each other across rooms and saves. A new feature doesn't go into them.
+
 To add one, create `fixtures/NAME/` with the game's sources (or a `build.sh`)
 and a `playtest.txt`, and a `check.py` if a playtest can't express the check;
 the playtest syntax is in
 [docs/bridge-protocol.md](../docs/bridge-protocol.md#playtest-scripts). Keep
 fixtures small and original, and assert on what the change is meant to do.
-A fixture that checks a rule `maniac.assets` copies from the engine (like
-`depth` and `light`) should test it on its own, not through an example game.
+See [What goes where](#what-goes-where) for which kind of test a change needs.

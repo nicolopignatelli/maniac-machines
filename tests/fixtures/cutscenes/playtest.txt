@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Cutscenes skipped with Esc: the game ends up as the whole cutscene leaves
+# it. check.py skips the same cutscene at more points and compares.
+# Run alone: tools/test cutscenes
+
+wait_idle 300
+save before
+expect has coin
+expect var waves 0
+
+# Skipped at its first line: none of the rest is said, all of it is done.
+click_verb TalkTo
+click_object captain
+wait_until 300 game flags.talking true
+key esc
+wait_idle 1000
+expect not_said "Welcome aboard."
+expect has ticket
+expect lacks coin
+expect bitvar boarded 1
+expect var waves 11
+expect state gangway down
+expect playing shanty
+expect not_playing horn
+expect cycle water running false
+expect game camera.mode follow
+expect pixel 300 120 room rgb "[87, 62, 37]"
+expect game flags.cutscene 0
+expect idle
+
+# Played through, from the same save: the same.
+load before
+wait_idle 100
+click_verb TalkTo
+click_object captain
+wait_until 300 game flags.cutscene 1
+wait_idle 5000
+expect said "Welcome aboard."
+expect said "Off we go."
+expect has ticket
+expect lacks coin
+expect bitvar boarded 1
+expect var waves 11
+expect state gangway down
+expect playing shanty
+expect cycle water running false
+expect game camera.mode follow
+expect pixel 300 120 room rgb "[87, 62, 37]"    # the planks, [140, 100, 60] at 160/255
+expect idle
+

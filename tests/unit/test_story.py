@@ -9,9 +9,11 @@ from PIL import Image
 
 from maniac import music, sound, voice
 from maniac.assets import Palette, Scene
+from maniac.charset import write_charset
 from maniac.story import (
     GIVE,
     LOOK_AT,
+    OPEN,
     PICK_UP,
     TALK_TO,
     USE,
@@ -22,6 +24,7 @@ from maniac.story import (
     VerbGrid,
     VerbRow,
     Voice,
+    add,
     cutscene,
     describe,
     end_game,
@@ -42,6 +45,7 @@ from maniac.story import (
     stop,
     take,
     talk,
+    walk_to,
     when,
 )
 from maniac.storyc import Compiler, StoryErrors, compile_story, story_line
@@ -62,6 +66,12 @@ def write_scene(out: Path, name="hall", height=VIEW, icons=("key",), width=320):
     s.save(out, Palette())
     for i in icons:
         Image.new("P", (24, 16), 4).save(out / f"icon_{i}.bmp")
+
+
+def write_font(out: Path, name="text", width=8, height=8):
+    """A charset whose every printable glyph is `width` wide and `height` high."""
+    glyphs = {c: (0, 0, width, [[1] * width] * height) for c in range(32, 127)}
+    write_charset(out / f"{name}.char", glyphs, height + 2, bpp=1)
 
 
 def small_game():
@@ -141,6 +151,7 @@ class CompilerTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.out = Path(self.tmp.name)
         write_scene(self.out)
+        write_font(self.out)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -165,6 +176,168 @@ class CompilerTest(unittest.TestCase):
         game, _, _ = small_game()
         game.room("Short", scene="short")
         self.assertIn("its scene is 176 rows high, but the interface leaves 144", self.errors(game))
+
+    def row_game(self, x):
+        write_scene(self.out, "row", height=176)   # VerbRow without items
+        game = Game("Test", font="text", interface=VerbRow([WALK_TO, LOOK_AT, USE], x=x))
+        game.player = game.actor("hero", "you")
+        game.start(game.room("Hall", scene="row"), at="start")
+        return game
+
+    def test_labels_must_not_overlap(self):
+        # 8 pixels a letter: "Walk to" runs from 24 to 80, into "Look at".
+        msg = self.errors(self.row_game([24, 60, 240]))
+        self.assertIn("the verb 'Walk to' (24,189)-(80,197) overlaps the verb 'Look at' (60,189)-(116,197)", msg)
+        compile_story(self.row_game([24, 80, 240]), self.out)   # side by side is fine
+
+    def test_labels_must_fit_the_screen(self):
+        msg = self.errors(self.row_game([24, 128, 300]))
+        self.assertIn("the verb 'Use' runs from x=300 to 324, past the screen's right edge (320)", msg)
+
+    def test_the_sentence_line_is_measured_at_its_longest(self):
+        game, _, hall = small_game()
+        hall.object("window", "the enormously heavy oak window")
+        game.item("key", "the old key", carried=True)
+        msg = self.errors(game)
+        self.assertIn("the sentence line ('Use the old key with the enormously heavy oak window' at its "
+                      "longest) runs from x=8 to 424", msg)
+        # Nothing is used with itself, not even with where it lay.
+        game, _, hall = small_game()
+        hall.object("window", "the box")
+        key = game.item("key", "the little brass key")   # with itself: 3 + 1 + 20 + 6 + 20 letters, too long
+        hall.item(key)
+        compile_story(game, self.out)
+
+    def test_dialogue_lines_must_fit_the_screen(self):
+        game, hero, hall = small_game()
+        host = game.actor("host", costume=None)
+        chat = game.dialogue("chat")
+        chat.node("start").option("x" * 40, end=True)       # 8 + 320 pixels
+        host.on(TALK_TO, talk(chat))
+        self.assertIn("dialogue line 1 runs from x=8 to 328", self.errors(game))
+
+    def test_the_font_is_needed(self):
+        (self.out / "text.char").unlink()
+        game, _, _ = small_game()
+        self.assertIn("the font text.char doesn't exist", self.errors(game))
+
+    def test_right_click_verbs(self):
+        write_scene(self.out, icons=("key", "note", "wrench"))
+        game, hero, hall = small_game()
+        robot = game.actor("robot", "the robot", costume="robot")
+        robot.on(TALK_TO, say("Beep."))
+        garden = game.room("Garden", scene="hall")
+        door = hall.exit("window", "the window", to=garden, at="start")
+        cupboard = hall.object("cupboard", "the cupboard", area="door", states=["closed", "open"])
+        cupboard.on(OPEN, say("Stuck."))
+        key = game.item("key", "the key")
+        hall.item(key)
+        note = game.item("note", "the note", carried=True)
+        wrench = game.item("wrench", "the wrench", carried=True).right_click(USE)
+        self.assertIn("    right click: Use", describe(game))
+        c = Compiler(game, self.out)
+        self.assertEqual([c.right_verb(t) for t in (robot, door, cupboard, key.lying, key, note, wrench)],
+                         [TALK_TO, WALK_TO, OPEN, PICK_UP, LOOK_AT, LOOK_AT, USE])
+        compile_story(game, self.out)
+        code = (self.out / "story.scc").read_text()
+        self.assertIn("libResult = LookAt;", code)                       # the default
+        self.assertIn("if(obj == Hall::cupboard) libResult = Open;", code)
+        self.assertIn("if(obj == Hall::window) libResult = WalkTo;", code)
+        self.assertIn("if(obj == Items::wrench) libResult = Use;", code)
+        self.assertNotIn("Items::note) libResult", code)
+        self.assertIn("#define RIGHT_COLOR 15", (self.out / "story.sch").read_text())
+        # Only the interface's verbs: without Talk to, an actor is looked at.
+        row = VerbRow([WALK_TO, LOOK_AT, USE])
+        self.assertEqual(Compiler(Game("Row", font="text", interface=row), self.out).right_verb(
+            Game("Row", font="text", interface=row).actor("x", "x")), LOOK_AT)
+
+    def test_right_click_verbs_must_be_in_the_interface(self):
+        write_scene(self.out, "row", height=176)
+        game = Game("Test", font="text", interface=VerbRow([WALK_TO, LOOK_AT, USE]))
+        game.player = game.actor("hero", "you")
+        hall = game.room("Hall", scene="row")
+        game.start(hall, at="start")
+        hall.object("window", "the window").right_click(OPEN)
+        self.assertIn("window.right_click: the verb 'Open' is not in the interface", self.errors(game))
+
+    def test_dialogue_lines_scroll(self):
+        def chat_game(interface, lines):
+            game, hero, hall = small_game()
+            game.interface = interface
+            host = game.actor("host", "the host", costume="host")
+            chat = game.dialogue("chat")
+            node = chat.node("start")
+            for i in range(lines - 1):
+                node.option(f"Line {i}.")
+            node.option("Bye.", end=True)
+            host.on(TALK_TO, talk(chat))
+            return game
+
+        # Seven lines where the verb grid shows four: no error, and arrows
+        # left of the first and the last row.
+        compile_story(chat_game(VerbGrid(), 7), self.out)
+        code = (self.out / "story.scc").read_text()
+        self.assertIn('setCurrentVerb(ChoiceUp);\n        initVerb();\n        setVerbName("^");\n'
+                      '        setVerbXY(0, 146);', code)
+        self.assertIn('setCurrentVerb(ChoiceDown);\n        initVerb();\n        setVerbName("v");\n'
+                      '        setVerbXY(0, 179);', code)
+        self.assertIn("setCurrentVerb(ChoiceAway);", code)
+
+        # Lines moved left onto the arrows overlap them, once there is
+        # something to scroll.
+        class Indented(VerbGrid):
+            def layout(self, has_items):
+                lay = super().layout(has_items)
+                lay.lines = [(4, y) for _, y in lay.lines]
+                return lay
+        self.assertIn("dialogue line 1 (4,146)-(60,154) overlaps the dialogue arrow '^' (0,146)-(8,154)",
+                      self.errors(chat_game(Indented(), 5)))
+        compile_story(chat_game(Indented(), 4), self.out)
+
+    def test_cutscenes_can_be_skipped(self):
+        game, hero, hall = small_game()
+        flag = game.flag("seen")
+        count = game.counter("count")
+        window = hall.object("window", "the window")
+        window.on(LOOK_AT, cutscene(
+            say("Look."),
+            add(count),
+            when(flag, say("Again."), add(count, 2), otherwise=[set_flag(flag), say("New.")]),
+            walk_to("by_door"),
+            fade(96),
+        ))
+        compile_story(game, self.out)
+        room = (self.out / "room_Hall.scc").read_text()
+        # Each action marks where it starts; the override works only when
+        # the cutscene was skipped.
+        self.assertIn("try {\n                    cutStep = 1;\n                    egoSay(", room)
+        self.assertIn("cutStep = 3;\n                    if(seen) {\n                        cutStep = 4;", room)
+        self.assertIn("} override {\n                    if(VAR_OVERRIDE) {", room)
+        skip = room[room.index("if(VAR_OVERRIDE)"):]
+        # What passes is stopped; what stays is done at once, from where it was.
+        self.assertIn("stopTalking();\n                        stopScript(Lib::fade);", skip)
+        self.assertIn("if(cutStep <= 2) {\n                            count += 1;", skip)
+        # The condition: decided now if not reached, else the branch taken goes on.
+        self.assertIn("if(cutStep <= 3) {\n                            if(seen) {\n"
+                      "                                count += 2;\n                            } else {\n"
+                      "                                seen = 1;\n", skip)
+        self.assertIn("if(cutStep > 3 && cutStep <= 5) {\n                            if(cutStep <= 5) {\n"
+                      "                                count += 2;", skip)
+        self.assertIn("if(cutStep > 5 && cutStep <= 7) {\n                            if(cutStep <= 6) {\n"
+                      "                                seen = 1;", skip)
+        self.assertIn("if(cutStep <= 8) {\n                            putActorAt(VAR_EGO, 80, 125, Hall);", skip)
+        self.assertIn("if(cutStep <= 9) {\n                            Lib::fade(96, 96, 96, 0);", skip)
+        self.assertNotIn("egoSay", skip)
+
+    def test_cutscenes_hold_no_dialogue_or_cutscene(self):
+        game, hero, hall = small_game()
+        host = game.actor("host", "the host", costume="host")
+        chat = game.dialogue("chat")
+        chat.node("start").option("Bye.", end=True)
+        host.on(TALK_TO, cutscene(talk(chat), cutscene(say("Deeper."))))
+        msg = self.errors(game)
+        self.assertIn("talk can't be in a cutscene", msg)
+        self.assertIn("a cutscene can't be inside another", msg)
 
     def test_go_to_ends_a_handler(self):
         game, _, hall = small_game()
@@ -309,11 +482,11 @@ class CompilerTest(unittest.TestCase):
         # Pans go at the player's walking speed unless they say otherwise;
         # follow scrolls back at the followed actor's.
         self.assertIn("Lib::panTo(getObjectX(guard), 4);\n"
-                      "                do breakScript() while(isScriptRunning(Lib::panTo));", room)
+                      "                    do breakScript() while(isScriptRunning(Lib::panTo));", room)
         self.assertIn("Lib::panTo(80, 4);", room)       # the point by_door
         self.assertIn("Lib::panTo(220, 2);", room)      # the window's middle: 200 + 40 / 2
         self.assertIn("Lib::follow(VAR_EGO, 4);\n"
-                      "                do breakScript() while(isScriptRunning(Lib::follow));", room)
+                      "                    do breakScript() while(isScriptRunning(Lib::follow));", room)
         self.assertIn("Lib::follow(guard, 3);", room)
         self.assertNotIn("cameraOn", (self.out / "room_Hall.scc").read_text())  # as wide as the screen
         self.assertIn("camera to guard; guard says", describe(game))
