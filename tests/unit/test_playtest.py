@@ -7,6 +7,7 @@ import unittest
 
 from fakes import SYMBOLS, ActorBridge, FakeBridge
 
+from maniac.bridge import BridgeError
 from maniac.game import Game
 from maniac.playtest import ExpectationFailed, Transcript, check_expect, field_value, strip_comment
 from maniac.symbols import Symbols
@@ -374,6 +375,45 @@ class CycleTest(unittest.TestCase):
             check_expect(g, ["cycle", "fire", "steps", "1"], [], [])
         with self.assertRaisesRegex(ExpectationFailed, "usage: expect cycle REF FIELD"):
             check_expect(g, ["cycle", "water"], [], [])
+
+
+class TransitionBridge(FakeBridge):
+    """The last room left by a cut (no screen kept but its one step), entered by an iris."""
+
+    def state(self):
+        return dict(super().state(), transitions={
+            "leave": None,
+            "enter": {"phase": "enter", "effect": 1, "name": "iris", "frame": 12, "steps": 13}})
+
+    def command(self, line):
+        self.sent.append(line)
+        if line.startswith(("pixel ", "region ")):
+            if "during" in line and not line.endswith(" 4"):
+                raise BridgeError("the last enter effect (iris, frame 12) has steps 1-13, not 40")
+            return {"rgb": [0, 0, 0], "brightness": {"max": 0}}
+        return super().command(line)
+
+
+class TransitionTest(unittest.TestCase):
+    def test_the_last_of_each_phase(self):
+        g = Game(TransitionBridge(), SYMBOLS)
+        check_expect(g, ["transition", "enter", "name", "iris"], [], [])
+        check_expect(g, ["transition", "enter", "steps", ">", "10"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "no screen effect has taken away a room yet"):
+            check_expect(g, ["transition", "leave", "name", "cut"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "the phase is leave or enter"):
+            check_expect(g, ["transition", "out", "name", "cut"], [], [])
+
+    def test_pixels_and_regions_during_a_step(self):
+        b = TransitionBridge()
+        g = Game(b, SYMBOLS)
+        check_expect(g, ["pixel", "10", "20", "during", "enter", "4", "rgb", "[0, 0, 0]"], [], [])
+        check_expect(g, ["region", "0", "0", "8", "8", "during", "enter", "4", "brightness.max", "0"], [], [])
+        self.assertEqual(b.sent[-2:], ["pixel 10 20 during enter 4", "region 0 0 8 8 during enter 4"])
+        with self.assertRaisesRegex(ExpectationFailed, "has steps 1-13, not 40"):
+            check_expect(g, ["pixel", "10", "20", "during", "enter", "40", "rgb", "[0, 0, 0]"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, r"usage: expect pixel X Y \[room \| during PHASE STEP\]"):
+            check_expect(g, ["pixel", "10", "20", "during", "sideways", "4", "rgb", "[0, 0, 0]"], [], [])
 
 
 if __name__ == "__main__":

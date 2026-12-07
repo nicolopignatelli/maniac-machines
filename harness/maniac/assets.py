@@ -52,6 +52,25 @@ EGA = [
 ]
 
 
+# SCUMM v6 keeps for itself the palette entries past the first 16 whose red,
+# green and blue are all 252 or more: loading a room's palette leaves them as
+# they were (ScummEngine::setPaletteFromPtr), so a room can't have them.
+RESERVED_LEVEL = 252
+
+
+def reserved_color(index: int, rgb: tuple[int, int, int]) -> bool:
+    """Whether the engine would not load colour `rgb` at palette entry `index`."""
+    return index >= 16 and all(c >= RESERVED_LEVEL for c in rgb)
+
+
+def check_color(index: int, rgb: tuple[int, int, int]) -> None:
+    """Raise ValueError if the engine would not load colour `rgb` at entry `index`."""
+    if reserved_color(index, rgb):
+        raise ValueError(f"palette entry {index} is {tuple(rgb)}: past entry 15, the engine doesn't load a colour "
+                         f"whose red, green and blue are all {RESERVED_LEVEL} or more (it keeps them for "
+                         f"itself); make one of them at most {RESERVED_LEVEL - 1}")
+
+
 class Palette:
     """A 256-entry room palette with named slots.
 
@@ -73,6 +92,7 @@ class Palette:
             self._next += 1
         if index > 255:
             raise ValueError("palette is full")
+        check_color(index, rgb)
         while len(self.colors) <= index:
             self.colors.append((0, 0, 0))
         self.colors[index] = rgb
@@ -115,11 +135,16 @@ class Palette:
         shadow (< 256) to keep the hues of what it falls on, that range must
         hold the scaled colour of everything under it. This adds them, named
         name0, name1..., and returns (first, last) to pass to setRoomShadow
-        along with the same scale.
+        along with the same scale. (A scaled colour of full white, which a
+        room can't have, is added a step less blue: see reserved_color.)
         """
         targets: list[tuple[int, int, int]] = []
         for i in sources:
             t = _shaded(self.colors[i], scale)
+            if reserved_color(16, t):
+                # Full white at 6 bits, which the engine doesn't load past
+                # entry 15: the nearest it does, a step less blue.
+                t = (t[0], t[1], RESERVED_LEVEL - 1)
             if t not in targets:
                 targets.append(t)
         first = self._next

@@ -41,6 +41,15 @@ class PaletteTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             Palette().add("x", (0, 0, 0), index=256)
 
+    def test_colours_the_engine_keeps_are_rejected(self):
+        # Past entry 15, the engine doesn't load a colour all of whose
+        # channels are 252 or more.
+        pal = Palette()
+        self.assertEqual(pal.colors[15], (255, 255, 255))      # EGA white: loaded
+        with self.assertRaisesRegex(ValueError, r"palette entry 16 is \(252, 255, 253\).*at most 251"):
+            pal.add("snow", (252, 255, 253))
+        pal.add("snow", (255, 255, 251))                       # one channel below is enough
+
 
 class ShadeTest(unittest.TestCase):
     """Translucency: the colours a shadow-mode actor turns others into."""
@@ -60,6 +69,13 @@ class ShadeTest(unittest.TestCase):
         self.assertEqual(self.pal.colors[19], (28 << 2, 25 << 2, 20 << 2))  # (22, 22, 24) scaled
         self.assertEqual(self.pal.colors[21], (63 << 2, 55 << 2, 31 << 2))
         self.assertEqual(self.pal["lit0"], 19)
+
+    def test_a_shade_of_white_is_one_the_engine_loads(self):
+        bright = (300, 300, 300)
+        first, last = self.pal.shade("lit", [15], bright)              # EGA white, brighter
+        self.assertEqual(self.pal.colors[first], (252, 252, 251))      # not (252, 252, 252)
+        table = shadow_table(self.pal.colors, bright, first, last)
+        self.assertEqual(table[15], first)
 
     def test_the_table_maps_each_source_to_its_shade(self):
         first, last = self.pal.shade("lit", [self.pave, self.pole, self.skin], self.LIGHT)

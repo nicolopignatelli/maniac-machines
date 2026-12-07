@@ -1,11 +1,19 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Greenhouse walkthrough: inventory, two-object verbs, a dialogue, two rooms,
-# one of them wider than the screen, voices, actors smaller further back and
-# colour cycles.
+# one of them wider than the screen, voices, actors smaller further back,
+# colour cycles, room transitions and fades.
 # Run alone: tools/test greenhouse
 
 wait_idle 300
 expect room Shed
+# The game's rooms come by an iris (Game(transition=...)): the first one
+# too, out of the black. Its 13 steps close in from the edges; the room
+# view is 18 rows of 8 pixels, so the middle shows by step 9.
+expect transition enter name iris
+expect transition enter steps 13
+expect region 0 0 320 8 during enter 1 brightness.min > 0      # the top row shows first
+expect region 152 64 16 16 during enter 1 brightness.max 0     # the middle is still black
+expect region 152 64 16 16 during enter 9 brightness.min > 0
 expect has note
 expect game music_driver fluidsynth         # General MIDI: the story says music="gm"
 expect playing shed_theme
@@ -28,13 +36,21 @@ step 1
 expect cycle lamp steps 3
 expect pixel 157 37 rgb "[255, 232, 120]"   # LAMP[0] again
 
-# The switch stops it (the story's stop(lamp)).
+# The switch stops it (the story's stop(lamp)), and the shed dims: every
+# colour fades to 96/255 of itself (fade(DARK)), a step a frame for 15
+# frames (0.5 s). The wall is palette entry 16, [120, 84, 52].
 click_verb Use
 click_object lamp_switch
 wait_idle 1000
 expect said "Off."
 expect cycle lamp running false
 expect bitvar cycle_Shed_lamp 0
+wait_until 100 pixel 100 20 rgb "[115, 80, 49]"   # step 1: 255 - 159 / 15 = 245
+step 1
+expect pixel 100 20 rgb "[110, 77, 47]"           # step 2: 234
+step 13
+expect pixel 100 20 rgb "[45, 31, 19]"            # 120 * 96 / 255 = 45 ...
+expect pixel 6 157 rgb "[64, 64, 64]"             # the verbs too: their grey 170 * 96 / 255
 mark bulb 150 30 16 16
 step 30
 expect unchanged bulb
@@ -62,9 +78,28 @@ wait_idle 1000
 expect said "It's locked."
 
 # Through the door to the garden: 720 wide, the gardener at its far end.
+# The garden comes in from the right, pushing the shed out to the left
+# (Transition("none", "scroll_left")): 8 pixels a step, the shed staying on
+# screen for it to push. The shed's brightness comes along (the level is
+# the game's): the garden's entry brings daylight back, fade(255), whose
+# first step (106) it shows as it comes in. Half way, the shed's door
+# (248-287) has moved 160 pixels left, and the garden's own (12-35) shows
+# 160 pixels in.
 # The first time, the camera pans to him and back (a cutscene).
 expect game screen.room_w 320
 click_object door
+wait_until 100 room Garden
+expect transition leave name none
+expect transition leave steps 0
+expect transition enter name scroll_left
+expect transition enter steps 39
+expect pixel 100 60 during enter 20 rgb "[24, 45, 29]"    # the shed's door: [60, 110, 70] * 106 / 255
+expect pixel 180 60 during enter 20 rgb "[24, 45, 29]"    # the garden's
+# The player shows once, in the garden coming in: the shed's picture is
+# pushed out without them (they are drawn in palette entries 225-227, 264
+# pixels, 192 of them 227).
+expect region 0 0 320 144 during enter 10 indices.227 192
+expect region 0 0 320 144 during enter 20 indices.227 192
 wait_until 100 game camera.mode pan         # pan_to(gardener)
 wait_until 300 game camera.x 560            # at the player's pace, as far as the room's edge lets it: he stands at 660
 expect game camera.max_x 560                # 720 - half a screen
@@ -81,6 +116,7 @@ expect game screen.scroll_x 0
 expect actor gardener on_screen false
 expect object flowerbed on_screen false
 expect actor gardener in_room true
+expect pixel 6 157 rgb "[170, 170, 170]"    # daylight
 expect stopped shed_theme                   # each room its tune
 expect playing garden_theme
 expect not_playing shed_theme
@@ -230,11 +266,18 @@ expect room Shed
 expect playing shed_theme
 expect not_playing garden_theme
 
+# By the game's iris both ways, this time.
+expect transition leave name iris
+expect transition enter name iris
+
 # The lamp is still off, as the switch left it, though the room was left and
-# entered again (which starts its cycles afresh). The switch starts it again,
-# at its scene's speed.
+# entered again (which starts its cycles afresh); so the shed is dim from
+# the first step of its iris. The switch starts the lamp again, at its
+# scene's speed, and the shed brightens.
 expect cycle lamp running false
 expect cycle lamp steps 0
+expect pixel 100 20 during enter 13 rgb "[45, 31, 19]"
+expect pixel 100 20 rgb "[45, 31, 19]"
 mark bulb 150 30 16 16
 step 20
 expect unchanged bulb
@@ -246,6 +289,7 @@ expect cycle lamp running true
 expect cycle lamp delay 30
 expect bitvar cycle_Shed_lamp 1
 wait_until 16 changed bulb
+wait_until 30 pixel 100 20 rgb "[120, 84, 52]"   # full again: the room's own palette
 
 click_verb Use
 click_object key
@@ -278,14 +322,28 @@ expect var waterings 1
 expect printed "THE END"
 expect bitvar theEnd 1
 expect idle
+# The sun sets: the garden dissolves to black (screen_out), the colours turn
+# to the sunset's tint (red 255, green 170, blue 120 of 255) and the garden
+# dissolves back in (screen_in).
+expect transition leave name dissolve
+expect region 0 0 320 144 during leave 1 brightness.max > 0
+expect region 0 0 320 144 during leave 18 brightness.max 0
+expect transition enter name dissolve
+expect region 0 0 320 144 during enter 1 brightness.min 0
+expect region 0 0 320 144 during enter 18 brightness.min > 0
+expect pixel 600 10 room rgb "[150, 133, 108]"   # the sky, [150, 200, 230], tinted
+# The water still flows under the tint.
+mark water 400 84 4 16 room
+wait_until 5 changed water
 
-# A save made at the far end comes back with its camera.
+# A save made at the far end comes back with its camera, and in daylight.
 load far_end
 wait_idle 100
 expect room Garden
 expect game camera.x 560
 expect game camera.mode follow
 expect actor you x 708
+expect pixel 6 157 rgb "[170, 170, 170]"
 
 # Back to the start: the save made at the first line.
 load start
@@ -300,4 +358,5 @@ expect actor you drawn.visible > 0          # what is drawn now, not before the 
 expect playing shed_theme                   # the music saved with the game plays again
 expect not_playing garden_theme
 expect cycle lamp running true              # saved before the switch stopped it
+expect pixel 100 20 rgb "[120, 84, 52]"     # and before it dimmed the shed
 expect idle

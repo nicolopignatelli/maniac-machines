@@ -41,6 +41,8 @@ int numChoices;     // the dialogue lines offered so far
 int chosenLine;     // the id of the line picked, 0 while waiting
 int* choiceIds;     // the id of each dialogue line offered
 bit theEnd;         // the game is over
+int fadeR, fadeG, fadeB;  // the screen's brightness by channel, 255 full (Lib::fade)
+bit leavingRoom;    // the player is on their way out of the room shown (go_to)
 
 room Lib {
     script start();
@@ -57,6 +59,7 @@ room Lib {
     script cameraOn(int act);
     script panTo(int x, int speed);
     script follow(int act, int speed);
+    script fade(int r, int g, int b, int frames);
     // The engine's hooks, and helpers: not for stories to call.
     script inputHandler(int area, int cmd, int btn);
     script sentenceHandler(int vrb, int objA, int objB);
@@ -64,6 +67,8 @@ room Lib {
     script cutsceneEnd(int type);
     script watchPointer();
     script clickObject(int obj);
+    script applyFade();
+    script enterRoom();
 }
 
 // Written by the story compiler, called by the library.

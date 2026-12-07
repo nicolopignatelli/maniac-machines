@@ -295,17 +295,51 @@ static bool readScreen(int x, int y, int width, int height, Common::Array<int> &
 	return true;
 }
 
-bool AgentBridge::writePixel(JsonWriter &w, int sx, int sy, Common::String &err) const {
+bool AgentBridge::grabShownScreen(ShownScreen &out) const {
+	Graphics::Surface *s = g_system->lockScreen();
+	if (!s)
+		return false;
+	const bool clut = s->format.bytesPerPixel == 1;
+	if (clut) {
+		out.w = s->w;
+		out.h = s->h;
+		out.pixels.resize(s->w * s->h);
+		for (int j = 0; j < s->h; j++)
+			memcpy(&out.pixels[j * s->w], s->getBasePtr(0, j), s->w);
+		g_system->getPaletteManager()->grabPalette(out.palette, 0, 256);
+	}
+	g_system->unlockScreen();
+	return clut;
+}
+
+// The same from a screen kept at a screen effect's step.
+static void readShown(const AgentBridge::ShownScreen &shown, int x, int y, int width, int height,
+		Common::Array<int> &index, Common::Array<byte> &rgb) {
+	index.resize(width * height);
+	rgb.resize(width * height * 3);
+	for (int j = 0; j < height; j++)
+		for (int i = 0; i < width; i++) {
+			const int k = j * width + i;
+			index[k] = shown.pixels[(y + j) * shown.w + x + i];
+			memcpy(&rgb[3 * k], shown.palette + 3 * index[k], 3);
+		}
+}
+
+bool AgentBridge::writePixel(JsonWriter &w, int sx, int sy, Common::String &err, const ShownScreen *shown) const {
 	if (sx < 0 || sy < 0 || sx >= _vm->_screenWidth || sy >= _vm->_screenHeight) {
 		err = Common::String::format("(%d,%d) is off screen (%dx%d)", sx, sy, _vm->_screenWidth, _vm->_screenHeight);
 		return false;
 	}
 	Common::Array<int> index;
 	Common::Array<byte> rgb;
-	if (!readScreen(sx, sy, 1, 1, index, rgb, err))
+	if (shown)
+		readShown(*shown, sx, sy, 1, 1, index, rgb);
+	else if (!readScreen(sx, sy, 1, 1, index, rgb, err))
 		return false;
 	w.field("x", sx).field("y", sy).field("index", index[0]);
 	w.key("rgb").beginArray().value((int)rgb[0]).value((int)rgb[1]).value((int)rgb[2]).endArray();
+	if (shown)
+		return true;
 
 	// Who drew it: the topmost layer at this point.
 	Common::Array<int> tints;
@@ -330,7 +364,8 @@ bool AgentBridge::writePixel(JsonWriter &w, int sx, int sy, Common::String &err)
 // Many pixels at once, for what changes many of them: fades (brightness),
 // colour cycling (the same indices showing other colours: the digest),
 // scrolling, actors and objects moving.
-bool AgentBridge::writeRegion(JsonWriter &w, int x, int y, int width, int height, Common::String &err) const {
+bool AgentBridge::writeRegion(JsonWriter &w, int x, int y, int width, int height, Common::String &err,
+		const ShownScreen *shown) const {
 	if (width <= 0 || height <= 0 || x < 0 || y < 0 || x + width > _vm->_screenWidth || y + height > _vm->_screenHeight) {
 		err = Common::String::format("%dx%d at (%d,%d) is not on screen (%dx%d)", width, height, x, y,
 			_vm->_screenWidth, _vm->_screenHeight);
@@ -338,7 +373,9 @@ bool AgentBridge::writeRegion(JsonWriter &w, int x, int y, int width, int height
 	}
 	Common::Array<int> index;
 	Common::Array<byte> rgb;
-	if (!readScreen(x, y, width, height, index, rgb, err))
+	if (shown)
+		readShown(*shown, x, y, width, height, index, rgb);
+	else if (!readScreen(x, y, width, height, index, rgb, err))
 		return false;
 
 	uint32 layers[kLayerCount] = {}, tinted = 0;
@@ -351,16 +388,18 @@ bool AgentBridge::writeRegion(JsonWriter &w, int x, int y, int width, int height
 	for (int j = 0; j < height; j++)
 		for (int i = 0; i < width; i++) {
 			const int k = j * width + i;
-			int who;
-			tints.clear();
-			const Layer layer = layerAt(x + i, y + j, who, &tints);
-			layers[layer]++;
-			if (!tints.empty())
-				tinted++;
-			if (layer == kLayerActor)
-				actors[who]++;
-			else if (layer == kLayerObject)
-				objects[who]++;
+			if (!shown) {
+				int who;
+				tints.clear();
+				const Layer layer = layerAt(x + i, y + j, who, &tints);
+				layers[layer]++;
+				if (!tints.empty())
+					tinted++;
+				if (layer == kLayerActor)
+					actors[who]++;
+				else if (layer == kLayerObject)
+					objects[who]++;
+			}
 			if (index[k] >= 0)
 				indices[index[k]]++;
 			const byte *c = &rgb[3 * k];
@@ -376,19 +415,21 @@ bool AgentBridge::writeRegion(JsonWriter &w, int x, int y, int width, int height
 
 	const uint32 n = width * height;
 	w.field("x", x).field("y", y).field("w", width).field("h", height).field("pixels", n);
-	w.key("layers").beginObject();
-	for (int l = 0; l < kLayerCount; l++)
-		w.field(kLayerNames[l], layers[l]);
-	w.endObject().field("tinted", tinted);
-	// Keyed by number, in ascending order.
-	const Common::HashMap<int, uint32> *maps[] = {&actors, &objects};
-	const char *const mapNames[] = {"actors", "objects"};
-	for (int m = 0; m < 2; m++) {
-		w.key(mapNames[m]).beginObject();
-		for (int id = 0; id < _vm->_numGlobalObjects; id++)
-			if (maps[m]->contains(id))
-				w.field(Common::String::format("%d", id).c_str(), maps[m]->getVal(id));
-		w.endObject();
+	if (!shown) {
+		w.key("layers").beginObject();
+		for (int l = 0; l < kLayerCount; l++)
+			w.field(kLayerNames[l], layers[l]);
+		w.endObject().field("tinted", tinted);
+		// Keyed by number, in ascending order.
+		const Common::HashMap<int, uint32> *maps[] = {&actors, &objects};
+		const char *const mapNames[] = {"actors", "objects"};
+		for (int m = 0; m < 2; m++) {
+			w.key(mapNames[m]).beginObject();
+			for (int id = 0; id < _vm->_numGlobalObjects; id++)
+				if (maps[m]->contains(id))
+					w.field(Common::String::format("%d", id).c_str(), maps[m]->getVal(id));
+			w.endObject();
+		}
 	}
 	w.key("indices").beginObject();
 	for (int c = 0; c < 256; c++)
@@ -429,6 +470,73 @@ void AgentBridge::writeCycles(JsonWriter &w) const {
 			.field("backward", (bool)(c.flags & 2)).field("steps", (int)_cycleSteps[i]).endObject();
 	}
 	w.endArray();
+}
+
+
+// Screen effects (fadeOut and fadeIn): what a script asks for with
+// screenEffect (a room change), fadeOut or fadeIn (kernel functions 5, 6).
+static const char *const kPhaseNames[] = {"leave", "enter"};
+
+static const char *screenEffectName(int effect) {
+	switch (effect) {
+	case 0: return "none";
+	case 1: return "iris";
+	case 2: return "box_from_top_left";
+	case 3: return "box_from_bottom_right";
+	case 4: return "box_to_top_left";
+	case 5: return "inverse_iris";     // made for the rooms of SCUMM v1-v2
+	case 6: return "horizontal_wipe";  // made for Maniac Mansion on the NES
+	case 128: return "dissolve_blocks";
+	case 129: return "cut";
+	case 130: return "scroll_right";
+	case 131: return "scroll_left";
+	case 132: return "scroll_down";
+	case 133: return "scroll_up";
+	case 134: return "dissolve";
+	case 135: return "dissolve_columns";
+	default: return "unknown";
+	}
+}
+
+void AgentBridge::writeTransition(JsonWriter &w, int phase) const {
+	const ScreenEffectRecord &r = _screenEffects[phase];
+	w.field("phase", kPhaseNames[phase]).field("effect", r.effect).field("name", screenEffectName(r.effect))
+		.field("frame", r.frame).field("steps", (int)r.steps.size());
+}
+
+void AgentBridge::writeTransitions(JsonWriter &w) const {
+	w.beginObject();
+	for (int p = 0; p < 2; p++) {
+		w.key(kPhaseNames[p]);
+		if (_screenEffects[p].effect < 0) {
+			w.null();
+		} else {
+			w.beginObject();
+			writeTransition(w, p);
+			w.endObject();
+		}
+	}
+	w.endObject();
+}
+
+const AgentBridge::ShownScreen *AgentBridge::effectStep(const Common::String &phase, int step, Common::String &err) const {
+	const int p = phase == "enter" ? 1 : 0;
+	const ScreenEffectRecord &r = _screenEffects[p];
+	if (r.effect < 0) {
+		err = Common::String::format("no screen effect has %s a room yet", p ? "shown" : "taken away");
+		return nullptr;
+	}
+	if (step < 1 || step > (int)r.steps.size()) {
+		err = Common::String::format("the last %s effect (%s, frame %u) has steps 1-%d, not %d", kPhaseNames[p],
+			screenEffectName(r.effect), r.frame, (int)r.steps.size(), step);
+		return nullptr;
+	}
+	const ShownScreen &s = r.steps[step - 1];
+	if (s.pixels.empty()) {
+		err = "the screen is not kept on a true-colour screen";
+		return nullptr;
+	}
+	return &s;
 }
 
 } // End of namespace Scumm

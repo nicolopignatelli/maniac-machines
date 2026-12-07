@@ -60,8 +60,19 @@ format changed once:
 
 ## 3. Transitions
 
-* **Palette fades and room transitions.** Builds on the scene revision
-  (palettes, the camera in wide rooms) and on region pixel queries to test.
+* ~~**Palette fades and room transitions**~~: `Transition(leave, enter)`
+  for the game, an exit or a `go_to` (the engine's iris, box wipes,
+  dissolves, scrolls, cut; `none` keeps the room left on screen for the
+  next to push out, without the player); `screen_out`/`screen_in` in a
+  room; `fade(level)` to a brightness or a tint, a step a frame, the level
+  kept across rooms. The engine tells the bridge about each effect's steps
+  (protocol 8, an observer patch), which keeps what each step showed
+  (`transitions`, `pixel`/`region ... during`); `expect transition` in
+  playtests. Found on the way: box wipes asserted on a room view lower than
+  200 (patched), and the engine doesn't load a colour with every channel 252
+  or more past entry 15 (Palette and the scene build refuse it). Pinned in
+  the Greenhouse fixture. Not offered: the transition speed
+  (`VAR_FADE_DELAY`), dimming the room but not the interface.
 
 ## 4. Story layer
 

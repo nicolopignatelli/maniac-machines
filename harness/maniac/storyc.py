@@ -323,10 +323,17 @@ class Compiler:
             self.check_actions(h.actions, obj.room, "handler")
 
     def check_actions(self, actions: list[st.Action], room: st.Room | None, context: str,
-                      in_cutscene: bool = False, tail: bool = True) -> None:
+                      in_cutscene: bool = False, tail: bool = True, after: list[st.Action] | None = None) -> None:
+        """`after`: what runs once these actions are done (those after the
+        cutscene or condition they are in)."""
         for i, a in enumerate(actions):
             last = tail and i == len(actions) - 1
-            if isinstance(a, st.GoTo):
+            later = actions[i + 1:] + (after or [])
+            if isinstance(a, st.ScreenEffect) and not a.enter:
+                if not any(isinstance(b, st.GoTo) or (isinstance(b, st.ScreenEffect) and b.enter) for b in later):
+                    self.error("screen_out leaves the screen black: follow it with screen_in, or go_to another "
+                               "room (in the same actions, or after the cutscene it is in)", a.where)
+            elif isinstance(a, st.GoTo):
                 if context == "dialogue":
                     self.error("go_to can't be in a dialogue line; end the dialogue, then go_to "
                                "after talk(...)", a.where)
@@ -340,15 +347,15 @@ class Compiler:
                 else:
                     self.point(a.at, a.room, a.where)
             elif isinstance(a, st.Cutscene):
-                self.check_actions(a.actions, room, context, True, False)
+                self.check_actions(a.actions, room, context, True, False, later)
             elif isinstance(a, st.PanTo):
                 self.camera_target(a, room)
             elif isinstance(a, st.Follow):
                 if a.actor is not None and a.actor not in self.game.actors:
                     self.error(f"follow: {a.actor!r} is not an actor of this game", a.where)
             elif isinstance(a, st.When):
-                self.check_actions(a.then, room, context, in_cutscene, last)
-                self.check_actions(a.otherwise, room, context, in_cutscene, last)
+                self.check_actions(a.then, room, context, in_cutscene, last, later)
+                self.check_actions(a.otherwise, room, context, in_cutscene, last, later)
             elif isinstance(a, st.WalkTo):
                 if isinstance(a.to, (str, st.Point)):
                     self.point(a.to, room, a.where)
@@ -455,6 +462,12 @@ class Compiler:
 
     def ref(self, thing) -> str:
         return self.game.ref(thing)
+
+    @staticmethod
+    def transition_lines(t: st.Transition) -> list[str]:
+        """Before a room change: the effects it goes by. The engine keeps
+        them until changed, so every room change says its own."""
+        return [f"screenEffect(0x{t.code:04X});    // {t.leave}, then {t.enter}"]
 
     # -- colour cycles ---------------------------------------------------------------------
     @staticmethod
@@ -634,8 +647,23 @@ class Compiler:
             lines = [f"setObjectOwner({self.ref(a.item)}, 0);"]
         elif isinstance(a, st.GoTo):
             p = self.point(a.at, a.room, a.where)
-            lines = [f"putActorAt(VAR_EGO, {p[1][0]}, {p[1][1]}, {a.room.name});",
-                     f"startRoom({a.room.name});"] if p else []
+            t = a.transition or self.game.transition
+            lines = self.transition_lines(t)
+            if p:
+                lines.append(f"putActorAt(VAR_EGO, {p[1][0]}, {p[1][1]}, {a.room.name});")
+                if t.leave == "none":
+                    # The room left stays on screen for the next to come over
+                    # it: draw it once without the player, who is on their way
+                    # (no input until the next room is entered: Lib::enterRoom).
+                    lines += ["userPutOff();", "leavingRoom = 1;", "breakScript();"]
+                lines.append(f"startRoom({a.room.name});")
+        elif isinstance(a, st.Fade):
+            r, g, b = a.level
+            # A fade already done (at once, or nothing to change) costs no frame.
+            lines = [f"Lib::fade({r}, {g}, {b}, {a.frames});", "while(isScriptRunning(Lib::fade)) breakScript();"]
+        elif isinstance(a, st.ScreenEffect):
+            effects = st.ENTER_EFFECTS if a.enter else st.LEAVE_EFFECTS
+            lines = [f"{'fadeIn' if a.enter else 'fadeOut'}({effects[a.effect]});    // {a.effect}"]
         elif isinstance(a, st.Cutscene):
             body = self.emit(a.actions, room, ind + "    ")
             return [f"{ind}cutscene() {{"] + body + [f"{ind}}}"]
@@ -895,6 +923,7 @@ class Compiler:
             pt = self.point(g.start_at, g.start_room, g.where)
             if pt:
                 out.append(f"        putActorAt(VAR_EGO, {pt[1][0]}, {pt[1][1]}, {g.start_room.name});")
+        out += [f"        {ln}" for ln in self.transition_lines(g.transition)]
         out += [f"        startRoom({g.start_room.name});", "    }", "}"]
         head = out.index("room Story {") + 1
         out[head:head] = self.voice_decls()

@@ -1,0 +1,176 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Mon, 7 Dec 2026 23:26:11 +0100
+Subject: [PATCH] SCUMM: Tell the observer about screen effects and their steps
+
+Screen effects (fadeOut, fadeIn: iris, box wipes, dissolves, scrolls) run
+within one frame, the engine waiting between their steps. An observer is
+told when one starts, which and in which phase, each time a step is shown,
+and when it ends, so that it can keep what each step showed.
+
+diff --git a/engines/scumm/gfx.cpp b/engines/scumm/gfx.cpp
+index b13e9ca5f3817fdd23bab888968b86d1cf23dec1..0bcb0611dfde57e4b639866f45da150505938829 100644
+--- a/engines/scumm/gfx.cpp
++++ b/engines/scumm/gfx.cpp
+@@ -30,6 +30,7 @@
+ #include "scumm/scumm_v5.h"
+ #include "scumm/scumm_v6.h"
+ #include "scumm/usage_bits.h"
++#include "scumm/observer.h"
+ #include "scumm/he/wiz_he.h"
+ #include "scumm/util.h"
+ 
+@@ -4409,6 +4410,9 @@ void ScummEngine::fadeIn(int effect) {
+ 	towns_waitForScroll(0);
+ 	updatePalette();
+ 
++	if (_observer)
++		_observer->onScreenEffect(true, effect);
++
+ 	switch (effect) {
+ 	case 0:
+ 		// seems to do nothing
+@@ -4449,6 +4453,9 @@ void ScummEngine::fadeIn(int effect) {
+ 		error("Unknown screen effect, %d", effect);
+ 	}
+ 	_screenEffectFlag = true;
++
++	if (_observer)
++		_observer->onScreenEffectEnd();
+ }
+ 
+ void ScummEngine::fadeOut(int effect) {
+@@ -4477,6 +4484,9 @@ void ScummEngine::fadeOut(int effect) {
+ 		updateDirtyScreen(kTextVirtScreen);
+ 	}
+ 
++	if (_observer)
++		_observer->onScreenEffect(false, effect);
++
+ 	// TheDig can disable fadeIn(), and may call fadeOut() several times
+ 	// successively. Disabling the _screenEffectFlag check forces the screen
+ 	// to get cleared. This fixes glitches, at least, in the first cutscenes
+@@ -4506,6 +4516,8 @@ void ScummEngine::fadeOut(int effect) {
+ 			vs->setDirtyRange(0, vs->h);
+ 			updateDirtyScreen(kMainVirtScreen);
+ 			towns_updateGfx();
++			if (_observer)
++				_observer->onScreenEffectStep();
+ 			break;
+ 		case 134:
+ 			dissolveEffect(1, 1);
+@@ -4519,6 +4531,9 @@ void ScummEngine::fadeOut(int effect) {
+ 	}
+ 
+ 	_screenEffectFlag = false;
++
++	if (_observer)
++		_observer->onScreenEffectEnd();
+ }
+ 
+ /**
+@@ -4619,6 +4634,8 @@ void ScummEngine::transitionEffect(int a) {
+ 
+ 		// Draw the current state to the screen and wait
+ 		// for the appropriate number of quarter frames
++		if (_observer)
++			_observer->onScreenEffectStep();
+ 		if (!_fastMode) {
+ 			waitForTimer(delay, true);
+ 		}
+@@ -4645,6 +4662,7 @@ void ScummEngine::dissolveEffect(int width, int height) {
+ 	int w, h;
+ 	int i;
+ 	bool canHalt = false;
++	bool unshown = false; // blits since the last step the observer was told about
+ 	bool is1x1Pattern = (width == 1 && height == 1);
+ 	// There's probably some less memory-hungry way of doing this. But
+ 	// since we're only dealing with relatively small images, it shouldn't
+@@ -4767,6 +4785,8 @@ void ScummEngine::dissolveEffect(int width, int height) {
+ 			_system->copyRectToScreen(src, pitch, x, y, wd, ht);
+ 		}
+ 
++		unshown = true;
++
+ 		// Test for 1x1 pattern...
+ 		canHalt |= is1x1Pattern && ++blits >= blitsBeforeRefresh;
+ 
+@@ -4781,6 +4801,9 @@ void ScummEngine::dissolveEffect(int width, int height) {
+ 		// Halt rendering for a quarter frame (or a whole frame in case of Amiga)...
+ 		if (canHalt) {
+ 			canHalt = false;
++			if (_observer)
++				_observer->onScreenEffectStep();
++			unshown = false;
+ 			if (_game.platform == Common::kPlatformAmiga) {
+ 				waitForTimer(4, true);
+ 			} else {
+@@ -4789,6 +4812,10 @@ void ScummEngine::dissolveEffect(int width, int height) {
+ 		}
+ 	}
+ 
++	// The last blits show on the next screen update: a step of their own.
++	if (unshown && _observer)
++		_observer->onScreenEffectStep();
++
+ 	free(offsets);
+ }
+ 
+@@ -4859,6 +4886,8 @@ void ScummEngine::scrollEffect(int dir) {
+ 				}
+ 			}
+ 
++			if (_observer)
++				_observer->onScreenEffectStep();
+ 			waitForTimer(delay, true);
+ 			y += step;
+ 		}
+@@ -4893,6 +4922,8 @@ void ScummEngine::scrollEffect(int dir) {
+ 				}
+ 			}
+ 
++			if (_observer)
++				_observer->onScreenEffectStep();
+ 			waitForTimer(delay, true);
+ 			y += step;
+ 		}
+@@ -4929,6 +4960,8 @@ void ScummEngine::scrollEffect(int dir) {
+ 					_system->copyRectToScreen(src, vsPitch * m, tx * m, 0, wd * m, ht * m);
+ 				}
+ 			}
++			if (_observer)
++				_observer->onScreenEffectStep();
+ 			waitForTimer(delay, true);
+ 			x += step;
+ 		}
+@@ -4966,6 +4999,8 @@ void ScummEngine::scrollEffect(int dir) {
+ 				}
+ 			}
+ 
++			if (_observer)
++				_observer->onScreenEffectStep();
+ 			waitForTimer(delay, true);
+ 			x += step;
+ 		}
+diff --git a/engines/scumm/observer.h b/engines/scumm/observer.h
+index 9b0a688c9c0c9c862c83f61c080f9ffd95b45861..d15ea2693f66fa8ce1e2c4d5f6f6eca7ab5c722c 100644
+--- a/engines/scumm/observer.h
++++ b/engines/scumm/observer.h
+@@ -68,6 +68,17 @@ public:
+ 	 * the palette range.
+ 	 */
+ 	virtual void onColorCycle(int cycle) = 0;
++	/**
++	 * A screen effect starts: the room on screen goes (fadeOut, enter false)
++	 * or appears (fadeIn, enter true), by the effect a script chose (0 none,
++	 * 1-6 transitions, 128-135 dissolves, scrolls and cuts). The engine runs
++	 * it within the frame, waiting between its steps.
++	 */
++	virtual void onScreenEffect(bool enter, int effect) = 0;
++	/** The screen effect shows a step: the screen as drawn now is the step's. */
++	virtual void onScreenEffectStep() = 0;
++	/** The screen effect is over. */
++	virtual void onScreenEffectEnd() = 0;
+ };
+ 
+ /**

@@ -37,13 +37,14 @@ from .voice import Voice
 
 __all__ = [
     "Game", "Room", "Object", "Item", "Actor", "Flag", "Counter", "Dialogue", "Node", "Option", "Sound",
-    "Music", "Voice", "Cycle",
+    "Music", "Voice", "Cycle", "Transition", "LEAVE_EFFECTS", "ENTER_EFFECTS", "ROOM_LEAVE_EFFECTS",
     "Verb", "Cursor", "Colors", "Interface", "VerbRow", "VerbGrid", "StoryError", "Point",
     "WALK_TO", "LOOK_AT", "PICK_UP", "USE", "OPEN", "CLOSE", "PUSH", "PULL", "TALK_TO", "GIVE",
     "CLASSIC_VERBS",
     "say", "walk_to", "place", "hide", "face", "set_state", "set_flag", "clear_flag", "add",
     "set_counter", "give", "take", "go_to", "cutscene", "when", "once", "talk", "end_game",
-    "pause", "play", "stop", "start", "pan_to", "follow", "action", "scumm",
+    "pause", "play", "stop", "start", "pan_to", "follow", "fade", "screen_out", "screen_in",
+    "action", "scumm",
     "has", "lacks", "is_state", "is_running", "not_", "all_", "any_",
 ]
 
@@ -59,10 +60,11 @@ class StoryError(Exception):
 
 
 def _where() -> str | None:
-    """The first caller outside this module: the story line being run."""
+    """The first caller outside this module: the story line being run.
+    (Code a dataclass generates, its __init__, has no file of its own.)"""
     here = Path(__file__).resolve()
     for frame in inspect.stack()[2:]:
-        if Path(frame.filename).resolve() != here:
+        if not frame.filename.startswith("<") and Path(frame.filename).resolve() != here:
             return f"{Path(frame.filename).name}:{frame.lineno}"
     return None
 
@@ -447,6 +449,58 @@ class Point:
     where: str | None = None
 
 
+# Screen effects, by the number the engine knows them by (SCUMM v6 fadeOut
+# and fadeIn). The room the player leaves goes by one of LEAVE_EFFECTS, to
+# black; the one they enter appears by one of ENTER_EFFECTS. Each runs within
+# one frame, the engine waiting a little between its steps (VAR_FADE_DELAY
+# quarters of a 1/60 s tick, 3: an iris takes 13 steps, 0.16 s).
+LEAVE_EFFECTS = {
+    "cut": 129,                    # at once
+    "iris": 1,                     # closing from the edges to the middle
+    "box_from_top_left": 2,        # a box growing from the top left corner
+    "box_from_bottom_right": 3,
+    "box_to_top_left": 4,          # what was shown shrinks into the top left corner
+    "dissolve": 134,               # pixel by pixel, in random order
+    "dissolve_blocks": 128,        # 8x4 pixels at a time
+    "dissolve_columns": 135,       # a column of pixels at a time (0.6 s)
+}
+ENTER_EFFECTS = {
+    **LEAVE_EFFECTS,
+    # The new room pushes what was shown out, moving up, down, ...: the room
+    # left when it left by "none", else black.
+    "scroll_up": 133,
+    "scroll_down": 132,
+    "scroll_left": 131,
+    "scroll_right": 130,
+}
+# A room change can also leave the room on screen for the next to appear
+# over: "none".
+ROOM_LEAVE_EFFECTS = {"none": 0, **LEAVE_EFFECTS}
+
+
+@dataclass(frozen=True)
+class Transition:
+    """How the screen changes from one room to the next: the room left goes
+    by the effect `leave`, the room entered appears by `enter` (see
+    LEAVE_EFFECTS and ENTER_EFFECTS). leave="none" keeps the room left on
+    screen for the next to push out: Transition("none", "scroll_left"); the
+    player leaves that picture first (a frame before the room changes), so
+    they don't show in both rooms at once."""
+    leave: str = "cut"
+    enter: str = "cut"
+
+    def __post_init__(self):
+        for phase, effects in (("leave", ROOM_LEAVE_EFFECTS), ("enter", ENTER_EFFECTS)):
+            name = getattr(self, phase)
+            if name not in effects:
+                raise StoryError(f"Transition: {phase}={name!r} is not one of {', '.join(effects)}", _where())
+
+    @property
+    def code(self) -> int:
+        """The argument of ScummC's screenEffect: leave in the high byte."""
+        return ROOM_LEAVE_EFFECTS[self.leave] << 8 | ENTER_EFFECTS[self.enter]
+
+
 class Room:
     """A room: its look and geometry come from the scene `scene` (written by
     assets.py as SCENE.scene.json); the story adds objects, exits, items
@@ -476,14 +530,15 @@ class Room:
             obj.look(look)
         return obj
 
-    def exit(self, name: str, label: str, to: Room, at: str, area: str | None = None) -> Object:
+    def exit(self, name: str, label: str, to: Room, at: str, area: str | None = None,
+             transition: Transition | None = None) -> Object:
         """A way out: clicking it walks there and goes to the room `to`,
-        arriving at its point `at`."""
+        arriving at its point `at`, by `transition` (by default the game's)."""
         where = _where()
         obj = self.object(name, label, area)
         obj.where = where
         obj.exit_to = (to, at)
-        obj.on(WALK_TO, go_to(to, at))
+        obj.on(WALK_TO, go_to(to, at, transition))
         return obj
 
     def item(self, item: Item, area: str | None = None) -> Object:
@@ -766,6 +821,7 @@ class Take(Action):
 class GoTo(Action):
     room: Room
     at: str
+    transition: Transition | None = None   # None: the game's
 
 
 @dataclass
@@ -829,6 +885,18 @@ class Follow(Action):
 
 # The camera moves at most 8 pixels a frame.
 CAMERA_SPEEDS = range(1, 9)
+
+
+@dataclass
+class Fade(Action):
+    level: tuple[int, int, int]   # red, green, blue: 255 full, 0 black
+    frames: int
+
+
+@dataclass
+class ScreenEffect(Action):
+    enter: bool                   # False: screen_out, True: screen_in
+    effect: str
 
 
 @dataclass
@@ -903,10 +971,14 @@ def take(item: Item) -> Action:
     return _made(Take(item))
 
 
-def go_to(room: Room, at: str) -> Action:
-    """The player goes to `room`, arriving at its point `at`. Nothing after
-    it in the same list of actions runs: leaving a room ends its scripts."""
-    return _made(GoTo(room, at))
+def go_to(room: Room, at: str, transition: Transition | None = None) -> Action:
+    """The player goes to `room`, arriving at its point `at`, by `transition`
+    (by default the game's: Game(transition=...)). Nothing after it in the
+    same list of actions runs: leaving a room ends its scripts."""
+    a = _made(GoTo(room, at, transition))
+    if transition is not None and not isinstance(transition, Transition):
+        raise StoryError(f"go_to: transition {transition!r} is not a Transition(leave=..., enter=...)", a.where)
+    return a
 
 
 def cutscene(*actions) -> Action:
@@ -1014,6 +1086,50 @@ def follow(actor: Actor | None = None, speed: int | None = None) -> Action:
     return a
 
 
+FULL = 255
+
+
+def fade(level, seconds: float = 0.5) -> Action:
+    """Change the screen's brightness to `level`, a step each frame for
+    `seconds` (at once for 0), and wait until it is there. `level` is from 0
+    (black) to 255 (full), or (red, green, blue) for a tint. Every colour
+    on screen fades, the interface and text too. The level stays as it is
+    across rooms until a fade changes it: fade(0), then go_to, then the
+    next room's on_enter fades it back in with fade(255)."""
+    where = _where()
+    if isinstance(level, int) and not isinstance(level, bool):
+        rgb = (level, level, level)
+    elif isinstance(level, tuple) and len(level) == 3:
+        rgb = level
+    else:
+        raise StoryError(f"fade: level {level!r} is not a brightness 0-255 or (red, green, blue)", where)
+    if not all(isinstance(c, int) and not isinstance(c, bool) and 0 <= c <= FULL for c in rgb):
+        raise StoryError(f"fade: level {level!r}: each value is a whole number from 0 to {FULL}", where)
+    if not isinstance(seconds, (int, float)) or isinstance(seconds, bool) or seconds < 0:
+        raise StoryError(f"fade: seconds={seconds!r} is not a duration (0 or more)", where)
+    return _made(Fade(rgb, round(seconds * 30)))
+
+
+def screen_out(effect: str = "cut") -> Action:
+    """Take the room off the screen by `effect` (see LEAVE_EFFECTS), leaving
+    it black, without leaving the room: for "later that day", with
+    screen_in. A screen_out must be followed, in the same list of actions,
+    by screen_in or by go_to (which shows the next room by its transition's
+    enter effect)."""
+    a = _made(ScreenEffect(False, effect))
+    if effect not in LEAVE_EFFECTS:
+        raise StoryError(f"screen_out: {effect!r} is not one of {', '.join(LEAVE_EFFECTS)}", a.where)
+    return a
+
+
+def screen_in(effect: str = "cut") -> Action:
+    """Show the room again by `effect` (see ENTER_EFFECTS), after screen_out."""
+    a = _made(ScreenEffect(True, effect))
+    if effect not in ENTER_EFFECTS:
+        raise StoryError(f"screen_in: {effect!r} is not one of {', '.join(ENTER_EFFECTS)}", a.where)
+    return a
+
+
 def scumm(code: str, needs=(), changes=(), name: str = "scumm") -> Action:
     """A game's own action as ScummC code, used once. Prefer `action` for
     anything used twice. `needs` and `changes` list the flags, counters,
@@ -1050,14 +1166,19 @@ class Game:
     """The whole story. See the module docstring."""
 
     def __init__(self, title: str, font: str, interface: Interface | None = None,
-                 cursor: Cursor | None = None, music: str = "adlib"):
+                 cursor: Cursor | None = None, music: str = "adlib",
+                 transition: Transition | None = None):
         """`music` says what plays the game's music: "adlib" (FM synthesis,
         the sound of most PCs of the time) or "gm" (a General MIDI
-        synthesizer); see maniac.settings."""
+        synthesizer); see maniac.settings. `transition` is how rooms change
+        unless an exit or go_to says otherwise (by default a cut)."""
         where = _where()
         self.where = where
         if music not in settings.MUSIC:
             raise StoryError(f"music {music!r}: one of {', '.join(settings.MUSIC)}", where)
+        if transition is not None and not isinstance(transition, Transition):
+            raise StoryError(f"transition {transition!r} is not a Transition(leave=..., enter=...)", where)
+        self.transition = transition or Transition()
         self.music_driver = music
         self.title = _text("title", title, where)
         self.font = _ident("font", font, where)
@@ -1204,7 +1325,13 @@ def _act(a: Action) -> str:
     if isinstance(a, Take):
         return f"player loses {a.item.name}"
     if isinstance(a, GoTo):
-        return f"go to {a.room.name}.{a.at}"
+        t = a.transition
+        return f"go to {a.room.name}.{a.at}" + (f" ({t.leave} -> {t.enter})" if t else "")
+    if isinstance(a, Fade):
+        r, g, b = a.level
+        return f"fade to {r if r == g == b else a.level} over {a.frames} frames"
+    if isinstance(a, ScreenEffect):
+        return f"screen {'in' if a.enter else 'out'} ({a.effect})"
     if isinstance(a, Cutscene):
         return "cutscene: " + "; ".join(_act(x) for x in a.actions)
     if isinstance(a, When):
@@ -1252,6 +1379,8 @@ def describe(game: Game) -> str:
            + (f" at {game.start_at}" if game.start_at else "")
            + f", player {game.player.name if game.player else '?'}",
            f"verbs: {', '.join(v.label for v in game.verbs)}"]
+    if game.transition != Transition():
+        out.append(f"rooms change: {game.transition.leave} -> {game.transition.enter}")
     if game.flags or game.counters:
         out.append("flags: " + ", ".join(f.name for f in game.flags)
                    + ("; counters: " + ", ".join(c.name for c in game.counters) if game.counters else ""))
@@ -1275,6 +1404,9 @@ def describe(game: Game) -> str:
             kind = "item" if obj.item else ("exit" if obj.exit_to else "object")
             states = f" states {'/'.join(obj.states)}" if obj.item is None and obj.states != ["default"] else ""
             goes = f" -> {obj.exit_to[0].name}.{obj.exit_to[1]}" if obj.exit_to else ""
+            way = next((a.transition for h in obj.handlers if h.verb is WALK_TO for a in h.actions
+                        if isinstance(a, GoTo) and a.transition), None) if obj.exit_to else None
+            goes += f" ({way.leave} -> {way.enter})" if way else ""
             out.append(f"    {kind} {obj.name} \"{obj.label}\" at {obj.area}{states}{goes}")
             if obj.item is None and not obj.exit_to:
                 out += handlers(obj, "        ")

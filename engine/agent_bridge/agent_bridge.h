@@ -66,7 +66,7 @@ struct BridgeArgs {
 };
 
 /** The protocol version, sent in `hello` and `help`; clients check it. */
-enum { kBridgeProtocol = 7 };
+enum { kBridgeProtocol = 8 };
 
 class AgentBridge : public EngineObserver {
 public:
@@ -90,9 +90,19 @@ public:
 	void onSoundStart(int sound) override;
 	void onSoundStop(int sound) override;
 	void onColorCycle(int cycle) override;
+	void onScreenEffect(bool enter, int effect) override;
+	void onScreenEffectStep() override;
+	void onScreenEffectEnd() override;
 
 	void onWarning(const char *msg);
 	void onFatalError(const char *msg);
+
+	/** The screen as shown at a step of a screen effect: palette indices, and the palette. */
+	struct ShownScreen {
+		int w = 0, h = 0;
+		Common::Array<byte> pixels;
+		byte palette[256 * 3];
+	};
 
 private:
 	enum Pending { kPendingNone, kPendingStep, kPendingIdle, kPendingSaveLoad };
@@ -170,8 +180,18 @@ private:
 	enum Layer { kLayerBackground, kLayerObject, kLayerActor, kLayerText, kLayerVerbs, kLayerCount };
 	/** The topmost layer at an on-screen point; `who` is its actor, object or verb (0 if none). */
 	Layer layerAt(int sx, int sy, int &who, Common::Array<int> *tints) const;
-	bool writePixel(JsonWriter &w, int sx, int sy, Common::String &err) const;
-	bool writeRegion(JsonWriter &w, int x, int y, int width, int height, Common::String &err) const;
+	/** A point or a rectangle as shown now or, with `shown`, at a screen effect's step:
+	 *  then without the layers, which belong to what is drawn now. */
+	bool writePixel(JsonWriter &w, int sx, int sy, Common::String &err, const ShownScreen *shown = nullptr) const;
+	bool writeRegion(JsonWriter &w, int x, int y, int width, int height, Common::String &err,
+		const ShownScreen *shown = nullptr) const;
+	/** The screen as shown now (false on a true-colour screen). */
+	bool grabShownScreen(ShownScreen &out) const;
+	/** The step (from 1) of the last screen effect of a phase ("leave" or "enter"), or an error. */
+	const ShownScreen *effectStep(const Common::String &phase, int step, Common::String &err) const;
+	/** The last screen effect of each phase, as an object. */
+	void writeTransitions(JsonWriter &w) const;
+	void writeTransition(JsonWriter &w, int phase) const;
 	void writePalette(JsonWriter &w) const;
 	/** The room's colour cycles, as an array. */
 	void writeCycles(JsonWriter &w) const;
@@ -255,6 +275,16 @@ private:
 	int _voiceQueued = -1, _voiceQueuedActor = -1;
 	/** The steps each colour cycle (1-16) took since the room was entered or a game loaded. */
 	uint32 _cycleSteps[16] = {};
+	/** The last screen effect of each phase (0 the room leaving, 1 appearing): the
+	 *  effect a script chose (-1 none yet), the frame it ran in, and the
+	 *  screen as shown at each of its steps. */
+	struct ScreenEffectRecord {
+		int effect = -1;
+		uint32 frame = 0;
+		Common::Array<ShownScreen> steps;
+	};
+	ScreenEffectRecord _screenEffects[2];
+	int _screenEffectPhase = -1; ///< the phase of the effect running, -1 none
 	/** SCUMM_AGENT_MIXER=manual: the bridge feeds the mixer, one frame at a time. */
 	bool _manualMixer = false;
 	int _frameTicks = 0; ///< length of the frame running, in 1/60 s

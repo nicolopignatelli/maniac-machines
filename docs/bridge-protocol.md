@@ -22,7 +22,7 @@ and writes `gfx_mode=surfacesdl` and `vsync=false` to the session's ScummVM conf
 * Engine answers each command with exactly one JSON line:
   `{"ok":true,"frame":N,...}` or `{"ok":false,"frame":N,"error":"..."}`.
 * Unsolicited notifications carry an `"event"` key:
-  * `{"event":"hello","protocol":7,"game":"scummc6","mode":"stepped","frame":0}` on connect.
+  * `{"event":"hello","protocol":8,"game":"scummc6","mode":"stepped","frame":0}` on connect.
     The harness refuses an engine that speaks another protocol version.
   * `{"event":"fatal","frame":N,"error":"..."}` when the engine hits a
     script/engine error (the process then exits); a command that was waiting
@@ -78,16 +78,16 @@ arguments before running a command, and a reply's error says what was wrong.
 | `step [N]` |  | Runs N frames (default 1), replies after the last one. |
 | `idle_source convention\|var\|bitvar [N]` | `idle_source` | What says the game waits for the player: the convention, or game variable (or bit variable) N being nonzero. `tools/maniac` sets it when it connects (see [Idle](#idle)). |
 | `wait_idle [MAX]` | `idle` | Runs frames until the game waits for the player (see [Idle](#idle)) for 2 consecutive frames, or MAX frames pass (default 600; `idle:false`). |
-| `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text sounds music_driver voice cycles` | Full snapshot. |
+| `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text sounds music_driver voice cycles transitions` | Full snapshot. |
 | `actors` | `actors` | Subset of `state`. |
 | `objects` | `objects` | Subset of `state`. |
 | `verbs` | `verbs` | Subset of `state`. |
 | `inventory` | `inventory` | Subset of `state`. |
 | `scripts` | `scripts` | Live script slots. |
-| `events` | `events` | Drains the event log; every event has a `frame`: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor; with `voice` when the line is spoken aloud), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`, `{"type":"save"\|"load","slot","ok","file"}` (every save and load, also a player's from the menu), `{"type":"sound","sound","kind","action"}` (a sound starts, is stopped or ends: see [What is heard](#what-is-heard)), `{"type":"voice","voice","actor","action"}` (a line's voice starts or ends: see [Voices](#voices)), `{"type":"warning","text"}` (the engine let a script do something wrong, e.g. start the code of an object that isn't there; warnings from before the client connected are kept for it). |
+| `events` | `events` | Drains the event log; every event has a `frame`: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor; with `voice` when the line is spoken aloud), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`, `{"type":"save"\|"load","slot","ok","file"}` (every save and load, also a player's from the menu), `{"type":"sound","sound","kind","action"}` (a sound starts, is stopped or ends: see [What is heard](#what-is-heard)), `{"type":"voice","voice","actor","action"}` (a line's voice starts or ends: see [Voices](#voices)), `{"type":"transition","phase","effect","name","steps"}` (a screen effect ran: see [Screen effects](#screen-effects)), `{"type":"warning","text"}` (the engine let a script do something wrong, e.g. start the code of an object that isn't there; warnings from before the client connected are kept for it). |
 | `text` | `text` | Text in the room view, as in `state`. |
-| `pixel X Y [room]` | `x y index rgb layer` | What is on screen at a point (screen coordinates; room coordinates with `room`, when the room view shows it): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). The reply's `x y` are screen coordinates. |
-| `region X Y W H [room]` | `x y w h pixels layers tinted actors objects indices brightness digest` | What is on screen in a rectangle (screen coordinates; room coordinates with `room`; it must all be on screen): see [What is on screen](#what-is-on-screen). |
+| `pixel X Y [room] [during] [leave\|enter] [STEP]` | `x y index rgb layer` | What is on screen at a point (screen coordinates; room coordinates with `room`, when the room view shows it): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). The reply's `x y` are screen coordinates. With `during leave\|enter STEP`, what step STEP of the last screen effect of that phase showed, without `layer` (see [Screen effects](#screen-effects)). |
+| `region X Y W H [room] [during] [leave\|enter] [STEP]` | `x y w h pixels layers tinted actors objects indices brightness digest` | What is on screen in a rectangle (screen coordinates; room coordinates with `room`; it must all be on screen): see [What is on screen](#what-is-on-screen). With `during leave\|enter STEP`, what a step of the last screen effect of that phase showed: `pixels indices brightness digest` only. |
 | `palette` | `palette shadow cycles` | The 256 colours in use, the shadow table translucent actors map colours through, and the room's colour cycles (see [What is on screen](#what-is-on-screen)). |
 | `sounds` | `sounds music_driver voice` | The sounds playing, the device music plays on and the voice playing, as in `state`: see [What is heard](#what-is-heard). |
 | `audio [FRAMES]` | `frames samples rate ms peak rms silent digest` | The sound mixed during the last FRAMES frames (default 1, at most 3600). Stepped sessions only: see [What is heard](#what-is-heard). |
@@ -229,6 +229,38 @@ doesn't need a screenshot:
   `region` and `palette` report, not the indices.
 * An actor's `scale` is the size the engine draws it at: in a walkbox with
   a scale, smaller further back (and walking slower by as much).
+* Fades change the palette, not the picture: `pixel`'s `rgb`, `region`'s
+  `brightness` and `digest`, and `palette` show them frame by frame.
+
+### Screen effects
+
+A room change takes the room on screen away by one effect (phase `leave`)
+and shows the next by another (`enter`): an iris, box wipes, dissolves,
+scrolls, a cut. Scripts choose them with `screenEffect`, and run them
+without changing room with the kernel functions `fadeOut` and `fadeIn`
+(the story's `Transition`, `screen_out` and `screen_in`). The engine runs an
+effect within one frame, waiting a little between its steps, so a stepped
+session would only see the screen before and after. Our ScummVM tells the
+bridge when an effect starts, shows a step and ends (a patch, see
+`patches/`), and the bridge keeps the screen as shown at each step of the
+last effect of each phase.
+
+* `transitions` in `state` has the last effect of each phase, `leave` and
+  `enter` (`null` before the first): `phase`, `effect` (the engine's number),
+  `name`, `frame` (the frame it ran in) and `steps` (the screens it showed;
+  0 when there was nothing to show, such as `none`). Each one is also a
+  `transition` event.
+* Names: `none` (0: the room stays on screen until the next is drawn over
+  it), `iris` (1), `box_from_top_left` (2), `box_from_bottom_right` (3),
+  `box_to_top_left` (4), `inverse_iris` (5) and `horizontal_wipe` (6) (both
+  made for other games' room heights; they leave parts of a 144-row view
+  untouched), `dissolve_blocks` (128), `cut` (129), `scroll_right`,
+  `scroll_left`, `scroll_down`, `scroll_up` (130-133, entering only: the new
+  room pushes what was shown out), `dissolve` (134, pixel by pixel) and
+  `dissolve_columns` (135).
+* `pixel` and `region` take `during PHASE STEP` (from 1) for what that step
+  showed, in screen coordinates. The layers belong to what is drawn now, so
+  these replies leave them out.
 
 ### What is heard
 
@@ -409,6 +441,8 @@ expect voice line gardener_here_f17d  # fields of the voice playing (expect voic
 expect actor gardener anim talkStop   # the speaker's mouth: talkStart open, talkStop closed
 expect cycle water steps 4    # a colour cycle of the room, by its scene name: steps, running, delay...
 expect actor you scale < 200  # the size actors are drawn at (255: as drawn)
+expect transition enter name iris     # the last screen effect of a phase: name, steps, frame...
+expect region 0 0 320 144 during leave 18 brightness.max 0   # what a step of it showed
 expect idle
 screenshot
 ```

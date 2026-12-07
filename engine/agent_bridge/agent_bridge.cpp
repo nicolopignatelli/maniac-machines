@@ -379,6 +379,37 @@ void AgentBridge::onColorCycle(int cycle) {
 		_cycleSteps[cycle - 1]++;
 }
 
+// A screen effect runs within a frame, the engine waiting between its steps:
+// the screen as shown at each step is kept, for pixel and region to look at
+// afterwards (`during`). Only the last effect of each phase is kept.
+void AgentBridge::onScreenEffect(bool enter, int effect) {
+	_screenEffectPhase = enter ? 1 : 0;
+	ScreenEffectRecord &r = _screenEffects[_screenEffectPhase];
+	r.effect = effect;
+	r.frame = _frame;
+	r.steps.clear();
+}
+
+void AgentBridge::onScreenEffectStep() {
+	if (_screenEffectPhase < 0)
+		return;
+	ScreenEffectRecord &r = _screenEffects[_screenEffectPhase];
+	r.steps.push_back(ShownScreen());
+	if (!grabShownScreen(r.steps.back()))
+		r.steps.back().pixels.clear();
+}
+
+void AgentBridge::onScreenEffectEnd() {
+	if (_screenEffectPhase < 0)
+		return;
+	JsonWriter w;
+	w.beginObject().field("type", "transition");
+	writeTransition(w, _screenEffectPhase);
+	w.endObject();
+	pushEvent(w);
+	_screenEffectPhase = -1;
+}
+
 // Every save and load, whoever asked for it (a script, the menu, a player's
 // key, the bridge): an event, and after a load, nothing drawn before it is on
 // screen any more.

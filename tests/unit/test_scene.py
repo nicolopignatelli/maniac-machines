@@ -114,6 +114,13 @@ class SceneTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(SceneError, "go past the palette's 16"):
             s.save(Path(tmp), Palette())
 
+    def test_a_palette_must_be_one_the_engine_loads(self):
+        s = Scene("hall", Image.new("P", (320, 144), 3))
+        colors = list(Palette().colors) + [(253, 252, 255)]
+        with tempfile.TemporaryDirectory() as tmp, \
+                self.assertRaisesRegex(SceneError, r"scene hall: palette entry 16 is \(253, 252, 255\)"):
+            s.save(Path(tmp), colors)
+
     def test_a_light_must_not_fall_on_cycling_colours(self):
         pal = Palette()
         water = pal.cycle("water", [(0, 0, 100), (0, 0, 150)])

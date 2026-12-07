@@ -30,6 +30,8 @@ def _event(e: dict) -> str:
         return f"  [{e['frame']}] entered room {e['room']}"
     if e["type"] == "warning":
         return f"  [{e['frame']}] ENGINE WARNING: {e['text']}"
+    if e["type"] == "transition":
+        return f"  [{e['frame']}] screen effect ({e['phase']}): {e['name']}, {e['steps']} steps"
     return f"  {json.dumps(e)}"
 
 

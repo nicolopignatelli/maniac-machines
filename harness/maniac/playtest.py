@@ -41,6 +41,12 @@ Colour cycles: `expect cycle NAME FIELD [OP] VALUE`, a cycle of the
 current room by its name in the scene: running, delay, backward, colors and
 steps (taken since the room was entered).
 
+Screen effects (room transitions, screen_out and screen_in) run within one
+frame. `expect transition leave|enter FIELD [OP] VALUE` checks the last of
+each phase: name, effect, frame, steps. The screen as shown at each of its
+steps is kept: `expect pixel X Y during leave 4 rgb "[0, 0, 0]"`, `expect
+region 0 0 320 144 during enter 13 brightness.max > 0`.
+
 `wait_until MAX_FRAMES EXPECTATION` runs the game a frame at a time until the
 expectation holds (`wait_until 600 object door state 1`), and fails if it
 still doesn't after MAX_FRAMES.
@@ -210,24 +216,35 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
         except BridgeError as e:
             raise ExpectationFailed(str(e)) from None
         return _check_field(f"cycle {ref}", item, field, op, want)
-    if kind == "pixel":
-        # expect pixel X Y [room] FIELD [OP] VALUE   (screen coordinates, or room ones)
-        usage = "pixel X Y [room] FIELD [OP] VALUE"
-        n = 4 if len(args) > 3 and args[3] == "room" else 3
-        if len(args) < n + 2 or not all(a.lstrip("-").isdigit() for a in args[1:3]):
+    if kind in ("pixel", "region"):
+        # expect pixel X Y [room | during PHASE STEP] FIELD [OP] VALUE
+        # expect region X Y W H [room | during PHASE STEP] FIELD [OP] VALUE
+        # (screen coordinates, or room ones; during: as shown at a step of
+        # the last screen effect of a phase, leave or enter)
+        k = 3 if kind == "pixel" else 5
+        usage = f"{kind} {'X Y' if kind == 'pixel' else 'X Y W H'} [room | during PHASE STEP] FIELD [OP] VALUE"
+        word = args[k] if len(args) > k else None
+        n = k + {"room": 1, "during": 3}.get(word, 0)
+        if len(args) < n + 2 or not all(a.lstrip("-").isdigit() for a in args[1:k]) \
+                or (word == "during" and not (args[k + 1] in ("leave", "enter") and args[k + 2].isdigit())):
             raise ExpectationFailed(f"usage: expect {usage}")
         _, field, op, want = _condition(args[n:], usage, ref_needed=False)
-        what = "pixel " + " ".join(args[1:n])
-        return _check_field(what, g.command(what), field, op, want)
-    if kind == "region":
-        # expect region X Y W H [room] FIELD [OP] VALUE   (screen coordinates, or room ones)
-        usage = "region X Y W H [room] FIELD [OP] VALUE"
-        n = 6 if len(args) > 5 and args[5] == "room" else 5
-        if len(args) < n + 2 or not all(a.lstrip("-").isdigit() for a in args[1:5]):
-            raise ExpectationFailed(f"usage: expect {usage}")
-        _, field, op, want = _condition(args[n:], usage, ref_needed=False)
-        what = "region " + " ".join(args[1:n])
-        return _check_field(what, g.command(what), field, op, want)
+        what = f"{kind} " + " ".join(args[1:n])
+        try:
+            got = g.command(what)
+        except BridgeError as e:
+            raise ExpectationFailed(str(e)) from None
+        return _check_field(what, got, field, op, want)
+    if kind == "transition":
+        # expect transition PHASE FIELD [OP] VALUE   (the last screen effect of a phase, leave or enter)
+        phase, field, op, want = _condition(args[1:], "transition leave|enter FIELD [OP] VALUE", ref_needed=True)
+        if phase not in ("leave", "enter"):
+            raise ExpectationFailed(f"transition {phase}: the phase is leave or enter")
+        item = g.state()["transitions"][phase]
+        if item is None:
+            raise ExpectationFailed(f"no screen effect has {'shown' if phase == 'enter' else 'taken away'} "
+                                    "a room yet")
+        return _check_field(f"transition {phase}", item, field, op, want)
     if kind in ("playing", "not_playing"):
         # expect playing|not_playing SOUND
         if len(args) != 2:
@@ -279,7 +296,7 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
     raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, "
                             "printed, state, offered, not_offered, actor, verb, object, pixel, region, text, game, "
                             "idle, warned, changed, unchanged, played, ended, stopped, playing, not_playing, "
-                            "sound, audio, voiced, voice, cycle)")
+                            "sound, audio, voiced, voice, cycle, transition)")
 
 
 class Transcript:

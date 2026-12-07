@@ -18,12 +18,14 @@ from maniac.story import (
     WALK_TO,
     Game,
     StoryError,
+    Transition,
     VerbGrid,
     VerbRow,
     Voice,
     cutscene,
     describe,
     end_game,
+    fade,
     follow,
     give,
     go_to,
@@ -32,6 +34,8 @@ from maniac.story import (
     pan_to,
     play,
     say,
+    screen_in,
+    screen_out,
     set_flag,
     set_state,
     start,
@@ -512,6 +516,69 @@ class CompilerTest(unittest.TestCase):
             stop("glow")  # type: ignore[arg-type]
         with self.assertRaisesRegex(StoryError, "is_running: .* is not a colour cycle"):
             is_running(glow.room)  # type: ignore[arg-type]
+
+    def test_transitions(self):
+        game, _, hall = small_game()
+        game.transition = Transition("iris", "dissolve")
+        other = game.room("Other", scene="hall")
+        hall.exit("window", "the window", to=other, at="start", transition=Transition("none", "scroll_left"))
+        door = hall.object("door", "the door", states=["closed", "open"])
+        door.on(USE, go_to(other, "start"))
+        compile_story(game, self.out)
+        room = (self.out / "room_Hall.scc").read_text()
+        # The engine keeps the effects until changed: every room change says its own.
+        self.assertIn("screenEffect(0x0186);    // iris, then dissolve", (self.out / "story.scc").read_text())
+        self.assertIn("screenEffect(0x0186);    // iris, then dissolve\n"
+                      "            putActorAt(VAR_EGO, 40, 130, Other);\n"
+                      "            startRoom(Other);", room)
+        # Leaving by "none", the room stays on screen: drawn once more without
+        # the player, input off until the next room is entered.
+        self.assertIn("screenEffect(0x0083);    // none, then scroll_left\n"
+                      "            putActorAt(VAR_EGO, 40, 130, Other);\n"
+                      "            userPutOff();\n"
+                      "            leavingRoom = 1;\n"
+                      "            breakScript();\n"
+                      "            startRoom(Other);", room)
+        self.assertEqual(Transition().code, 0x8181)    # a cut both ways
+        with self.assertRaisesRegex(StoryError, "leave='scroll_up' is not one of none, cut, iris"):
+            Transition("scroll_up")     # only a room coming in scrolls
+        with self.assertRaisesRegex(StoryError, "enter='spin' is not one of"):
+            Transition(enter="spin")
+        with self.assertRaisesRegex(StoryError, "is not a Transition"):
+            go_to(other, "start", transition="iris")
+
+    def test_fades_and_screen_effects(self):
+        game, _, hall = small_game()
+        win = hall.object("window", "the window")
+        win.on(USE, fade(0, seconds=1), fade((255, 170, 120), seconds=0), screen_out("iris"), screen_in("scroll_up"))
+        compile_story(game, self.out)
+        room = (self.out / "room_Hall.scc").read_text()
+        self.assertIn("Lib::fade(0, 0, 0, 30);\n"
+                      "            while(isScriptRunning(Lib::fade)) breakScript();", room)
+        self.assertIn("Lib::fade(255, 170, 120, 0);", room)
+        self.assertIn("fadeOut(1);    // iris", room)
+        self.assertIn("fadeIn(133);    // scroll_up", room)
+        for bad, msg in [(256, "each value is a whole number from 0 to 255"), ((1, 2), "is not a brightness"),
+                         (True, "is not a brightness")]:
+            with self.assertRaisesRegex(StoryError, msg):
+                fade(bad)
+        with self.assertRaisesRegex(StoryError, "seconds=-1 is not a duration"):
+            fade(0, seconds=-1)
+        with self.assertRaisesRegex(StoryError, "screen_out: 'scroll_up' is not one of"):
+            screen_out("scroll_up")
+        with self.assertRaisesRegex(StoryError, "screen_in: 'none' is not one of"):
+            screen_in("none")
+
+    def test_a_screen_out_is_shown_again(self):
+        game, _, hall = small_game()
+        other = game.room("Other", scene="hall")
+        win = hall.object("window", "the window", states=["closed", "open"])
+        win.on(USE, screen_out(), set_state(win, "open"))                 # black for good
+        # Fine: the next room shows.
+        win.on(LOOK_AT, cutscene(say("Later."), screen_out("iris")), go_to(other, "start"))
+        hall.on_enter(when(has(game.item("key", "the key")), screen_out()), screen_in())   # fine: after the condition
+        msg = self.errors(game)
+        self.assertEqual(msg.count("screen_out leaves the screen black"), 1, msg)
 
     def test_names_scummc_keeps_are_refused(self):
         game, _, hall = small_game()

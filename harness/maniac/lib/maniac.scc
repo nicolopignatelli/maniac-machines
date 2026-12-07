@@ -20,6 +20,10 @@ room Lib {
         VAR_INVENTORY_SCRIPT = refreshInventory;
         VAR_CUTSCENE_START_SCRIPT = cutsceneStart;
         VAR_CUTSCENE_END_SCRIPT = cutsceneEnd;
+        VAR_PRE_ENTRY_SCRIPT = enterRoom;
+        fadeR = 255;
+        fadeG = 255;
+        fadeB = 255;
 
         egoPrintBegin();
         egoPrintOverhead();
@@ -364,6 +368,59 @@ room Lib {
         panTo(getObjectX(act), speed);
         do breakScript() while(isScriptRunning(panTo));
         cameraFollowActor(act);
+    }
+
+    // -- fades ---------------------------------------------------------------------
+    // The screen's brightness, by channel: 255 is full, 0 black. Fades scale
+    // all 256 colours of the room's palette, so the interface and text fade
+    // with the room. The level belongs to the game, not to a room: entering a
+    // room brings its palette at full, so enterRoom applies the level again
+    // before the room is first shown.
+
+    // Show the palette at the level fadeR, fadeG, fadeB.
+    script applyFade() {
+        // The engine caps faded colours at 252 (SCUMM v6): at full, the
+        // room's own palette instead, exactly.
+        if(fadeR == 255 && fadeG == 255 && fadeB == 255)
+            setRoomPalette(0);
+        else
+            setRoomRGBIntensity(fadeR, fadeG, fadeB, 0, 255);
+    }
+
+    // Go from the level now to r, g, b in `frames` steps, one a frame (at
+    // once for 0; nothing to do when already there); callers wait while
+    // this runs.
+    script fade(int r, int g, int b, int frames) {
+        int r0, g0, b0, i;
+        if(fadeR == r && fadeG == g && fadeB == b) return;
+        r0 = fadeR;
+        g0 = fadeG;
+        b0 = fadeB;
+        for(i = 1 ; i < frames ; i++) {
+            fadeR = r0 + (r - r0) * i / frames;
+            fadeG = g0 + (g - g0) * i / frames;
+            fadeB = b0 + (b - b0) * i / frames;
+            applyFade();
+            breakScript();
+        }
+        fadeR = r;
+        fadeG = g;
+        fadeB = b;
+        applyFade();
+    }
+
+    // The engine's entry script, run on entering any room before the room's
+    // own: the level the game is at; and input back on for a player who left
+    // the room before through a transition that kept it on screen (the
+    // story's go_to took it away for the frame the room was drawn without
+    // them).
+    script enterRoom() {
+        if(leavingRoom) {
+            leavingRoom = 0;
+            userPutOn();
+        }
+        unless(fadeR == 255 && fadeG == 255 && fadeB == 255)
+            applyFade();
     }
 
     // -- the end ------------------------------------------------------------------

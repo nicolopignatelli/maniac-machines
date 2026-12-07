@@ -349,16 +349,33 @@ static bool roomToScreen(const ScummEngine *vm, int &x, int &y, int width, int h
 	return true;
 }
 
+// `during PHASE STEP`: the screen kept at a step of the last screen effect of
+// that phase (arguments 3-5 of pixel, 5-7 of region), or null for the screen now.
+static bool duringArgs(const BridgeArgs &a, uint at, bool room, Common::String &err) {
+	if (!a.has(at))
+		return true;
+	if (!a.has(at + 1) || !a.has(at + 2))
+		err = "during needs a phase (leave or enter) and a step";
+	else if (room)
+		err = "during takes screen coordinates: the screen kept is as it was shown, not where the camera is now";
+	return err.empty();
+}
+
 void AgentBridge::cmdPixel(const BridgeArgs &a) {
 	Common::String err;
 	JsonWriter w;
 	w.beginObject();
 	int x = a.num(0), y = a.num(1);
+	const ShownScreen *shown = nullptr;
+	if (!duringArgs(a, 3, a.has(2), err) || (a.has(3) && !(shown = effectStep(a.str(4), a.num(5), err)))) {
+		replyError("pixel: " + err);
+		return;
+	}
 	if (a.has(2) && !roomToScreen(_vm, x, y, 1, 1, err)) {
 		replyError(err);
 		return;
 	}
-	if (writePixel(w, x, y, err))
+	if (writePixel(w, x, y, err, shown))
 		reply(w.endObject());
 	else
 		replyError(err);
@@ -501,11 +518,16 @@ void AgentBridge::cmdRegion(const BridgeArgs &a) {
 	JsonWriter w;
 	w.beginObject();
 	int x = a.num(0), y = a.num(1);
+	const ShownScreen *shown = nullptr;
+	if (!duringArgs(a, 5, a.has(4), err) || (a.has(5) && !(shown = effectStep(a.str(6), a.num(7), err)))) {
+		replyError("region: " + err);
+		return;
+	}
 	if (a.has(4) && !roomToScreen(_vm, x, y, a.num(2), a.num(3), err)) {
 		replyError(err);
 		return;
 	}
-	if (writeRegion(w, x, y, a.num(2), a.num(3), err))
+	if (writeRegion(w, x, y, a.num(2), a.num(3), err, shown))
 		reply(w.endObject());
 	else
 		replyError(err);

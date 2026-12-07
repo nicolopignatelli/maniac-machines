@@ -45,6 +45,7 @@ from PIL import Image
 from .assets import (
     Box,
     Palette,
+    check_color,
     check_size,
     coverage,
     save_bmp,
@@ -252,7 +253,13 @@ class Scene:
         """Write the scene's images and NAME.scene.json into `out`."""
         out = Path(out)
         n = self.name
-        size = len(palette.colors if isinstance(palette, Palette) else palette)
+        colors = palette.colors if isinstance(palette, Palette) else palette
+        size = len(colors)
+        for i, rgb in enumerate(colors):
+            try:
+                check_color(i, tuple(rgb))
+            except ValueError as e:
+                raise SceneError(f"scene {n}: {e}") from None
         for name, c in self.cycles.items():
             if c.colors[1] >= size:
                 raise SceneError(f"scene {n}: cycle {name}'s colours {c.colors[0]}-{c.colors[1]} "

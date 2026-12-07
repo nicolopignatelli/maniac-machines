@@ -123,10 +123,12 @@ game.start(street)
 
 ### The game and its interface
 
-`Game(title, font, interface, cursor)`. `font` names a charset assets.py
-made (`"text"` for `text.char`); `cursor` is a picture assets.py drew, the
-point in it that clicks, and the palette index drawn transparent (255 by
-default).
+`Game(title, font, interface, cursor, music, transition)`. `font` names a
+charset assets.py made (`"text"` for `text.char`); `cursor` is a picture
+assets.py drew, the point in it that clicks, and the palette index drawn
+transparent (255 by default). `transition` is how rooms change unless an
+exit says otherwise (see [Transitions and fades](#transitions-and-fades);
+by default a cut).
 
 The interface is what sits under the room view: a sentence line saying what
 a click will do ("Look at the door", "Use the key with"), verb buttons, the
@@ -203,8 +205,9 @@ garden.on_enter(place(gardener, "gardener"),
   it, the others show the background as painted. Paint the default look
   into the background and draw pictures only for the states that change it.
   `look="..."` is shorthand for a Look at handler.
-* `room.exit(name, label, to=room, at=point)`: clicking it walks there and
-  enters the room `to`, arriving at its point `at`.
+* `room.exit(name, label, to=room, at=point, transition=None)`: clicking
+  it walks there and enters the room `to`, arriving at its point `at`, by
+  the game's transition or its own.
 * `room.on_enter(actions...)`: what happens each time the player enters:
   placing actors, an intro (with `once`, see below).
 * Points are the scene's named spots: by name (`"arrive"`) in the room's
@@ -220,6 +223,60 @@ garden.on_enter(place(gardener, "gardener"),
 ```python
 lamp = shed.cycle("lamp")
 switch.on(USE, when(is_running(lamp), stop(lamp), say("Off."), otherwise=[start(lamp), say("On.")]))
+```
+
+### Transitions and fades
+
+A room change takes the room away by one screen effect and shows the next
+by another: `Transition(leave, enter)`, for the whole game
+(`Game(transition=...)`) or for one exit or `go_to`. The effects
+(`LEAVE_EFFECTS`, `ENTER_EFFECTS` in `maniac.story`):
+
+| Effect | Looks like |
+|---|---|
+| `cut` | At once (the default). |
+| `iris` | Closing in from the edges to the middle (0.16 s). |
+| `box_from_top_left`, `box_from_bottom_right` | A box growing from that corner over the screen (0.3 s). |
+| `box_to_top_left` | What was shown shrinks into the top left corner (0.3 s). |
+| `dissolve`, `dissolve_blocks`, `dissolve_columns` | Pixel by pixel, 8x4 blocks, or columns of pixels, in random order (the last 0.6 s, the others a blink). |
+| `scroll_up`, `scroll_down`, `scroll_left`, `scroll_right` | Entering only: the new room moves in, pushing what was shown out (0.5 s sideways, 0.2 s up or down). |
+| `none` | Leaving only: the room stays on screen for the next to come over it. |
+
+Leaving by anything but `none`, the screen is black when the next room comes
+in; so a scroll that pushes one room out with the next goes with `none`, and
+then the player leaves the old picture first (a frame before the room
+changes), to show in the new room only. Greenhouse irises everywhere, except
+out of the shed, where the garden pushes the shed out:
+
+```python
+game = Game("Greenhouse", ..., transition=Transition("iris", "iris"))
+shed.exit("door", "the door", to=garden, at="from_shed", transition=Transition("none", "scroll_left"))
+```
+
+The engine runs an effect within a single frame, waiting between its steps:
+the game takes no frames for it. To take the screen away without leaving
+the room ("later that day"), `screen_out(effect)` leaves it black and
+`screen_in(effect)` shows the room again; a `screen_out` must be followed by
+`screen_in` or `go_to` in the same actions (or after the cutscene it is in),
+which the build checks.
+
+`fade(level, seconds=0.5)` changes the screen's brightness, a step a frame,
+and waits until it is done: `level` from 0 (black) to 255 (full), or
+`(red, green, blue)` for a tint. Everything on screen fades, the interface
+and text too. The level belongs to the game, not to a room: it stays as it
+is through room changes until a fade changes it (a room is entered at the
+level the game is at). So fading out of one room into another is `fade(0)`,
+`go_to(...)` and, in the next room's `on_enter`, `fade(255)`. Fades work
+with colour cycles: the cycling colours fade too. Greenhouse's shed dims
+when its lamp is off, and the sun sets at the end:
+
+```python
+switch.on(USE, when(is_running(lamp), stop(lamp), say("Off."), fade(96),
+                    otherwise=[start(lamp), say("On."), fade(255)]))
+shed.on_enter(when(not_(is_running(lamp)), fade(96, seconds=0)))
+garden.on_enter(place(gardener, "gardener"), fade(255), ...)     # daylight
+can.on(USE, flowerbed, ..., screen_out("dissolve"), fade((255, 170, 120), seconds=0),
+       screen_in("dissolve"), end_game("THE END"))
 ```
 
 ### Handlers: what a verb does
@@ -248,7 +305,7 @@ Actions:
 | `set_flag(flag)`, `clear_flag(flag)` | Flags: `game.flag(name)`. |
 | `add(counter, n)`, `set_counter(counter, n)` | Counters: `game.counter(name)`. |
 | `give(item)` / `take(item)` | The player gets / loses an item. |
-| `go_to(room, point)` | Enter another room. Nothing can follow it: leaving a room ends its scripts. |
+| `go_to(room, point, transition=None)` | Enter another room (by the game's transition, or this one). Nothing can follow it: leaving a room ends its scripts. |
 | `cutscene(actions...)` | Run with the player's input off. (Esc doesn't skip cutscenes yet.) |
 | `when(cond, actions..., otherwise=[...])` | Conditions: a flag, `has(item)`, `lacks(item)`, `is_state(obj, s)`, `counter.at_least(n)`, `not_`, `all_`, `any_`. |
 | `once(flag, actions...)` | The first time only (the flag remembers). |
@@ -257,6 +314,8 @@ Actions:
 | `pan_to(point_or_thing, speed=None)` | Scroll the camera to a point, an object or an actor of a wide room and wait until it gets there (or to the room's edge). It stays there until `follow`. `speed` is in pixels a frame (1-8), by default the player's walking speed. |
 | `follow(actor=None, speed=None)` | Scroll the camera back to the player (or `actor`), wait, and follow them from there. `speed` as for `pan_to`, by default the actor's walking speed. |
 | `play(sound, wait=False, loop=False)` / `stop(sound)` | Start a sound effect or tune (`game.sound`, `game.music`), and with `wait=True` go on once it has played; a tune can loop / stop it. See [Sounds and music](#sounds-and-music). |
+| `fade(level, seconds=0.5)` | Change the screen's brightness (0-255, or a tint) a step a frame and wait. See [Transitions and fades](#transitions-and-fades). |
+| `screen_out(effect="cut")` / `screen_in(effect="cut")` | Take the room off the screen by a screen effect, and show it again. |
 | `end_game(text="THE END")` | Put the interface away, print the text, ignore clicks from then on. |
 
 ### Items and the inventory
@@ -442,6 +501,11 @@ images, the cursor and text all index into it. A workable layout:
 | 16– | Scene colours: `pal.add("brick", (122, 52, 44))`, `pal.ramp("sky", dark, light, 8)`, `pal.cycle("water", blues)`. |
 | 224–239 | Costume colours (see below). |
 | 255 | The cursor's transparent colour. |
+
+Past entry 15, the engine doesn't load a colour whose red, green and blue
+are all 252 or more (it keeps those for itself): such a slot would show
+whatever the previous room had there. `Palette` and the scene build refuse
+them; make one channel 251 or less.
 
 ### Images
 
@@ -841,6 +905,14 @@ at the beginning of a word, outside quotes; quote arguments with spaces.
   in the scene: `running`, `delay`, `backward`, `colors` and `steps`
   (taken since the room was entered). Actors report the `scale` they are
   drawn at (`expect actor you scale "[187, 187]"`).
+* `transition leave|enter FIELD ...`: the last screen effect that took a
+  room away or showed one: `name`, `steps`, `frame`. Effects run within a
+  frame, so the bridge keeps what each step showed: `pixel` and `region`
+  take `during leave|enter STEP` (`expect region 0 0 320 144 during leave 18
+  brightness.max 0`). Fades show frame by frame in `pixel`'s `rgb`: wait
+  for a step of one, then step on (`wait_until 100 pixel 100 20 rgb "[115,
+  80, 49]"`). A fade outside a cutscene doesn't keep the game from being
+  idle: `wait_idle` can return while it runs.
 
 **Rooms wider than the screen.** `click_object` only clicks what is on
 screen (objects and actors report `on_screen`), as a player can. `approach

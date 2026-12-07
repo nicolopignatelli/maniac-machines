@@ -1,0 +1,42 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Mon, 7 Dec 2026 23:31:59 +0100
+Subject: [PATCH] SCUMM: Keep transition effects within a room view of any
+ height
+
+The tables of the iris and box wipe effects are made for 25 rows of
+strips (200 pixels). In a lower room view (144 pixels under a verb
+interface) a column's bottom was clamped to one row past the view, and a
+row's top could fall above it: drawStripToScreen asserted. Clamp both to
+the rows the view has.
+
+diff --git a/engines/scumm/gfx.cpp b/engines/scumm/gfx.cpp
+index 0bcb0611dfde57e4b639866f45da150505938829..e5b39c4aecb2c318a52249cbf2f137e1f8371897 100644
+--- a/engines/scumm/gfx.cpp
++++ b/engines/scumm/gfx.cpp
+@@ -4610,7 +4610,7 @@ void ScummEngine::transitionEffect(int a) {
+ 
+ 			if (t == b) {
+ 				while (l <= r) {
+-					if (l >= 0 && l < _gdi->_numStrips && t < bottom) {
++					if (l >= 0 && l < _gdi->_numStrips && t >= 0 && t < bottom) {
+ 						_virtscr[kMainVirtScreen].tdirty[l] = _screenTop + t * 8;
+ 						_virtscr[kMainVirtScreen].bdirty[l] = _screenTop + (b + 1) * 8;
+ 					}
+@@ -4619,10 +4619,14 @@ void ScummEngine::transitionEffect(int a) {
+ 			} else {
+ 				if (l < 0 || l >= _gdi->_numStrips || b <= t)
+ 					continue;
+-				if (b > bottom)
+-					b = bottom;
++				// The tables are made for 25 rows of strips: keep within the
++				// rows the room view has.
++				if (b >= bottom)
++					b = bottom - 1;
+ 				if (t < 0)
+ 					t = 0;
++				if (t > b)
++					continue;
+ 				_virtscr[kMainVirtScreen].tdirty[l] = _screenTop + t * 8;
+ 				_virtscr[kMainVirtScreen].bdirty[l] = _screenTop + (b + 1) * 8;
+ 			}
