@@ -368,6 +368,8 @@ void AgentBridge::cmdPalette(const BridgeArgs &) {
 	JsonWriter w;
 	w.beginObject();
 	writePalette(w);
+	w.key("cycles");
+	writeCycles(w);
 	reply(w.endObject());
 }
 

@@ -92,6 +92,18 @@ class Palette:
     def __getitem__(self, name: str) -> int:
         return self.names[name]
 
+    def cycle(self, name: str, colors: list[tuple[int, int, int]]) -> tuple[int, int]:
+        """Add the colours of a colour cycle, in a row, named name0, name1...;
+        returns (first, last), the range to give Scene.cycle. Draw with them
+        as they are here: the engine moves them along the range as the game
+        runs (towards `last`, the colour at `last` coming back at `first`)."""
+        if len(colors) < 2:
+            raise ValueError(f"colour cycle {name!r} needs at least 2 colours")
+        first = self._next
+        for k, rgb in enumerate(colors):
+            self.add(f"{name}{k}", rgb)
+        return first, self._next - 1
+
     def shade(self, name: str, sources, scale: tuple[int, int, int]) -> tuple[int, int]:
         """Add the colours a translucent actor turns `sources` into.
 
@@ -281,6 +293,54 @@ def paste(dst: Image.Image, src: Image.Image, xy: tuple[int, int]) -> None:
 
 # -- walkboxes ----------------------------------------------------------------------
 
+FULL_SIZE = 255
+# The engine keeps 4 scale slots a room (SCAL), and so many Scales its boxes can use.
+SCALE_SLOTS = 4
+# How far connected boxes may disagree on the scale where they meet: about a
+# pixel on a figure 100 high.
+SCALE_SEAM = 2
+
+
+@dataclass(frozen=True)
+class Scale:
+    """Actors' size by depth, for walkboxes: at room row `far[0]` actors
+    are drawn at `far[1]`/255 of their costume's size, at row `near[0]` at
+    `near[1]`/255 (255: as drawn), in between and beyond as the line through
+    the two goes. They walk slower by as much. The engine works it out from
+    the row an actor stands on, in whole numbers (see `at`).
+
+        depth = Scale(far=(100, 150), near=(140, 255))
+        Box.rect(8, 100, 300, 140, scale=depth)
+    """
+    far: tuple[int, int]
+    near: tuple[int, int]
+
+    def __post_init__(self):
+        for what, (y, s) in (("far", self.far), ("near", self.near)):
+            if not 0 <= y < 0x8000:
+                raise ValueError(f"Scale {what}: row {y} is not in the room")
+            if not 1 <= s <= FULL_SIZE:
+                raise ValueError(f"Scale {what}: scale {s} is not in 1-{FULL_SIZE}")
+        if self.far[0] == self.near[0]:
+            raise ValueError(f"Scale: far and near are the same row ({self.far[0]})")
+
+    def exact(self, y: int) -> int:
+        """The scale on row y before the engine keeps it within 1-255
+        (ScummEngine::getScaleFromSlot: C integer division)."""
+        (y1, s1), (y2, s2) = self.far, self.near
+        num, den = (s2 - s1) * (max(y, 0) - y1), y2 - y1
+        q = abs(num) // abs(den)
+        return (q if (num < 0) == (den < 0) else -q) + s1
+
+    def at(self, y: int) -> int:
+        """The scale the engine gives an actor standing on row y."""
+        return min(max(self.exact(y), 1), FULL_SIZE)
+
+    def slot(self) -> tuple[int, int, int, int]:
+        """The room's SCAL entry: scale1, y1, scale2, y2."""
+        return self.far[1], self.far[0], self.near[1], self.near[0]
+
+
 @dataclass
 class Box:
     """A walkbox: four corners, in any order around the box (they are stored
@@ -289,13 +349,27 @@ class Box:
     Boxes that share an edge (same x for vertical edges, same y for horizontal
     ones, overlapping span) are connected. `mask` n hides actors standing in
     the box behind z-plane n (see save_zplane); 0 keeps them in front of all
-    scenery. `scale` 255 means no scaling.
+    scenery. `scale` is the size actors are drawn at in the box: 1-255 (255,
+    the default: as drawn), or a Scale, smaller further back.
     """
     points: list[tuple[int, int]]
     name: str = ""
     mask: int = 0
     flags: int = 0
-    scale: int = 255
+    scale: int | Scale = FULL_SIZE
+
+    def __post_init__(self):
+        if isinstance(self.scale, bool) or not isinstance(self.scale, (int, Scale)):
+            raise ValueError(f"box {self.name or '?'}: scale must be 1-{FULL_SIZE} or a Scale")
+        if isinstance(self.scale, int) and not 1 <= self.scale <= FULL_SIZE:
+            raise ValueError(f"box {self.name or '?'}: scale {self.scale} is not in 1-{FULL_SIZE}")
+
+    def scale_at(self, y: int) -> int:
+        return self.scale.at(y) if isinstance(self.scale, Scale) else self.scale
+
+    def rows(self) -> tuple[int, int]:
+        ys = [p[1] for p in self.points]
+        return min(ys), max(ys)
 
     @classmethod
     def rect(cls, x1: int, y1: int, x2: int, y2: int, **kw) -> Box:
@@ -328,6 +402,62 @@ def _neighbors(a: Box, b: Box) -> bool:
     return False
 
 
+def _seams(a: Box, b: Box) -> list[int]:
+    """The rows where two connected boxes meet: a shared horizontal edge's
+    row, or the ends of the stretch two vertical edges share."""
+    rows: list[int] = []
+    pa, pb = a.points, b.points
+    for n in range(len(pa)):
+        m = (n + 1) % len(pa)
+        for axis in (0, 1):
+            if pa[n][axis] != pa[m][axis]:
+                continue
+            other = 1 - axis
+            lo, hi = sorted((pa[n][other], pa[m][other]))
+            for i in range(len(pb)):
+                j = (i + 1) % len(pb)
+                if pb[i][axis] != pa[n][axis] or pb[j][axis] != pa[n][axis]:
+                    continue
+                lo2, hi2 = sorted((pb[i][other], pb[j][other]))
+                if hi < lo2 or lo > hi2:
+                    continue
+                rows += [pa[n][1]] if axis == 1 else [max(lo, lo2), min(hi, hi2)]
+    return rows
+
+
+def scale_slots(boxes: list[Box]) -> list[Scale]:
+    """The Scales the boxes use, in the order the room's slots get them.
+
+    Checks that actors' size changes smoothly: within each box the scale
+    stays in 1-255 (the engine would cut it off there, and the size would
+    stop changing), and connected boxes agree on it where they meet (else
+    actors jump in size crossing over)."""
+    slots: list[Scale] = []
+    for i, b in enumerate(boxes):
+        label = b.name or f"#{i + 1}"
+        if isinstance(b.scale, Scale):
+            if b.scale not in slots:
+                slots.append(b.scale)
+            top, bottom = b.rows()
+            for y in (top, bottom):
+                if not 1 <= b.scale.exact(y) <= FULL_SIZE:
+                    raise ValueError(f"box {label}: its Scale gives {b.scale.exact(y)} on row {y}, "
+                                     f"outside 1-{FULL_SIZE}")
+    if len(slots) > SCALE_SLOTS:
+        raise ValueError(f"the boxes use {len(slots)} different Scales; a room has {SCALE_SLOTS} scale slots")
+    for i, a in enumerate(boxes):
+        for j in range(i + 1, len(boxes)):
+            b = boxes[j]
+            if not _neighbors(a, b):
+                continue
+            for y in _seams(a, b):
+                if abs(a.scale_at(y) - b.scale_at(y)) > SCALE_SEAM:
+                    raise ValueError(f"boxes {a.name or f'#{i + 1}'} and {b.name or f'#{j + 1}'} meet on row "
+                                     f"{y} at scales {a.scale_at(y)} and {b.scale_at(y)}: actors would jump "
+                                     f"in size crossing over")
+    return slots
+
+
 def box_matrix(boxes: list[Box]) -> list[list[int]]:
     """Next-hop matrix (box 0 is the engine's dummy box) via Floyd-Warshall."""
     num = len(boxes) + 1
@@ -348,13 +478,14 @@ def box_matrix(boxes: list[Box]) -> list[list[int]]:
     return nxt
 
 
-def write_boxes(path: str | Path, boxes: list[Box],
-                scale_slots: list[tuple[int, int, int, int]] | None = None) -> Path:
+def write_boxes(path: str | Path, boxes: list[Box]) -> Path:
     """Write a ScummC box file (boxd + BOXM + SCAL), usable as `boxd = "..."`.
 
     Named boxes become symbols in the room's namespace, so scripts can say
-    `setBoxFlags([ myBox ], 0x80)`.
+    `setBoxFlags([ myBox ], 0x80)`. The Scales the boxes use go into the
+    room's scale slots (see scale_slots).
     """
+    slots = scale_slots(boxes)
     body = b""
     for b in boxes:
         if len(b.points) != 4:
@@ -373,7 +504,9 @@ def write_boxes(path: str | Path, boxes: list[Box],
         name = b.name.encode()
         body += struct.pack("B", len(name)) + name
         body += struct.pack("<8h", *[c for p in pts for c in p])
-        body += struct.pack("<BBH", b.mask, b.flags, b.scale)
+        # A scale slot is 0x8000 + its number from 0 (ScummEngine::getScale).
+        scale = 0x8000 | slots.index(b.scale) if isinstance(b.scale, Scale) else b.scale
+        body += struct.pack("<BBH", b.mask, b.flags, scale)
     out = b"boxd" + struct.pack(">I", 8 + len(body)) + body
 
     m = box_matrix(boxes)
@@ -395,8 +528,8 @@ def write_boxes(path: str | Path, boxes: list[Box],
     rle += b"\xff"
     out += b"BOXM" + struct.pack(">I", 8 + len(rle)) + rle
 
-    slots = list(scale_slots or []) + [(0, 0, 0, 0)] * 4
-    out += b"SCAL" + struct.pack(">I", 40) + b"".join(struct.pack("<4H", *s) for s in slots[:4])
+    entries = [s.slot() for s in slots] + [(0, 0, 0, 0)] * (SCALE_SLOTS - len(slots))
+    out += b"SCAL" + struct.pack(">I", 8 + 8 * SCALE_SLOTS) + b"".join(struct.pack("<4H", *e) for e in entries)
 
     path = Path(path)
     path.write_bytes(out)

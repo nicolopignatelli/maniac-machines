@@ -9,3 +9,8 @@ expect pixel 80 50 layer background
 expect region 160 0 160 144 tinted 23040
 expect region 0 0 160 144 tinted 0
 expect region 0 0 320 144 layers.background 46080   # a translucent actor is no layer of its own
+# The last stripe cycles: a step every 4 ticks, 2 frames. check.py looks at
+# it after an odd number of steps: the table follows the colours, the light's
+# pixels on screen don't.
+expect cycle flow delay 4
+wait_until 20 cycle flow steps 5

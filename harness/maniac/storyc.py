@@ -66,6 +66,15 @@ class Compiled:
     music: str = "adlib"                      # what plays the music (maniac.settings)
 
 
+# setRoomCycleDelay(cycle, speed) gives a cycle the delay 16384 / (speed * 76)
+# (ScummEngine_v6::o6_roomOps), in whole numbers: speeds past 215 give 0, stopped.
+CYCLE_SPEEDS = range(1, 16384 // 76 + 1)
+
+
+def _restart_delay(speed: int) -> int:
+    return 16384 // (speed * 76)
+
+
 def _q(text: str) -> str:
     return f'"{text}"'
 
@@ -143,7 +152,10 @@ class Compiler:
         taken = {a.name for a in g.actors} | {r.name for r in g.rooms} | {f.name for f in g.flags}
         for room in g.rooms:
             for light in self.scenes.get(room.name, {}).get("lights", {}):
-                if light in taken:
+                if light in st.SCUMMC_KEYWORDS:
+                    self.error(f"room {room.name}: its scene's light {light!r} has a name ScummC keeps "
+                               "for itself; rename it", room.where)
+                elif light in taken:
                     self.error(f"room {room.name}: its scene's light {light!r} has the name of something "
                                "in the story; rename one", room.where)
                 taken.add(light)
@@ -184,6 +196,7 @@ class Compiler:
                            f"{MAX_ROOM_WIDTH}", room.where)
             for obj in room.objects:
                 self.check_object(obj, scene)
+            self.check_cycles(room, scene, taken)
             self.check_actions(room.entry, room, "entry")
         for item in g.items:
             icon = self.out / item.icon
@@ -351,6 +364,18 @@ class Compiler:
                 self.error(f"{a.sound!r} is not a sound of this game (game.sound(...) or game.music(...))", a.where)
             elif isinstance(a, st.Play) and a.loop:
                 self.check_loop(a.sound, a.where)  # type: ignore[arg-type]
+            elif isinstance(a, st.SetCycle):
+                c = a.cycle
+                if c.room not in self.game.rooms or c not in c.room.cycles:
+                    self.error(f"{a.cycle!r} is not a colour cycle of this game (room.cycle(...))", a.where)
+                elif c.name in self.scenes.get(c.room.name, {}).get("cycles", {}) and a.running \
+                        and self.cycle_speed(c) is None:
+                    delay = self.scenes[c.room.name]["cycles"][c.name]["delay"]
+                    can = {_restart_delay(b) for b in CYCLE_SPEEDS}
+                    near = sorted(sorted(can, key=lambda d: abs(d - delay))[:2])
+                    self.error(f"start: cycle {c.name}'s delay {delay} is one the engine can't start a cycle "
+                               f"at again (setRoomCycleDelay); nearest that it can: {near[0]} or {near[1]}",
+                               a.where)
 
     def check_own_take(self, item: st.Item, actions: list[st.Action]) -> None:
         """take(item) in the item's own handler stops that handler (the
@@ -431,6 +456,37 @@ class Compiler:
     def ref(self, thing) -> str:
         return self.game.ref(thing)
 
+    # -- colour cycles ---------------------------------------------------------------------
+    @staticmethod
+    def cycle_flag(c: st.Cycle) -> str:
+        """The bit that keeps whether a cycle the story controls runs."""
+        return f"cycle_{c.room.name}_{c.name}"
+
+    def cycle_number(self, c: st.Cycle) -> int:
+        """Its number in the room: the scene's cycles from 1, in order."""
+        return list(self.scenes[c.room.name]["cycles"]).index(c.name) + 1
+
+    def cycle_speed(self, c: st.Cycle) -> int | None:
+        """The setRoomCycleDelay speed that gives the cycle its scene's delay
+        again; None if no speed does."""
+        delay = self.scenes[c.room.name]["cycles"][c.name]["delay"]
+        return next((b for b in CYCLE_SPEEDS if _restart_delay(b) == delay), None)
+
+    def check_cycles(self, room: st.Room, scene: dict, taken: set[str]) -> None:
+        objects = {o.name for o in room.objects}
+        for name in scene["cycles"]:
+            if name in st.SCUMMC_KEYWORDS:
+                self.error(f"room {room.name}: its scene's colour cycle {name!r} has a name ScummC keeps "
+                           "for itself; rename it", room.where)
+            elif name in taken or name in objects:
+                self.error(f"room {room.name}: its scene's colour cycle {name!r} has the name of something "
+                           "in the story; rename one", room.where)
+        for c in room.cycles:
+            if c.name not in scene["cycles"]:
+                known = ", ".join(scene["cycles"]) or "none"
+                self.error(f"cycle {c.name}: the scene {scene['name']!r} has no colour cycle {c.name!r} "
+                           f"(cycles: {known})", c.where)
+
     def cond(self, c: st.Condition) -> str:
         if isinstance(c, st.FlagIs):
             return c.flag.name
@@ -440,6 +496,8 @@ class Compiler:
             return f"getObjectState({self.ref(c.obj)}) == {self.state_number(c.obj, c.state)}"
         if isinstance(c, st.CounterIs):
             return f"{c.counter.name} {c.op} {c.value}"
+        if isinstance(c, st.CycleRuns):
+            return self.cycle_flag(c.cycle)
         if isinstance(c, st.Not):
             return f"!({self.cond(c.cond)})"
         if isinstance(c, st.All):
@@ -601,6 +659,12 @@ class Compiler:
                 lines.append(f"do breakScript() while(isSoundRunning({self.ref(a.sound)}));")
         elif isinstance(a, st.Stop):
             lines = [f"stopSound({self.ref(a.sound)});"]
+        elif isinstance(a, st.SetCycle):
+            c = a.cycle
+            speed = self.cycle_speed(c) if a.running else 0
+            lines = [f"{self.cycle_flag(c)} = {int(a.running)};",
+                     f"// The cycle {c.name} runs in {c.room.name}: when there, now; else on entering.",
+                     f"if(VAR_ROOM == {c.room.name}) setRoomCycleDelay({self.cycle_number(c)}, {speed});"]
         elif isinstance(a, st.PanTo):
             x = self.camera_target(a, room)
             speed = a.speed or self.walk_speed(None)
@@ -693,6 +757,7 @@ class Compiler:
         lines.append(f"actor {', '.join(actors)};")
         bits = [f.name for f in g.flags] + [d.once_flag(o) for d in g.dialogues for n in d.nodes
                                             for o in n.options if o.once]
+        bits += [self.cycle_flag(c) for r in g.rooms for c in r.cycles]
         if bits:
             lines.append(f"bit {', '.join(bits)};")
         if g.counters:
@@ -816,6 +881,8 @@ class Compiler:
         for cnt in g.counters:
             if cnt.initial:
                 out.append(f"        {cnt.name} = {cnt.initial};")
+        for r in g.rooms:
+            out += [f"        {self.cycle_flag(c)} = 1;" for c in r.cycles if c.running]
         if g.cursor:
             out += ["        setCursorImage(cursor, Story);",
                     f"        setCursorHotspot({g.cursor.hotspot[0]}, {g.cursor.hotspot[1]});",
@@ -914,6 +981,11 @@ class Compiler:
             out.append(f'    boxd = "{scene["boxes"]}";')
         out.append("    trans = 0;")
         head = len(out)
+        for n, (name, cyc) in enumerate(scene["cycles"].items(), 1):
+            first, last = cyc["colors"]
+            way = "backward" if cyc["backward"] else "forward"
+            out.append(f"    cycle {name} @ {n} = {{ {cyc['delay']}, {2 if cyc['backward'] else 0}, {first}, {last} }};"
+                       f"  // colours {first}-{last} move {way} every {cyc['delay']} ticks")
         for name, light in scene["lights"].items():
             out.append(f'    cost {name}Costume = "{light["costume"]}.cost";')
         for obj in room.objects:
@@ -964,6 +1036,9 @@ class Compiler:
                     "        setActorIgnoreBoxes();",
                     f"        setObjectClass({name}, [ 0x80 + ClassUntouchable ]);",
                     f"        putActorAt({name}, {fx}, {fy}, {room.name});"]
+        for c in room.cycles:
+            out += [f"        // The cycle {c.name} ({c.where}) as the story left it: stopped or running.",
+                    f"        unless({self.cycle_flag(c)}) setRoomCycleDelay({self.cycle_number(c)}, 0);"]
         out += self.emit(room.entry, room, "        ")
         out += ["    }", "}"]
         out[head:head] = self.voice_decls()

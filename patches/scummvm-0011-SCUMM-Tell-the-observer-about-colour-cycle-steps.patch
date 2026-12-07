@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Mon, 7 Dec 2026 22:10:53 +0100
+Subject: [PATCH] SCUMM: Tell the observer about colour cycle steps
+
+A room's colour cycles move their colours along the palette as the
+frames go by. Tell the observer each time one steps, so it can count
+the steps a cycle has taken and check them against its speed.
+
+diff --git a/engines/scumm/observer.h b/engines/scumm/observer.h
+index 9f81dfd5c903b36f8718f39bbd1a6173fdd54dd6..9b0a688c9c0c9c862c83f61c080f9ffd95b45861 100644
+--- a/engines/scumm/observer.h
++++ b/engines/scumm/observer.h
+@@ -63,6 +63,11 @@ public:
+ 	virtual void onSoundStart(int sound) = 0;
+ 	/** A sound is stopped before it ends, or every sound is (sound 0). */
+ 	virtual void onSoundStop(int sound) = 0;
++	/**
++	 * A room's colour cycle (1-16) steps: its colours move one place along
++	 * the palette range.
++	 */
++	virtual void onColorCycle(int cycle) = 0;
+ };
+ 
+ /**
+diff --git a/engines/scumm/palette.cpp b/engines/scumm/palette.cpp
+index a3758d7f7df8eae1b71c24916948c9c28f512f94..1d135d1cf4076bc17604017c770437f371c96405 100644
+--- a/engines/scumm/palette.cpp
++++ b/engines/scumm/palette.cpp
+@@ -28,6 +28,7 @@
+ #include "graphics/macgamma.h"
+ #include "graphics/paletteman.h"
+ 
++#include "scumm/observer.h"
+ #include "scumm/resource.h"
+ #include "scumm/scumm.h"
+ #include "scumm/scumm_v6.h"
+@@ -788,6 +789,8 @@ void ScummEngine::cyclePalette() {
+ 
+ 			setDirtyColors(cycl->start, cycl->end);
+ 			moveMemInPalRes(cycl->start, cycl->end, cycl->flags & 2);
++			if (_observer)
++				_observer->onColorCycle(i + 1);
+ 
+ 			if (_game.platform == Common::kPlatformAmiga && _game.id == GID_INDY4) {
+ 				doCyclePalette(_shadowPalette, cycl->start, cycl->end, 1, !(cycl->flags & 2));

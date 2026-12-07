@@ -209,6 +209,18 @@ garden.on_enter(place(gardener, "gardener"),
   placing actors, an intro (with `once`, see below).
 * Points are the scene's named spots: by name (`"arrive"`) in the room's
   own handlers, as `room.at("arrive")` anywhere else.
+* `room.cycle(name, running=True)`: the scene's colour cycle of that name
+  (see [Colour cycling](#colour-cycling)), for the story to start and stop:
+  `stop(lamp)`, `start(lamp)` and the condition `is_running(lamp)`. With
+  `running=False` it is stopped until something starts it. A stopped cycle
+  stays stopped when the player leaves and comes back; cycles the story
+  doesn't name just run. Greenhouse's shed lamp blinks, and the switch by
+  the door turns it off and on:
+
+```python
+lamp = shed.cycle("lamp")
+switch.on(USE, when(is_running(lamp), stop(lamp), say("Off."), otherwise=[start(lamp), say("On.")]))
+```
 
 ### Handlers: what a verb does
 
@@ -401,11 +413,12 @@ A `Scene` is a room's picture with everything the story names in it:
 scene = Scene("street", background)            # a mode "P" image, the room's size
 for plane in floor.zplanes:                    # scenery actors walk behind (see Depth)
     scene.zplane(plane)
-scene.walkboxes(floor.boxes)                   # where actors walk
+scene.walkboxes(floor.boxes)                   # where actors walk, and their size (see Walkboxes)
 scene.area("door", (208, 80, 32, 56), hotspot=(230, 142), facing="north",
            pictures={"open": door_open})       # something to click, its pictures by state
 scene.point("arrive", (120, 154))              # a spot to walk to or place actors at
 scene.light("light", cone, feet=(96, 175), scale=LIGHT, colors=lit)   # see Light
+scene.cycle("water", pal.cycle("water", blues), delay=8)   # colours that move (see Colour cycling)
 scene.save(OUT, palette)                       # street.bmp, ..., street.scene.json
 ```
 
@@ -426,7 +439,7 @@ images, the cursor and text all index into it. A workable layout:
 | Indices | Use |
 |---|---|
 | 0–15 | The EGA colours (`Palette()` starts with them); text colours like 15 (white) and 14 (yellow) come from here, and the interface uses 7, 8, 11 and 15 by default. |
-| 16– | Scene colours: `pal.add("brick", (122, 52, 44))`, `pal.ramp("sky", dark, light, 8)`. |
+| 16– | Scene colours: `pal.add("brick", (122, 52, 44))`, `pal.ramp("sky", dark, light, 8)`, `pal.cycle("water", blues)`. |
 | 224–239 | Costume colours (see below). |
 | 255 | The cursor's transparent colour. |
 
@@ -464,6 +477,26 @@ Actors walk inside boxes: `scene.walkboxes([Box.rect(x1, y1, x2, y2), ...])`.
 Boxes connect when they share an edge segment (the same x for vertical
 edges, the same y for horizontal ones); the route matrix between them is
 computed for you.
+
+A box's `scale` makes actors in it smaller: a size from 1 to 255 (255, the
+default, draws them as the costume does), or a `Scale`, a size by row, for
+a floor that recedes:
+
+```python
+depth = Scale(far=(100, 150), near=(140, 255))   # row 100: 150/255 of the size; row 140: full size
+scene.walkboxes([Box.rect(8, 100, 300, 140, scale=depth), Box.rect(300, 120, 400, 140, scale=255)])
+```
+
+The engine works out an actor's size from the row their feet are on, along
+the line through `far` and `near` (`Scale.at(y)` gives the same number), and
+they also walk slower by as much. A room has 4 scale slots, so its boxes can
+use up to 4 different Scales. The build checks that sizes change smoothly:
+each box's Scale stays within 1–255 over the box's rows (the engine would
+stop there, and actors would stop shrinking), and boxes that connect agree
+on the size where they meet (within 2), or actors would jump in size
+crossing over. Draw costumes at the size actors have up front: the engine
+shrinks them by leaving out rows and columns of pixels, it doesn't enlarge
+them. The bridge reports each actor's `scale`.
 
 ### Depth: walking behind scenery
 
@@ -533,6 +566,42 @@ engine builds the table decides what you have to provide:
 * Actors are drawn in order of their y position, and a translucent actor
   recolours only what is drawn before it. Put its feet on the last row of
   the room view to light everyone on the floor.
+
+### Colour cycling
+
+A colour cycle moves the colours of a range of palette entries one place
+along, again and again: water that flows, fire that flickers, lights that
+blink, all without redrawing a pixel. Give the colours their own range in
+the palette, draw with them, and say how fast they move:
+
+```python
+blues = pal.cycle("water", [(24, 64, 140), (32, 88, 170), (48, 112, 200), (32, 88, 170)])  # (first, last)
+scene.cycle("water", blues, delay=8)                  # one step every 8 ticks of 1/60 s
+scene.cycle("lamp", pal.cycle("lamp", [on, off]), delay=30, backward=True)
+```
+
+Each step, the colour of each entry moves to the next one (towards `last`;
+with `backward`, towards `first`) and the last comes back at the first. So a
+stripe painted in the range's colours in order seems to travel. `delay` is
+in ticks of 1/60 s; the game runs 30 frames a second, so a cycle steps at
+most once a frame (delay 2), and a delay of 3 steps on two frames out of
+three. A room has up to 15 cycles, and their ranges can't overlap each
+other or the colours a light shades to (Palette.shade's range), which the
+cycle would move too. Everything drawn with a range's colours cycles:
+costumes and object pictures as well as the background. Cycles run from the
+moment the room is entered; the story can stop and start them
+(`room.cycle`, see [Rooms, objects and exits](#rooms-objects-and-exits)).
+
+A light can't fall on cycling colours (the build says where it does): the
+engine moves the shadow table's entries with the colours, but doesn't draw
+the light again for that, so under a light that stands still the colours
+would stand still too. The `light` test fixture shows it.
+
+The bridge reports each cycle (`cycles` in the state: `running`, `delay`,
+`steps`), and `pixel`, `region` and `palette` the colours shown, so a
+playtest can pin a cycle's speed (Greenhouse waits for a step, then checks
+that the next comes 15 frames later), its direction (the colour a pixel
+shows after so many steps) and its look (`mark` and `expect changed`).
 
 ### Text and fonts
 
@@ -768,6 +837,10 @@ at the beginning of a word, outside quotes; quote arguments with spaces.
   (`recording` or `espeak`), `actor_symbol` and `frames`. The speaker's
   mouth is its animation: `expect actor gardener anim talkStart` (open) or
   `talkStop` (closed).
+* `cycle NAME FIELD ...`: a colour cycle of the current room, by its name
+  in the scene: `running`, `delay`, `backward`, `colors` and `steps`
+  (taken since the room was entered). Actors report the `scale` they are
+  drawn at (`expect actor you scale "[187, 187]"`).
 
 **Rooms wider than the screen.** `click_object` only clicks what is on
 screen (objects and actors report `on_screen`), as a player can. `approach

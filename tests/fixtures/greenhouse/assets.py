@@ -9,7 +9,18 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from maniac.assets import Box, Palette, Scene, make_charset, music, save_bmp, sound, sprite, write_still_costume
+from maniac.assets import (
+    Box,
+    Palette,
+    Scale,
+    Scene,
+    make_charset,
+    music,
+    save_bmp,
+    sound,
+    sprite,
+    write_still_costume,
+)
 
 OUT = Path(sys.argv[1])
 W, H = 320, 144  # the classic interface leaves 144 rows for the room
@@ -26,6 +37,12 @@ for name, rgb in {
     "apron": (120, 90, 60), "hair": (70, 50, 30), "cursor_bg": (255, 0, 255),
 }.items():
     pal.add(name, rgb, index=255 if name == "cursor_bg" else None)
+# Colour cycles: the shed's lamp pulses (bright, dim, off), the garden's pond
+# flows. The playtest checks the colours shown against these.
+LAMP = [(255, 232, 120), (168, 140, 64), (64, 52, 28)]
+WATER = [(24, 64, 140), (36, 92, 176), (60, 124, 208), (120, 176, 232)]
+lamp = pal.cycle("lamp", LAMP)
+water = pal.cycle("water", WATER)
 P = pal.names
 
 # -- actors: a standing picture and a talking one each (they slide when they walk) ---
@@ -67,6 +84,9 @@ d.rectangle([40, 24, 103, 99], fill=P["metal"])                 # the cabinet, c
 d.line([72, 24, 72, 99], fill=P["metal_dk"])
 d.rectangle([66, 56, 70, 62], fill=P["brass"])                   # its lock
 d.rectangle([248, 32, 287, 99], fill=P["door"])                  # the door to the garden
+d.rectangle([150, 30, 165, 45], fill=P["lamp0"])                 # the lamp, all in the cycle's first colour
+d.rectangle([230, 60, 237, 71], fill=P["metal"])                 # its switch
+d.rectangle([232, 62, 235, 65], fill=P["metal_dk"])
 cabinet_open = Image.new("P", (64, 80), P["metal_dk"])
 ImageDraw.Draw(cabinet_open).rectangle([4, 4, 59, 75], fill=P["floor"])
 
@@ -77,6 +97,10 @@ shed.area("cabinet", (40, 24, 64, 80), hotspot=(72, 112), facing="north",
 shed.area("door", (248, 32, 40, 68), hotspot=(268, 108), facing="north")
 shed.point("start", (150, 124))
 shed.point("from_garden", (268, 110))
+shed.area("switch", (230, 60, 8, 12), hotspot=(234, 106), facing="north")
+# Backward: each step, every lamp colour takes the next one's, so the lamp
+# (drawn in lamp0) shows LAMP[steps % 3]. 30 ticks: a step every 15 frames.
+shed.cycle("lamp", lamp, delay=30, backward=True)
 shed.save(OUT, pal)
 
 # -- the garden: 720 wide, the shed at its left end, the roses at its right -----------------
@@ -94,14 +118,27 @@ d.rectangle([12, 52, 35, 99], fill=P["door"])
 can_here = Image.new("P", (16, 16), 0)
 ImageDraw.Draw(can_here).rectangle([2, 4, 13, 15], fill=P["can"])
 garden_bg.paste(P["grass"], (120, 112, 136, 128))
+# A path leads back from the lawn to the pond, narrowing into the distance.
+PATH = [(300, 104), (380, 104), (355, 84), (325, 84)]
+d.polygon(PATH, fill=P["soil"])
+# The pond: stripes of the water colours, in order, so the forward cycle
+# seems to flow left to right; its first stripe shows WATER[-steps % 4].
+for i, x in enumerate(range(384, 448, 4)):
+    d.rectangle([x, 84, x + 3, 99], fill=water[0] + i % 4)
 
 garden = Scene("garden", garden_bg)
-garden.walkboxes([Box.rect(8, 104, GW - 9, 140)])
+# Up the path, actors get smaller: full size where it leaves the lawn (row
+# 104, as on the lawn, so nobody changes size crossing over), 170/255 at
+# its far end (row 84). The engine computes 255 - 85 * (104 - y) / 20.
+depth = Scale(far=(84, 170), near=(104, 255))
+garden.walkboxes([Box.rect(8, 104, GW - 9, 140), Box(PATH, name="path", scale=depth)])
 garden.area("shed_door", (8, 52, 32, 48), hotspot=(28, 108), facing="west")
 garden.area("flowerbed", (580, 88, 120, 28), hotspot=(620, 120), facing="north")
 garden.area("can", (120, 112, 16, 16), hotspot=(128, 132), pictures={"here": can_here})
 garden.point("from_shed", (40, 116))
 garden.point("gardener", (660, 130))
+garden.area("pond", (384, 84, 64, 16), hotspot=(350, 88), facing="east")
+garden.cycle("water", water, delay=8)                             # a step every 4 frames
 garden.save(OUT, pal)
 
 # -- inventory icons --------------------------------------------------------------------

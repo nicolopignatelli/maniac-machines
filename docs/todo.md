@@ -41,12 +41,22 @@ done, and say where (a fixture, a module).
   coordinates (docs/bridge-protocol.md#coordinates). It needed no change to
   the scene format. Pinned in the Greenhouse fixture.
 
-One revision of the scene contract: each of these adds to what `assets.py`
-declares in a `Scene`, so they go together and the format changes once:
+One revision of the scene contract (scene format 2): each of these adds to
+what `assets.py` declares in a `Scene`, so they went together and the
+format changed once:
 
-* **Actor scaling**: actors smaller further back, from the walkboxes'
-  scale slots.
-* **Colour cycling**: animated palettes (fire, water, blinking lights).
+* ~~**Actor scaling**~~: a walkbox's `scale` is a size or a `Scale` (a size
+  by row) in one of the room's 4 scale slots; the build checks that sizes
+  stay in range within a box and agree where boxes meet. Pinned in the
+  Greenhouse fixture (the path to the pond).
+* ~~**Colour cycling**~~: `Palette.cycle` and `Scene.cycle` (a range, a
+  delay, a direction); the story starts and stops them (`room.cycle`,
+  `start`, `stop`, `is_running`), keeping them stopped across visits. The
+  bridge reports each cycle's steps (protocol 7, from an engine observer
+  patch); `expect cycle` in playtests. A light can't fall on cycling
+  colours: the engine doesn't redraw it when they move (pinned in the
+  `light` fixture). Pinned in the Greenhouse fixture (the pond and the
+  shed's lamp).
 
 ## 3. Transitions
 

@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from maniac.assets import Box, Prop, box_matrix, layout_floor, write_boxes
+from maniac.assets import Box, Prop, Scale, box_matrix, layout_floor, scale_slots, write_boxes
 from maniac.toolchain import ROOT
 from scumm_formats import read_box_file
 
@@ -31,15 +31,18 @@ class WalkboxFileTest(unittest.TestCase):
             self.skipTest("ScummC sources not unpacked (run tools/bootstrap)")
         ref = read_box_file(refs[0])
         boxes = [Box(points, name, mask, flags, scale) for name, points, mask, flags, scale in ref.boxes]
-        slots = [struct.unpack_from("<4H", ref.scal, 8 + 8 * i) for i in range(4)]
-        ours = read_box_file(write_boxes(self.dir / "road.box", boxes, scale_slots=slots))
+        ours = read_box_file(write_boxes(self.dir / "road.box", boxes))
         self.assertEqual(ours.boxd, ref.boxd)
         self.assertEqual(len(ours.matrix), len(ref.matrix))
         # Row 0 is the engine's dummy box, which nothing routes through. The
         # editor's run-length encoder compares against row 0 instead of the
         # current row, so it writes one wrong entry there; skip that row.
         self.assertEqual(ours.matrix[1:], ref.matrix[1:])
-        self.assertEqual(ours.scal, ref.scal)
+        # Its boxes are all full size, but it keeps scale slots no box uses;
+        # ours writes the slots boxes use. The same Scale gives the same slot.
+        s1, y1, s2, y2 = struct.unpack_from("<4H", ref.scal, 8)
+        scaled = [Box.rect(0, min(y1, y2), 10, max(y1, y2), scale=Scale(far=(y1, s1), near=(y2, s2)))]
+        self.assertEqual(read_box_file(write_boxes(self.dir / "s.box", scaled)).scal[:16], ref.scal[:16])
 
     def test_rects_sharing_an_edge_connect(self):
         m = box_matrix([Box.rect(0, 100, 50, 150), Box.rect(50, 120, 100, 140)])
@@ -71,6 +74,66 @@ class WalkboxFileTest(unittest.TestCase):
     def test_box_needs_four_points(self):
         with self.assertRaises(ValueError):
             write_boxes(self.dir / "bad.box", [Box([(0, 0), (1, 0), (1, 1)])])
+
+
+def engine_scale(slot: tuple[int, int, int, int], y: int) -> int:
+    """ScummEngine::getScaleFromSlot for a slot read from SCAL (scale1, y1,
+    scale2, y2; x1 = x2 = 0), with C's division."""
+    s1, y1, s2, y2 = slot
+    num, den = (s2 - s1) * (max(y, 0) - y1), y2 - y1
+    q = int(num / den)  # truncates towards zero, like C
+    return min(max(q + s1, 1), 255)
+
+
+class ScaleTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+
+    def test_scales_like_the_engine(self):
+        for scale in (Scale(far=(84, 170), near=(104, 255)), Scale(far=(140, 255), near=(60, 1)),
+                      Scale(far=(10, 200), near=(90, 100))):
+            for y in range(-5, 200):
+                self.assertEqual(scale.at(y), engine_scale(scale.slot(), y), (scale, y))
+        self.assertEqual(Scale(far=(84, 170), near=(104, 255)).at(88), 187)   # 255 - 85 * 16 / 20
+        self.assertEqual(Scale(far=(100, 100), near=(110, 200)).exact(90), 0)  # the engine would make it 1
+        for bad in (dict(far=(10, 0), near=(20, 255)), dict(far=(10, 100), near=(10, 200)),
+                    dict(far=(-1, 100), near=(20, 200))):
+            with self.assertRaises(ValueError):
+                Scale(**bad)
+        with self.assertRaisesRegex(ValueError, "scale 256 is not in 1-255"):
+            Box.rect(0, 0, 10, 10, scale=256)
+
+    def test_boxes_use_the_rooms_scale_slots(self):
+        depth = Scale(far=(84, 170), near=(104, 255))
+        boxes = [Box.rect(8, 104, 300, 140), Box([(100, 104), (180, 104), (155, 84), (125, 84)], scale=depth),
+                 Box.rect(300, 120, 340, 140, scale=255),
+                 Box.rect(0, 0, 40, 60, scale=Scale(far=(0, 50), near=(60, 80))),
+                 Box.rect(60, 84, 80, 100, scale=Scale(far=(84, 170), near=(104, 255)))]
+        f = read_box_file(write_boxes(self.dir / "t.box", boxes))
+        # Slot n (from 0) is 0x8000 + n; equal Scales share a slot.
+        self.assertEqual([b[4] for b in f.boxes], [255, 0x8000, 255, 0x8001, 0x8000])
+        slots = [struct.unpack_from("<4H", f.scal, 8 + 8 * i) for i in range(4)]
+        self.assertEqual(slots, [(170, 84, 255, 104), (50, 0, 80, 60), (0, 0, 0, 0), (0, 0, 0, 0)])
+        self.assertEqual(f.scal[:8], b"SCAL" + struct.pack(">I", 40))
+        self.assertEqual(scale_slots(boxes), [depth, boxes[3].scale])
+
+    def test_sizes_change_smoothly(self):
+        depth = Scale(far=(84, 170), near=(104, 255))
+        with self.assertRaisesRegex(ValueError, r"box path: its Scale gives 297 on row 114, outside 1-255"):
+            scale_slots([Box.rect(0, 84, 10, 114, name="path", scale=depth)])
+        # Where a scaled box meets a full-size one, both must give the same size.
+        scale_slots([Box.rect(0, 104, 50, 140), Box.rect(10, 84, 40, 104, scale=depth)])
+        with self.assertRaisesRegex(ValueError, "boxes lawn and path meet on row 104 at scales 255 and 238"):
+            scale_slots([Box.rect(0, 104, 50, 140, name="lawn"),
+                         Box.rect(10, 80, 40, 104, name="path", scale=Scale(far=(80, 170), near=(110, 255)))])
+        # Side by side, they meet along a stretch of rows: both ends count.
+        with self.assertRaisesRegex(ValueError, "meet on row 84 at scales 170 and 255"):
+            scale_slots([Box.rect(0, 84, 20, 104, scale=depth), Box.rect(20, 80, 40, 104)])
+        five = [Box.rect(i * 10, 0, i * 10 + 5, 10, scale=Scale(far=(0, 100 + i), near=(10, 200))) for i in range(5)]
+        with self.assertRaisesRegex(ValueError, "5 different Scales; a room has 4 scale slots"):
+            scale_slots(five)
 
 
 

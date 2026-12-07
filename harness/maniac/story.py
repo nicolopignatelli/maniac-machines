@@ -37,14 +37,14 @@ from .voice import Voice
 
 __all__ = [
     "Game", "Room", "Object", "Item", "Actor", "Flag", "Counter", "Dialogue", "Node", "Option", "Sound",
-    "Music", "Voice",
+    "Music", "Voice", "Cycle",
     "Verb", "Cursor", "Colors", "Interface", "VerbRow", "VerbGrid", "StoryError", "Point",
     "WALK_TO", "LOOK_AT", "PICK_UP", "USE", "OPEN", "CLOSE", "PUSH", "PULL", "TALK_TO", "GIVE",
     "CLASSIC_VERBS",
     "say", "walk_to", "place", "hide", "face", "set_state", "set_flag", "clear_flag", "add",
     "set_counter", "give", "take", "go_to", "cutscene", "when", "once", "talk", "end_game",
-    "pause", "play", "stop", "pan_to", "follow", "action", "scumm",
-    "has", "lacks", "is_state", "not_", "all_", "any_",
+    "pause", "play", "stop", "start", "pan_to", "follow", "action", "scumm",
+    "has", "lacks", "is_state", "is_running", "not_", "all_", "any_",
 ]
 
 SCREEN = (320, 200)
@@ -67,9 +67,19 @@ def _where() -> str | None:
     return None
 
 
-def _ident(kind: str, name: str, where: str | None) -> str:
+# ScummC's keywords (scc_lexer.c): names in the story become names in ScummC.
+SCUMMC_KEYWORDS = frozenset(
+    "actor bit break byte case char chset class continue cost cutscene cycle default do else for global if "
+    "int is local nibble object override return room script sound switch try unless until verb voice while "
+    "word".split())
+
+
+def _ident(kind: str, name: str, where: str | None, symbol: bool = False) -> str:
+    """Check a name; a `symbol` becomes a name in the compiled ScummC too."""
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name or ""):
         raise StoryError(f"{kind} name {name!r} must be an identifier (letters, digits, _)", where)
+    if symbol and name in SCUMMC_KEYWORDS:
+        raise StoryError(f"{kind} name {name!r} is a word ScummC keeps for itself; choose another", where)
     return name
 
 
@@ -102,7 +112,7 @@ class Verb:
         _text("verb label", self.label, None)
         if not self.ident:
             self.ident = "".join(w[:1].upper() + w[1:] for w in re.split(r"[^A-Za-z0-9]+", self.label) if w)
-        _ident("verb", self.ident, None)
+        _ident("verb", self.ident, None, symbol=True)
         if self.key is None:
             self.key = self.label[:1].lower()
         if self.prep is not None:
@@ -254,7 +264,7 @@ class Thing:
     def __init__(self, game: Game, name: str, label: str, where: str | None):
         self.game = game
         self.where = where
-        self.name = _ident(self.kind, name, where)
+        self.name = _ident(self.kind, name, where, symbol=True)
         self.label = _text(f"{self.kind} label", label, where)
         self.handlers: list[Handler] = []
 
@@ -372,7 +382,7 @@ class Sound:
 
     def __init__(self, name: str, where: str | None):
         self.where = where
-        self.name = _ident("sound", name, where)
+        self.name = _ident("sound", name, where, symbol=True)
 
     def __repr__(self) -> str:
         return f"{type(self).__name__}({self.name!r})"
@@ -415,6 +425,20 @@ class Counter:
         return CounterIs(self, "==", n)
 
 
+@dataclass(eq=False)
+class Cycle:
+    """A colour cycle of a room's scene (maniac.scene's Scene.cycle) that
+    the story starts and stops: room.cycle("lamp"). It keeps running or
+    stopped when the player leaves the room and comes back."""
+    room: Room
+    name: str
+    running: bool = True
+    where: str | None = None
+
+    def __repr__(self) -> str:
+        return f"Cycle({self.room.name}.{self.name})"
+
+
 @dataclass
 class Point:
     """A spot in a room's scene, by name: room.at("arrive")."""
@@ -426,14 +450,16 @@ class Point:
 class Room:
     """A room: its look and geometry come from the scene `scene` (written by
     assets.py as SCENE.scene.json); the story adds objects, exits, items
-    lying around and what happens on entering."""
+    lying around, what happens on entering, and the colour cycles it starts
+    and stops."""
 
     def __init__(self, game: Game, name: str, scene: str, where: str | None):
         self.game = game
         self.where = where
-        self.name = _ident("room", name, where)
+        self.name = _ident("room", name, where, symbol=True)
         self.scene = _ident("scene", scene, where)
         self.objects: list[Object] = []
+        self.cycles: list[Cycle] = []
         self.entry: list[Action] = []
         # The tune that plays in this room, looping: entering starts it
         # unless it plays already, stopping any other tune. None leaves the
@@ -474,6 +500,20 @@ class Room:
         item.lying = obj
         self.objects.append(obj)
         return obj
+
+    def cycle(self, name: str, running: bool = True) -> Cycle:
+        """The scene's colour cycle `name`, for start, stop and is_running;
+        running=False has it stopped until something starts it."""
+        where = _where()
+        name = _ident("cycle", name, where)
+        for c in self.cycles:
+            if c.name == name:
+                raise StoryError(f"room {self.name}: cycle {name} is already declared ({c.where})", where)
+        if not isinstance(running, bool):
+            raise StoryError(f"cycle {name}: running={running!r} is not True or False", where)
+        c = Cycle(self, name, running, where)
+        self.cycles.append(c)
+        return c
 
     def at(self, point: str) -> Point:
         return Point(self, _ident("point", point, _where()), _where())
@@ -576,6 +616,11 @@ class InState(Condition):
 
 
 @dataclass
+class CycleRuns(Condition):
+    cycle: Cycle
+
+
+@dataclass
 class CounterIs(Condition):
     counter: Counter
     op: str
@@ -618,6 +663,13 @@ def is_state(obj: Object, state: str) -> Condition:
     where = _where()
     obj.state_number(state, where)
     return InState(obj, state)
+
+
+def is_running(cycle: Cycle) -> Condition:
+    """Whether a colour cycle runs (see Room.cycle)."""
+    if not isinstance(cycle, Cycle):
+        raise StoryError(f"is_running: {cycle!r} is not a colour cycle (room.cycle(...))", _where())
+    return CycleRuns(cycle)
 
 
 def not_(c) -> Condition:
@@ -755,6 +807,12 @@ class Play(Action):
 @dataclass
 class Stop(Action):
     sound: Sound
+
+
+@dataclass
+class SetCycle(Action):
+    cycle: Cycle
+    running: bool
 
 
 @dataclass
@@ -909,11 +967,22 @@ def play(sound: Sound, wait: bool = False, loop: bool = False) -> Action:
     return a
 
 
-def stop(sound: Sound) -> Action:
-    """Stop `sound` if it is playing."""
-    a = _made(Stop(sound))
-    if not isinstance(sound, Sound):
-        raise StoryError(f"stop: {sound!r} is not a sound (game.sound(...) or game.music(...))", a.where)
+def stop(what: Sound | Cycle) -> Action:
+    """Stop a sound if it is playing, or a colour cycle (see Room.cycle)."""
+    if isinstance(what, Cycle):
+        return _made(SetCycle(what, False))
+    a = _made(Stop(what))
+    if not isinstance(what, Sound):
+        raise StoryError(f"stop: {what!r} is not a sound (game.sound(...) or game.music(...)) "
+                         "or a colour cycle (room.cycle(...))", a.where)
+    return a
+
+
+def start(cycle: Cycle) -> Action:
+    """Start a colour cycle again (see Room.cycle), at its scene's speed."""
+    a = _made(SetCycle(cycle, True))
+    if not isinstance(cycle, Cycle):
+        raise StoryError(f"start: {cycle!r} is not a colour cycle (room.cycle(...))", a.where)
     return a
 
 
@@ -1040,14 +1109,14 @@ class Game:
 
     def flag(self, name: str, initial: bool = False) -> Flag:
         where = _where()
-        self._claim(_ident("flag", name, where), where)
+        self._claim(_ident("flag", name, where, symbol=True), where)
         f = Flag(name, initial, where)
         self.flags.append(f)
         return f
 
     def counter(self, name: str, initial: int = 0) -> Counter:
         where = _where()
-        self._claim(_ident("counter", name, where), where)
+        self._claim(_ident("counter", name, where, symbol=True), where)
         c = Counter(name, initial, where)
         self.counters.append(c)
         return c
@@ -1149,6 +1218,8 @@ def _act(a: Action) -> str:
         return f"play {a.sound.name}" + (" (and wait)" if a.wait else "") + (" (looping)" if a.loop else "")
     if isinstance(a, Stop):
         return f"stop {a.sound.name}"
+    if isinstance(a, SetCycle):
+        return f"{'start' if a.running else 'stop'} {a.cycle.room.name}.{a.cycle.name}"
     if isinstance(a, PanTo):
         return f"camera to {name(a.to)}" + (f" (speed {a.speed})" if a.speed else "")
     if isinstance(a, Follow):
@@ -1167,6 +1238,8 @@ def _cond_text(c: Condition) -> str:
         return f"{c.obj.name} is {c.state}"
     if isinstance(c, CounterIs):
         return f"{c.counter.name} {c.op} {c.value}"
+    if isinstance(c, CycleRuns):
+        return f"{c.cycle.room.name}.{c.cycle.name} runs"
     if isinstance(c, Not):
         return f"not {_cond_text(c.cond)}"
     joiner = " and " if isinstance(c, All) else " or "
@@ -1194,6 +1267,8 @@ def describe(game: Game) -> str:
         out.append(f"room {room.name} (scene {room.scene})")
         if room.music:
             out.append(f"    music: {room.music.name}")
+        for c in room.cycles:
+            out.append(f"    cycle {c.name}" + ("" if c.running else " (stopped at first)"))
         if room.entry:
             out.append("    on enter: " + "; ".join(_act(a) for a in room.entry))
         for obj in room.objects:

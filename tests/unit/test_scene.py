@@ -8,7 +8,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from maniac.assets import Box, Palette, Scene, SceneError
+from maniac.assets import Box, Palette, Scale, Scene, SceneError
 from maniac.scene import load
 from scumm_formats import read_indexed_bmp
 
@@ -76,6 +76,66 @@ class SceneTest(unittest.TestCase):
             s.area("rug", (0, 0, 8, 8), hotspot=(1, 1), facing="up")
         with self.assertRaisesRegex(SceneError, "z-plane 2"):
             s.walkboxes([Box.rect(0, 0, 10, 10, mask=2)])
+
+    def test_walkboxes_are_checked_for_smooth_scaling(self):
+        s = Scene("hall", background())
+        with self.assertRaisesRegex(SceneError, "scene hall: box #1: its Scale gives"):
+            s.walkboxes([Box.rect(0, 0, 10, 40, scale=Scale(far=(0, 200), near=(20, 255)))])
+
+    def test_colour_cycles(self):
+        pal = Palette()
+        water = pal.cycle("water", [(0, 0, 100), (0, 0, 150), (0, 0, 200)])
+        self.assertEqual(water, (16, 18))
+        self.assertEqual([pal["water0"], pal["water2"]], [16, 18])
+        lamp = pal.cycle("lamp", [(255, 255, 0), (40, 40, 0)])
+        s = Scene("hall", background())
+        s.cycle("water", water, delay=8)
+        s.cycle("lamp", lamp, delay=30, backward=True)
+        with tempfile.TemporaryDirectory() as tmp:
+            data = load(s.save(Path(tmp), pal))
+        self.assertEqual(data["cycles"], {"water": {"colors": [16, 18], "delay": 8, "backward": False},
+                                          "lamp": {"colors": [19, 20], "delay": 30, "backward": True}})
+        self.assertEqual(list(data["cycles"]), ["water", "lamp"])   # their order numbers them
+
+    def test_colour_cycles_are_checked(self):
+        s = Scene("hall", background())
+        s.cycle("water", (16, 19), delay=8)
+        for kw, msg in ((dict(name="lamp", colors=(19, 22), delay=8), "overlap cycle water's \\(16-19\\)"),
+                        (dict(name="lamp", colors=(30, 30), delay=8), "at least 2 palette entries"),
+                        (dict(name="lamp", colors=(30, 31), delay=1), "steps at most once a frame"),
+                        (dict(name="lamp", colors=(30, 31), delay=139), "can't be stored exactly .* 138, 140"),
+                        (dict(name="water", colors=(30, 31), delay=8), "already used")):
+            with self.subTest(kw=kw), self.assertRaisesRegex(SceneError, msg):
+                s.cycle(**kw)
+        for i in range(14):
+            s.cycle(f"c{i}", (40 + 2 * i, 41 + 2 * i), delay=8)
+        with self.assertRaisesRegex(SceneError, "at most 15 colour cycles"):
+            s.cycle("one_more", (100, 101), delay=8)
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaisesRegex(SceneError, "go past the palette's 16"):
+            s.save(Path(tmp), Palette())
+
+    def test_a_light_must_not_fall_on_cycling_colours(self):
+        pal = Palette()
+        water = pal.cycle("water", [(0, 0, 100), (0, 0, 150)])
+        lit = pal.shade("lit", range(16), (300, 300, 300))
+        bg = background()
+        bg.paste(water[0], (40, 30, 48, 34))            # water, to the right of the light
+        cone = Image.new("P", (64, 48), 0)
+        cone.paste(1, (0, 0, 32, 48))
+        s = Scene("hall", bg)
+        s.light("glow", cone, feet=(16, 47), scale=(300, 300, 300), colors=lit)
+        s.cycle("water", water, delay=8)
+        with tempfile.TemporaryDirectory() as tmp:
+            s.save(Path(tmp), pal)                          # the light falls next to the water
+            # An object's picture counts too, where the light falls on it.
+            s.area("pool", (24, 8, 8, 8), hotspot=(28, 40), pictures={"full": Image.new("P", (8, 8), water[1])})
+            with self.assertRaisesRegex(SceneError, r"light glow falls on colours of cycle water \(at \(24, 8\)\)"):
+                s.save(Path(tmp), pal)
+            del s.areas["pool"]
+            s.cycles.clear()
+            s.cycle("water", (lit[0], lit[0] + 1), delay=8)
+            with self.assertRaisesRegex(SceneError, "overlap the colours light glow shades to"):
+                s.save(Path(tmp), pal)
 
     def test_load_rejects_other_formats(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -368,9 +368,15 @@ void AgentBridge::onPrint(int slot, const byte *text) {
 }
 
 void AgentBridge::onRoomEntered(int room) {
+	memset(_cycleSteps, 0, sizeof(_cycleSteps));  // the room brings its own cycles
 	JsonWriter w;
 	w.beginObject().field("type", "room").field("frame", _frame).field("room", room).endObject();
 	pushEvent(w);
+}
+
+void AgentBridge::onColorCycle(int cycle) {
+	if (cycle >= 1 && cycle <= 16)
+		_cycleSteps[cycle - 1]++;
 }
 
 // Every save and load, whoever asked for it (a script, the menu, a player's
@@ -378,6 +384,7 @@ void AgentBridge::onRoomEntered(int room) {
 // screen any more.
 bool AgentBridge::onSaveLoad(bool save, int slot, bool success, const Common::String &file) {
 	if (!save && success) {
+		memset(_cycleSteps, 0, sizeof(_cycleSteps));  // the saved room's cycles, from the start
 		forgetDraws();
 		_inputQueue.clear();
 		_idleStreak = 0;

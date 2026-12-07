@@ -1,0 +1,47 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Mon, 7 Dec 2026 22:19:46 +0100
+Subject: [PATCH] Keep a colour cycle's number past the end of its room
+
+A room's cycle symbols are freed when the room ends, so that the next
+room numbers its own cycles from 1. The room is written later, and
+wrote each cycle's number from its freed symbol: a use after free that
+gave the right number only as long as nothing reused the memory. Keep
+the number with the cycle.
+
+diff --git a/scc_roobj.c b/scc_roobj.c
+index 8dc9a136c3e0a9be09bc2c92d63281b34611be52..bc335e0bb7c83f3108872b145d9421d807cfcd8e 100644
+--- a/scc_roobj.c
++++ b/scc_roobj.c
+@@ -426,6 +426,7 @@ int scc_roobj_add_cycl(scc_roobj_t* ro, scc_symbol_t* sym,
+ 
+   c = calloc(1,sizeof(scc_roobj_cycl_t));
+   c->sym = sym;
++  c->addr = sym->addr;
+   c->freq = freq;
+   c->flags = flags;
+   c->start = start;
+@@ -1414,7 +1415,7 @@ int scc_roobj_cycl_size(scc_roobj_cycl_t* c) {
+ int scc_roobj_write_cycl(scc_roobj_cycl_t* c, scc_fd_t* fd) {
+   
+   while(c) {
+-    scc_fd_w8(fd,c->sym->addr);
++    scc_fd_w8(fd,c->addr);
+     scc_fd_w16(fd,0);
+     scc_fd_w16be(fd,c->freq);
+     scc_fd_w16be(fd,c->flags);
+diff --git a/scc_roobj.h b/scc_roobj.h
+index d3a241569ae20116903cc0fea6850b0f6fab55aa..5ebe2d3cb53cd9269904a1932f7113415767fb05 100644
+--- a/scc_roobj.h
++++ b/scc_roobj.h
+@@ -43,7 +43,10 @@ struct scc_roobj_res_st {
+ struct scc_roobj_cycl_st {
+   scc_roobj_cycl_t* next;
+ 
++  /// Only while the room is parsed: the room's end frees its cycle symbols
++  /// (each room numbers its cycles from 1), before the room is written.
+   scc_symbol_t* sym;
++  int addr;
+   int freq,flags;
+   int start,end;
+ };

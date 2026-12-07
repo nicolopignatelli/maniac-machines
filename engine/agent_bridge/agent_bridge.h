@@ -66,7 +66,7 @@ struct BridgeArgs {
 };
 
 /** The protocol version, sent in `hello` and `help`; clients check it. */
-enum { kBridgeProtocol = 6 };
+enum { kBridgeProtocol = 7 };
 
 class AgentBridge : public EngineObserver {
 public:
@@ -89,6 +89,7 @@ public:
 	bool onSaveLoad(bool save, int slot, bool success, const Common::String &file) override;
 	void onSoundStart(int sound) override;
 	void onSoundStop(int sound) override;
+	void onColorCycle(int cycle) override;
 
 	void onWarning(const char *msg);
 	void onFatalError(const char *msg);
@@ -172,6 +173,8 @@ private:
 	bool writePixel(JsonWriter &w, int sx, int sy, Common::String &err) const;
 	bool writeRegion(JsonWriter &w, int x, int y, int width, int height, Common::String &err) const;
 	void writePalette(JsonWriter &w) const;
+	/** The room's colour cycles, as an array. */
+	void writeCycles(JsonWriter &w) const;
 
 	// bridge_input.cpp
 	void injectMouse(int x, int y);
@@ -250,6 +253,8 @@ private:
 	int _voice = -1, _voiceActor = -1;
 	uint32 _voiceSince = 0;
 	int _voiceQueued = -1, _voiceQueuedActor = -1;
+	/** The steps each colour cycle (1-16) took since the room was entered or a game loaded. */
+	uint32 _cycleSteps[16] = {};
 	/** SCUMM_AGENT_MIXER=manual: the bridge feeds the mixer, one frame at a time. */
 	bool _manualMixer = false;
 	int _frameTicks = 0; ///< length of the frame running, in 1/60 s

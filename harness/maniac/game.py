@@ -119,6 +119,11 @@ class Game:
         for e in reply.get("events") or []:
             if isinstance(e, dict) and isinstance(e.get("voice"), int) and e["voice"] >= 0:
                 self._label_voice(e, actor=e.get("type") == "voice")
+        # The room's colour cycles, by the names its scene gave them.
+        for cyc in items("cycles"):
+            name = self.symbols.name("cycle", cyc["number"], room_name or self._current_room_name())
+            if name:
+                cyc["symbol"] = name
         for scr in reply.get("scripts") or []:
             kind = "local_script" if scr["number"] >= 200 else "script"
             name = self.symbols.name(kind, scr["number"], room_name)
@@ -186,6 +191,15 @@ class Game:
                     return i
             raise BridgeError(f"{kind} {ref} is not {'active' if kind == 'actor' else 'here'}")
         return _by_display_name(items, ref, kind)
+
+    def cycle(self, ref: str) -> dict:
+        """A colour cycle of the current room, by number or symbol (its name in the scene)."""
+        cycles = self.state()["cycles"]
+        for c in cycles:
+            if str(c["number"]) == ref or c.get("symbol") == ref:
+                return c
+        names = ", ".join(f"{c['number']}:{c.get('symbol', '?')}" for c in cycles) or "(none)"
+        raise BridgeError(f"no colour cycle {ref!r} in this room; cycles: {names}")
 
     def actor(self, ref: str) -> dict:
         """An actor's state, by number, symbol or display name."""

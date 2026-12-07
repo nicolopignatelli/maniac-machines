@@ -344,5 +344,37 @@ class VoiceTest(unittest.TestCase):
         self.assertEqual(events[1]["actor_symbol"], "gardener")
 
 
+CYCLES = Symbols(SYMBOLS.entries + [
+    {"type": "cycle", "name": "water", "id": 1, "room": "Street"},
+    {"type": "cycle", "name": "lamp", "id": 2, "room": "Street"},
+    {"type": "cycle", "name": "water", "id": 1, "room": "Hall"},
+])
+
+
+class CycleBridge(FakeBridge):
+    """Room 1, Street: water flows, the lamp is stopped."""
+
+    def state(self):
+        return dict(super().state(), cycles=[
+            {"number": 1, "colors": [16, 19], "delay": 8, "running": True, "backward": False, "steps": 7},
+            {"number": 2, "colors": [20, 22], "delay": 0, "running": False, "backward": True, "steps": 3}])
+
+
+class CycleTest(unittest.TestCase):
+    def test_cycles_by_their_scene_name(self):
+        g = Game(CycleBridge(), CYCLES)
+        self.assertEqual([c["symbol"] for c in g.state()["cycles"]], ["water", "lamp"])  # Street's, not Hall's
+        check_expect(g, ["cycle", "water", "steps", "7"], [], [])
+        check_expect(g, ["cycle", "water", "steps", ">=", "5"], [], [])
+        check_expect(g, ["cycle", "2", "running", "false"], [], [])
+        check_expect(g, ["cycle", "lamp", "colors.1", "22"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "expected cycle lamp running == true, got false"):
+            check_expect(g, ["cycle", "lamp", "running", "true"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "no colour cycle 'fire' in this room; cycles: 1:water, 2:lamp"):
+            check_expect(g, ["cycle", "fire", "steps", "1"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "usage: expect cycle REF FIELD"):
+            check_expect(g, ["cycle", "water"], [], [])
+
+
 if __name__ == "__main__":
     unittest.main()

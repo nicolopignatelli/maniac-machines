@@ -7,9 +7,11 @@ in a room, ones given by actions), two-object verbs (Use ... with,
 Give ... to), a dialogue graph, two rooms with exits, a condition, a
 game action written in ScummC, a tune per room on General MIDI, a
 garden wider than the screen: the camera follows the player, and pans to
-the gardener the first time; and voices: both speak aloud (eSpeak NG),
+the gardener the first time; voices: both speak aloud (eSpeak NG),
 except for the gardener's "Here.", which the game has a recording of
-(assets.py makes it)."""
+(assets.py makes it); and the scene's depth and colour: a path where
+actors get smaller further back, a pond whose water flows (a colour
+cycle) and a pulsing lamp in the shed that a switch stops and starts."""
 
 from maniac.story import (
     GIVE,
@@ -26,6 +28,7 @@ from maniac.story import (
     end_game,
     follow,
     give,
+    is_running,
     is_state,
     not_,
     once,
@@ -34,6 +37,8 @@ from maniac.story import (
     say,
     set_flag,
     set_state,
+    start,
+    stop,
     take,
     talk,
     when,
@@ -73,6 +78,9 @@ cabinet.on(OPEN, when(is_state(cabinet, "open"), say("It is open."), otherwise=s
 key.on(USE, cabinet,
        set_state(cabinet, "open"), take(key), give(gloves), say("The gloves were inside."))
 shed.exit("door", "the door", to=garden, at="from_shed")
+lamp = shed.cycle("lamp")                   # the scene's pulsing lamp: a colour cycle
+switch = shed.object("lamp_switch", "the switch", area="switch")
+switch.on(USE, when(is_running(lamp), stop(lamp), say("Off."), otherwise=[start(lamp), say("On.")]))
 
 # -- the garden -------------------------------------------------------------------------
 garden.on_enter(place(gardener, "gardener"),
@@ -80,6 +88,7 @@ garden.on_enter(place(gardener, "gardener"),
 garden.exit("shed_door", "the shed", to=shed, at="from_garden")
 garden.item(can)
 flowerbed = garden.object("flowerbed", "the roses", look="Thirsty roses.")
+garden.object("pond", "the pond", look="The water ripples.")   # at the far end of the path
 
 
 @action(changes=[waterings])

@@ -43,7 +43,8 @@ headless).
   on macOS and Linux, to reject room z-planes whose size doesn't match the room, to
   write a symbol table so the harness can use the names of a game's sources,
   and to fix game data it got wrong for small games (object and verb counts,
-  scale slots, empty scripts, failing on a bad index instead of writing one).
+  scale slots, empty scripts, colour cycles, failing on a bad index instead
+  of writing one).
 * **Engine** – ScummVM with only the SCUMM engine, plus small patches
   (`patches/`): ScummC games get their own `scummc6` game id, the engine lets
   an observer watch it run (our bridge, `engine/agent_bridge/`), and it
@@ -164,7 +165,7 @@ Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),
 2. Asset pipeline: ~~palettes, room images, walk boxes, costumes, fonts,
    z-planes (actors walking behind scenery), translucent light and shadow,
    sound effects, music, rooms wider than the screen, voices with lip
-   sync~~.
+   sync, actors smaller further back, colour cycling~~.
 3. ~~A game description layer the agent edits, compiled to ScummC sources, with a
    standard library for verbs, inventory and dialogue~~ (`maniac.story`).
 4. Solvability checks on the puzzle graph and automated walkthroughs.

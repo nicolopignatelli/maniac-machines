@@ -150,6 +150,34 @@ class BuildErrorsTest(unittest.TestCase):
             build(game, out, clean=False)
             self.assertFalse((out / "scummc6.sou").exists())
 
+    @unittest.skipUnless((TOOLCHAIN / "bin" / "scc").is_file(), "toolchain missing (run tools/bootstrap)")
+    def test_colour_cycles_go_into_the_room(self):
+        with tempfile.TemporaryDirectory() as d:
+            game = Path(d)
+            save_bmp(Image.new("P", (320, 200), 0), game / "bg.bmp", Palette())
+            (game / "game.scc").write_text(
+                '// SPDX-License-Identifier: GPL-3.0-or-later\n'
+                'room R {\n    image = "bg.bmp";\n'
+                '    cycle water @ 1 = { 8, 0, 16, 19 };\n    cycle lamp @ 2 = { 30, 2, 20, 22 };\n'
+                '    script main(int bootParam) { }\n}\n'
+                'room S {\n    image = "bg.bmp";\n    cycle fire @ 1 = { 4, 0, 30, 33 };\n}\n')
+            out = game / "out"
+            build(game, out)
+            # What ScummEngine::initCycl reads: per cycle its number, 2 bytes
+            # it skips, the frequency 16384 / delay and the flags (big-endian),
+            # the first and last colour; 0 ends the list.
+            data = (out / "scummc6.001").read_bytes()
+            cycl = data.index(b"CYCL")
+            size = struct.unpack_from(">I", data, cycl + 4)[0]
+            entries = data[cycl + 8:cycl + size]
+            self.assertEqual(entries[-1], 0)
+            got = sorted(struct.unpack_from(">BHHHBB", entries, i) for i in range(0, len(entries) - 1, 9))
+            self.assertEqual(got, [(1, 0, 16384 // 8, 0, 16, 19), (2, 0, 16384 // 30, 2, 20, 22)])
+            # The symbol table names each room's cycles, numbered within the room.
+            syms = Symbols.load(out)
+            self.assertEqual(sorted((e["room"], e["id"], e["name"]) for e in syms.entries if e["type"] == "cycle"),
+                             [("R", 1, "water"), ("R", 2, "lamp"), ("S", 1, "fire")])
+
     def test_story_states_join_the_symbol_table(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "symbols.json"

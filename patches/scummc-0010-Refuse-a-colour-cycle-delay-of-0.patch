@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Mon, 7 Dec 2026 22:10:40 +0100
+Subject: [PATCH] Refuse a colour cycle delay of 0
+
+A cycle's delay is the ticks of 1/60 s between its steps; the room
+writes it as a frequency, 16384 / delay, so a delay of 0 divided by
+zero and crashed the compiler.
+
+diff --git a/scc_roobj.c b/scc_roobj.c
+index aa2143cf6de1c620604285ed7875129413fdba70..8dc9a136c3e0a9be09bc2c92d63281b34611be52 100644
+--- a/scc_roobj.c
++++ b/scc_roobj.c
+@@ -398,8 +398,10 @@ int scc_roobj_add_cycl(scc_roobj_t* ro, scc_symbol_t* sym,
+     return 0;
+   }
+ 
+-  if(delay < 0) {
+-    scc_log(LOG_ERR,"Cycl delay must be >= 0.\n");
++  // The engine steps a cycle every `delay` ticks of 1/60 s; 0 would divide
++  // by zero below.
++  if(delay <= 0) {
++    scc_log(LOG_ERR,"Cycl delay must be > 0.\n");
+     return 0;
+   }
+ 

@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Greenhouse walkthrough: inventory, two-object verbs, a dialogue, two rooms,
-# one of them wider than the screen.
+# one of them wider than the screen, voices, actors smaller further back and
+# colour cycles.
 # Run alone: tools/test greenhouse
 
 wait_idle 300
@@ -12,6 +13,31 @@ expect audio 30 peak > 0
 save start                                  # a named save of this build (see the end)
 expect verb Give mode visible               # the classic grid
 expect verb InvSlot0 mode visible           # the note's icon
+
+# The lamp on the wall pulses: a colour cycle of its three colours (LAMP in
+# assets.py), moving backward a step every 30 ticks of 1/60 s, 15 frames.
+# The lamp is drawn in the cycle's first colour, so it shows LAMP[steps % 3].
+expect cycle lamp running true
+expect cycle lamp delay 30
+expect cycle lamp backward true
+wait_until 40 cycle lamp steps 2
+expect pixel 157 37 rgb "[64, 52, 28]"      # LAMP[2]
+step 14
+expect cycle lamp steps 2
+step 1
+expect cycle lamp steps 3
+expect pixel 157 37 rgb "[255, 232, 120]"   # LAMP[0] again
+
+# The switch stops it (the story's stop(lamp)).
+click_verb Use
+click_object lamp_switch
+wait_idle 1000
+expect said "Off."
+expect cycle lamp running false
+expect bitvar cycle_Shed_lamp 0
+mark bulb 150 30 16 16
+step 30
+expect unchanged bulb
 
 # An item in the inventory: Look at, then the note.
 click_verb LookAt
@@ -87,6 +113,32 @@ wait_idle 1000
 expect actor you x 392
 expect game camera.x 316                    # it had no need to move
 expect unchanged behind
+
+# A path leads back to the pond, and the player gets smaller going up it:
+# its walkbox has a Scale, 170/255 at its far end (row 84), full size where
+# it meets the lawn (row 104). At the pond's hotspot, row 88, the engine
+# gives 255 - 85 * 16 / 20 = 187.
+click_verb LookAt
+click_object pond
+wait_idle 1000
+expect said "The water ripples."
+expect actor you y 88
+expect actor you walkbox_name path
+expect actor you scale "[187, 187]"
+expect actor you drawn.rect.2 13            # 16 x 24 as drawn
+expect actor you drawn.rect.3 18
+# Its water flows: a colour cycle moving forward a step every 8 ticks, 4
+# frames. Its stripes change colour every 4 frames, no sooner.
+expect cycle water running true
+expect cycle water delay 8
+expect cycle water backward false
+mark water 384 84 4 16 room
+wait_until 5 changed water
+mark water 384 84 4 16 room
+step 3
+expect unchanged water
+step 1
+expect changed water
 
 # The watering can lies on the grass, off screen again: walk back to it.
 approach can
@@ -177,6 +229,24 @@ wait_idle 1000
 expect room Shed
 expect playing shed_theme
 expect not_playing garden_theme
+
+# The lamp is still off, as the switch left it, though the room was left and
+# entered again (which starts its cycles afresh). The switch starts it again,
+# at its scene's speed.
+expect cycle lamp running false
+expect cycle lamp steps 0
+mark bulb 150 30 16 16
+step 20
+expect unchanged bulb
+click_verb Use
+click_object lamp_switch
+wait_idle 1000
+expect said "On."
+expect cycle lamp running true
+expect cycle lamp delay 30
+expect bitvar cycle_Shed_lamp 1
+wait_until 16 changed bulb
+
 click_verb Use
 click_object key
 click_object cabinet
@@ -229,4 +299,5 @@ expect text pixels 0                        # "THE END" was printed after the sa
 expect actor you drawn.visible > 0          # what is drawn now, not before the load
 expect playing shed_theme                   # the music saved with the game plays again
 expect not_playing garden_theme
+expect cycle lamp running true              # saved before the switch stopped it
 expect idle

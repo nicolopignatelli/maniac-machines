@@ -22,7 +22,7 @@ and writes `gfx_mode=surfacesdl` and `vsync=false` to the session's ScummVM conf
 * Engine answers each command with exactly one JSON line:
   `{"ok":true,"frame":N,...}` or `{"ok":false,"frame":N,"error":"..."}`.
 * Unsolicited notifications carry an `"event"` key:
-  * `{"event":"hello","protocol":6,"game":"scummc6","mode":"stepped","frame":0}` on connect.
+  * `{"event":"hello","protocol":7,"game":"scummc6","mode":"stepped","frame":0}` on connect.
     The harness refuses an engine that speaks another protocol version.
   * `{"event":"fatal","frame":N,"error":"..."}` when the engine hits a
     script/engine error (the process then exits); a command that was waiting
@@ -78,7 +78,7 @@ arguments before running a command, and a reply's error says what was wrong.
 | `step [N]` |  | Runs N frames (default 1), replies after the last one. |
 | `idle_source convention\|var\|bitvar [N]` | `idle_source` | What says the game waits for the player: the convention, or game variable (or bit variable) N being nonzero. `tools/maniac` sets it when it connects (see [Idle](#idle)). |
 | `wait_idle [MAX]` | `idle` | Runs frames until the game waits for the player (see [Idle](#idle)) for 2 consecutive frames, or MAX frames pass (default 600; `idle:false`). |
-| `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text sounds music_driver voice` | Full snapshot. |
+| `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text sounds music_driver voice cycles` | Full snapshot. |
 | `actors` | `actors` | Subset of `state`. |
 | `objects` | `objects` | Subset of `state`. |
 | `verbs` | `verbs` | Subset of `state`. |
@@ -88,7 +88,7 @@ arguments before running a command, and a reply's error says what was wrong.
 | `text` | `text` | Text in the room view, as in `state`. |
 | `pixel X Y [room]` | `x y index rgb layer` | What is on screen at a point (screen coordinates; room coordinates with `room`, when the room view shows it): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). The reply's `x y` are screen coordinates. |
 | `region X Y W H [room]` | `x y w h pixels layers tinted actors objects indices brightness digest` | What is on screen in a rectangle (screen coordinates; room coordinates with `room`; it must all be on screen): see [What is on screen](#what-is-on-screen). |
-| `palette` | `palette shadow` | The 256 colours in use, and the shadow table translucent actors map colours through. |
+| `palette` | `palette shadow cycles` | The 256 colours in use, the shadow table translucent actors map colours through, and the room's colour cycles (see [What is on screen](#what-is-on-screen)). |
 | `sounds` | `sounds music_driver voice` | The sounds playing, the device music plays on and the voice playing, as in `state`: see [What is heard](#what-is-heard). |
 | `audio [FRAMES]` | `frames samples rate ms peak rms silent digest` | The sound mixed during the last FRAMES frames (default 1, at most 3600). Stepped sessions only: see [What is heard](#what-is-heard). |
 | `record start\|stop [PATH]` | `path samples rate ms` | `record start PATH` writes everything mixed from then on to a WAV file (16-bit stereo); `record stop` finishes it. Stepped sessions only. |
@@ -219,6 +219,16 @@ doesn't need a screenshot:
   background); `background`; or `verbs` below the room view (with `verb` if
   it is inside one). In the room view, `tinted_by` lists the translucent
   actors recolouring the point, whatever the layer.
+* `cycles` are the room's colour cycles: each moves the colours of a
+  palette range one place every `delay` ticks of 1/60 s (towards the end of
+  the range, or the start if `backward`). A cycle reports its `number`
+  (1-16; the harness adds its `symbol`, the scene's name for it), `colors`
+  (first and last palette index), `delay`, `running` (false once a script
+  stopped it: delay 0) and `steps`, the steps the engine took since the
+  room was entered or a game loaded. A step changes the colours `pixel`,
+  `region` and `palette` report, not the indices.
+* An actor's `scale` is the size the engine draws it at: in a walkbox with
+  a scale, smaller further back (and walking slower by as much).
 
 ### What is heard
 
@@ -397,6 +407,8 @@ expect audio 30 silent true   # ...or the last 30
 expect voiced "Mind the roses"        # a line containing this was spoken aloud
 expect voice line gardener_here_f17d  # fields of the voice playing (expect voice none: none plays)
 expect actor gardener anim talkStop   # the speaker's mouth: talkStart open, talkStop closed
+expect cycle water steps 4    # a colour cycle of the room, by its scene name: steps, running, delay...
+expect actor you scale < 200  # the size actors are drawn at (255: as drawn)
 expect idle
 screenshot
 ```
@@ -407,7 +419,7 @@ screenshot
   printed or played since the playtest began, so an earlier line can satisfy
   a later expectation; check soon after the step that causes it.
 * `var` and `bitvar` compare for equality; the field checks (`actor`, `verb`,
-  `object`, `pixel`, `region`, `text`, `game`, `sound`, `audio`, `voice`) take an operator: `==`, `!=`,
+  `object`, `pixel`, `region`, `text`, `game`, `sound`, `audio`, `voice`, `cycle`) take an operator: `==`, `!=`,
   `<`, `<=`, `>`, `>=`, or `has` and `lacks` for a list.
 * `changed` and `unchanged` compare the colours a rectangle shows now with
   those it showed at its `mark`.

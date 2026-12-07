@@ -62,6 +62,7 @@ def summarize(state: dict, events: list[dict]) -> str:
         for a in actors:
             lines.append(f"  {_ref(a):<30} at ({a['x']},{a['y']}) "
                          f"screen ({a['screen_x']},{a['screen_y']}) moving={a['moving']} anim={a['anim']}"
+                         + (f" scale={a['scale'][0]}" if a["scale"][0] != 255 else "")
                          + ("" if a["on_screen"] else " OFF SCREEN"))
             d = a.get("drawn")
             if d:
@@ -86,6 +87,12 @@ def summarize(state: dict, events: list[dict]) -> str:
         who = voice.get("actor_symbol") or f"actor {voice['actor']}"
         lines.append(f"voice: {voice.get('line') or voice['voice']} ({voice.get('source') or 'unknown'}) "
                      f"said by {who}, frame {voice['frames']} of it")
+    cycles = state.get("cycles") or []
+    if cycles:
+        lines.append("colour cycles: " + ", ".join(
+            f"{c.get('symbol') or c['number']} {c['colors'][0]}-{c['colors'][1]} "
+            + (f"every {c['delay']} ticks{' backward' if c['backward'] else ''}" if c["running"] else "stopped")
+            + f", {c['steps']} steps" for c in cycles))
     inv = [i for i in state["inventory"] if i["ego"]]
     lines.append("inventory: " + (", ".join(f"{i['id']}:{i['name']}" for i in inv) or "(empty)"))
     if events:

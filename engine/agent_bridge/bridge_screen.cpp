@@ -414,4 +414,21 @@ void AgentBridge::writePalette(JsonWriter &w) const {
 	w.endArray();
 }
 
+// The colour cycles the room declares (its CYCL block): each moves the
+// colours of a palette range one place every `delay` ticks of 1/60 s
+// (0: stopped), towards the end of the range or, `backward`, the start.
+void AgentBridge::writeCycles(JsonWriter &w) const {
+	w.beginArray();
+	for (int i = 0; i < 16; i++) {
+		const ColorCycle &c = _vm->_colorCycle[i];
+		if (!c.start && !c.end)
+			continue;  // not declared
+		w.beginObject().field("number", i + 1)
+			.key("colors").beginArray().value((int)c.start).value((int)c.end).endArray()
+			.field("delay", (int)c.delay).field("running", c.delay != 0)
+			.field("backward", (bool)(c.flags & 2)).field("steps", (int)_cycleSteps[i]).endObject();
+	}
+	w.endArray();
+}
+
 } // End of namespace Scumm

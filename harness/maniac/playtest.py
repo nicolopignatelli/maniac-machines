@@ -37,6 +37,10 @@ FIELD [OP] VALUE` (the voice playing: line, text, source, actor_symbol,
 frames). The speaker's mouth is its animation: `expect actor gardener anim
 talkStart` (open) or `talkStop` (closed).
 
+Colour cycles: `expect cycle NAME FIELD [OP] VALUE`, a cycle of the
+current room by its name in the scene: running, delay, backward, colors and
+steps (taken since the room was entered).
+
 `wait_until MAX_FRAMES EXPECTATION` runs the game a frame at a time until the
 expectation holds (`wait_until 600 object door state 1`), and fails if it
 still doesn't after MAX_FRAMES.
@@ -198,6 +202,14 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
         except BridgeError as e:
             raise ExpectationFailed(str(e)) from None
         return _check_field(f"{kind} {ref}", item, field, op, want)
+    if kind == "cycle":
+        # expect cycle REF FIELD [OP] VALUE   (a colour cycle of the current room)
+        ref, field, op, want = _condition(args[1:], "cycle REF FIELD [OP] VALUE", ref_needed=True)
+        try:
+            item = g.cycle(ref)
+        except BridgeError as e:
+            raise ExpectationFailed(str(e)) from None
+        return _check_field(f"cycle {ref}", item, field, op, want)
     if kind == "pixel":
         # expect pixel X Y [room] FIELD [OP] VALUE   (screen coordinates, or room ones)
         usage = "pixel X Y [room] FIELD [OP] VALUE"
@@ -267,7 +279,7 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
     raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, "
                             "printed, state, offered, not_offered, actor, verb, object, pixel, region, text, game, "
                             "idle, warned, changed, unchanged, played, ended, stopped, playing, not_playing, "
-                            "sound, audio, voiced, voice)")
+                            "sound, audio, voiced, voice, cycle)")
 
 
 class Transcript:

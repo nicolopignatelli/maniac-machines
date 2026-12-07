@@ -28,11 +28,13 @@ from maniac.story import (
     give,
     go_to,
     has,
+    is_running,
     pan_to,
     play,
     say,
     set_flag,
     set_state,
+    start,
     stop,
     take,
     talk,
@@ -448,6 +450,74 @@ class CompilerTest(unittest.TestCase):
         hall.object("door", "the door").on(USE, play(jingle, loop=True))
         sound.save_voc(sound.tone(800, 0.1), self.out / "bell.voc")
         self.assertIn("jingle.mid is too short to loop", self.errors(game))
+
+    def cycle_scene(self, delays=(6, 8)):
+        """The hall again, with two colour cycles: glow (forward) and flame (backward)."""
+        pal = Palette()
+        glow, flame = pal.cycle("glow", [(9, 9, 9), (99, 99, 99)]), pal.cycle("flame", [(200, 0, 0), (250, 90, 0)])
+        s = Scene("hall", Image.new("P", (320, VIEW), 3))
+        s.area("window", (200, 20, 40, 30), hotspot=(220, 120))
+        s.point("start", (40, 130))
+        s.cycle("glow", glow, delay=delays[0])
+        s.cycle("flame", flame, delay=delays[1], backward=True)
+        s.save(self.out, pal)
+        return glow, flame
+
+    def test_colour_cycles(self):
+        glow, flame = self.cycle_scene()
+        game, _, hall = small_game()
+        lamp = hall.cycle("glow", running=False)            # the story starts and stops glow; flame just runs
+        win = hall.object("window", "the window")
+        win.on(USE, when(is_running(lamp), stop(lamp), otherwise=[start(lamp)]))
+        compile_story(game, self.out)
+        room = (self.out / "room_Hall.scc").read_text()
+        self.assertIn(f"    cycle glow @ 1 = {{ 6, 0, {glow[0]}, {glow[1]} }};", room)
+        self.assertIn(f"    cycle flame @ 2 = {{ 8, 2, {flame[0]}, {flame[1]} }};", room)   # 2: backward
+        # Entering, the room's cycles start afresh: a stopped one is stopped again.
+        self.assertIn("        unless(cycle_Hall_glow) setRoomCycleDelay(1, 0);", room)
+        self.assertIn("if(cycle_Hall_glow) {", room)
+        self.assertIn("cycle_Hall_glow = 0;", room)
+        self.assertIn("if(VAR_ROOM == Hall) setRoomCycleDelay(1, 0);", room)
+        # Started again at the scene's speed: the engine sets delay 16384 / (31 * 76) = 6.
+        self.assertIn("cycle_Hall_glow = 1;", room)
+        self.assertIn("if(VAR_ROOM == Hall) setRoomCycleDelay(1, 31);", room)
+        self.assertIn("cycle_Hall_glow", (self.out / "story.sch").read_text())
+        self.assertNotIn("cycle_Hall_glow = 1;", (self.out / "story.scc").read_text())   # stopped at first
+        text = describe(game)
+        self.assertIn("cycle glow (stopped at first)", text)
+        self.assertIn("if Hall.glow runs: stop Hall.glow else: start Hall.glow", text)
+
+        running, _, hall2 = small_game()
+        hall2.cycle("flame")
+        compile_story(running, self.out)
+        self.assertIn("        cycle_Hall_flame = 1;", (self.out / "story.scc").read_text())
+
+    def test_colour_cycles_are_checked(self):
+        self.cycle_scene(delays=(22, 8))
+        game, _, hall = small_game()
+        glow = hall.cycle("glow")
+        hall.cycle("nope")
+        hall.object("window", "the window").on(USE, start(glow))
+        game.flag("flame")
+        errors = self.errors(game)
+        self.assertIn("cycle nope: the scene 'hall' has no colour cycle 'nope' (cycles: glow, flame)", errors)
+        self.assertIn("start: cycle glow's delay 22 is one the engine can't start a cycle at again "
+                      "(setRoomCycleDelay); nearest that it can: 21 or 23", errors)
+        self.assertIn("its scene's colour cycle 'flame' has the name of something in the story", errors)
+        with self.assertRaisesRegex(StoryError, "already declared"):
+            hall.cycle("glow")
+        with self.assertRaisesRegex(StoryError, "is not a colour cycle"):
+            start(game.flag("lit"))  # type: ignore[arg-type]
+        with self.assertRaisesRegex(StoryError, "is not a sound .* or a colour cycle"):
+            stop("glow")  # type: ignore[arg-type]
+        with self.assertRaisesRegex(StoryError, "is_running: .* is not a colour cycle"):
+            is_running(glow.room)  # type: ignore[arg-type]
+
+    def test_names_scummc_keeps_are_refused(self):
+        game, _, hall = small_game()
+        with self.assertRaisesRegex(StoryError, "object name 'switch' is a word ScummC keeps for itself"):
+            hall.object("switch", "the switch")
+        hall.object("window", "the window", states=["default", "open"])   # states are no ScummC names
 
 
 if __name__ == "__main__":
