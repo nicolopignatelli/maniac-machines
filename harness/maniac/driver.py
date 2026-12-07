@@ -17,7 +17,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import saves
+from . import lines, saves
 from .bridge import Bridge, BridgeError
 from .game import Game, declare_idle, translate
 from .session import Session
@@ -188,6 +188,6 @@ def edge_click(state: dict, left: bool) -> tuple[int, int]:
 def drive(session: Session, scale: int = SHOT_SCALE) -> Iterator[Driver]:
     """Connect to a session's engine, naming things with its game's symbols."""
     with session.bridge() as b:
-        game = Game(b, Symbols.load(session.game_dir))
+        game = Game(b, Symbols.load(session.game_dir), lines.load(session.game_dir))
         declare_idle(game)
         yield Driver(session, b, game, scale)

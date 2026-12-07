@@ -1,0 +1,24 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Mon, 7 Dec 2026 15:16:03 +0100
+Subject: [PATCH] cmake: Download sonic only when it is used
+
+A build configured with -DUSE_LIBSONIC=OFF fetched sonic from git all
+the same, and compiled it. Fetch it only when libsonic is wanted and not
+found on the system, so such a build needs no network access.
+
+diff --git a/cmake/deps.cmake b/cmake/deps.cmake
+index b63ced21ba89aba3fa50df32c520d660d85a53d5..614559604ef32b1c4f4dc301c96a6583b6d3c347 100644
+--- a/cmake/deps.cmake
++++ b/cmake/deps.cmake
+@@ -15,7 +15,9 @@ if (MBROLA_BIN)
+ endif(MBROLA_BIN)
+ if (SONIC_LIB AND SONIC_INC)
+   set(HAVE_LIBSONIC ON)
+-else()
++elseif (NOT DEFINED USE_LIBSONIC OR USE_LIBSONIC)
++  # Only download sonic when it is going to be used: a build configured
++  # with -DUSE_LIBSONIC=OFF needs no network access.
+   FetchContent_Declare(sonic-git
+     GIT_REPOSITORY https://github.com/waywardgeek/sonic.git
+     GIT_TAG fbf75c3d6d846bad3bb3d456cbc5d07d9fd8c104

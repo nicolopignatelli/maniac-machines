@@ -18,7 +18,8 @@
 #   tools/bootstrap --rebuild scummvm_asan  also build the engine with
 #                                   AddressSanitizer (for tools/test --asan)
 #
-# Steps: m4 bison pkgconf cmake zlib sdl3 freetype python fonts scummc scummvm
+# Steps: m4 bison pkgconf cmake zlib sdl3 freetype fluidlite espeak-ng python fonts
+# soundfonts scummc scummvm
 
 set -euo pipefail
 
@@ -278,6 +279,25 @@ step_fluidlite() {
 	run_logged fluidlite cmake --install "$dir/_build"
 }
 
+# eSpeak NG, the speech synthesizer that voices a game's lines when it ships
+# no recording of them (see maniac.voice): the espeak-ng program and its
+# compiled voices and dictionaries, toolchain/share/espeak-ng-data. Only the
+# synthesizer: no audio output, MBROLA voices or sonic speed-up.
+step_espeak-ng() {
+	unpack espeak-ng 'espeak-ng-*.patch'
+	say "building espeak-ng $(version_of espeak-ng)"
+	local dir; dir="$(srcdir espeak-ng)"
+	exclude_from_git "$dir" '_build/'
+	: > "$LOGS/espeak-ng.log"
+	rm -rf "$dir/_build"
+	run_logged espeak-ng cmake -S "$dir" -B "$dir/_build" -DCMAKE_BUILD_TYPE=Release \
+		-DCMAKE_INSTALL_PREFIX="$PREFIX" -DCMAKE_INSTALL_LIBDIR=lib -DCMAKE_INSTALL_INCLUDEDIR=include \
+		-DBUILD_SHARED_LIBS=OFF -DUSE_MBROLA=OFF -DUSE_LIBSONIC=OFF -DUSE_LIBPCAUDIO=OFF -DUSE_ASYNC=OFF \
+		-DESPEAK_BUILD_MANPAGES=OFF
+	run_logged espeak-ng cmake --build "$dir/_build" -j "$JOBS"
+	run_logged espeak-ng cmake --install "$dir/_build"
+}
+
 step_freetype() {
 	autotools_build freetype --enable-static --disable-shared \
 		--with-zlib=no --with-bzip2=no --with-png=no --with-harfbuzz=no --with-brotli=no
@@ -427,7 +447,7 @@ step_scummvm_asan() {
 }
 
 
-ALL_STEPS=(m4 bison pkgconf cmake zlib sdl3 freetype fluidlite python fonts soundfonts scummc scummvm)
+ALL_STEPS=(m4 bison pkgconf cmake zlib sdl3 freetype fluidlite espeak-ng python fonts soundfonts scummc scummvm)
 
 run_step() {
 	local name="$1"

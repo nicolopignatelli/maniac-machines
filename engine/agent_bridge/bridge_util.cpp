@@ -58,6 +58,29 @@ bool parseInt(const Common::String &s, int &out) {
 	return true;
 }
 
+int scummTextVoice(const byte *msg) {
+	if (!msg)
+		return -1;
+	while (*msg) {
+		const byte c = *msg++;
+		if (c != 0xFF && c != 0xFE)
+			continue;
+		const byte code = *msg++;
+		switch (code) {
+		case 0:
+			return -1;
+		case 10: // as ScummEngine::handleNextCharsetCode reads it
+			return msg[0] | (msg[1] << 8) | (msg[4] << 16) | (msg[5] << 24);
+		case 4: case 5: case 6: case 7: case 9: case 12: case 13: case 14:
+			msg += 2;
+			break;
+		default:
+			break;
+		}
+	}
+	return -1;
+}
+
 Common::String scummTextToPlain(const byte *msg) {
 	Common::String out;
 	if (!msg)
@@ -77,8 +100,8 @@ Common::String scummTextToPlain(const byte *msg) {
 			case 9: case 12: case 13: case 14: // 16-bit argument
 				for (int i = 0; i < 2 && *msg; i++) msg++;
 				break;
-			case 10: // sound: 14 bytes of arguments
-				for (int i = 0; i < 14 && *msg; i++) msg++;
+			case 10: // a voice: 14 bytes of arguments, zeros among them
+				msg += 14;
 				break;
 			default:
 				break;

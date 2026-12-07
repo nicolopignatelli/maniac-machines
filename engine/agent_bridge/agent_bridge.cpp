@@ -174,6 +174,7 @@ void AgentBridge::frameBoundary() {
 		_soundFrame = _frame;
 		mixFrame();
 		updateSounds();
+		updateVoice();
 		updateCamera();
 	}
 
@@ -345,10 +346,16 @@ void AgentBridge::onTalk(int actor, const byte *text) {
 	Common::String name;
 	if (actor > 0 && actor < _vm->_numActors)
 		name = scummTextToPlain(_vm->_actors[actor]->getActorName());
+	const int voice = scummTextVoice(text);
 	JsonWriter w;
 	w.beginObject().field("type", "talk").field("frame", _frame).field("actor", actor == 0xFF ? -1 : actor)
-		.field("actor_name", name).field("text", scummTextToPlain(text)).endObject();
-	pushEvent(w);
+		.field("actor_name", name).field("text", scummTextToPlain(text));
+	if (voice >= 0)
+		w.field("voice", voice);
+	pushEvent(w.endObject());
+	// The engine plays the voice once it draws the text (handleNextCharsetCode).
+	_voiceQueued = voice;
+	_voiceQueuedActor = actor == 0xFF ? -1 : actor;
 }
 
 // Text drawn straight onto the screen (printText and friends): it stays until

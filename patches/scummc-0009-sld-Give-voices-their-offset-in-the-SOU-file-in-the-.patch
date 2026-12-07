@@ -1,0 +1,35 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Mon, 7 Dec 2026 15:21:19 +0100
+Subject: [PATCH] sld: Give voices their offset in the SOU file in the symbol
+ table
+
+A string's voice code tells the engine where the voice starts in the
+SOU file; that offset, not the symbol's address, is the number a tool
+watching the engine sees. Each room's symbols are loaded separately, so
+match the voice by its name and room.
+
+diff --git a/scc_ld.c b/scc_ld.c
+index 5ceb481eae111816f70cc32969ef99271c5c0425..b5307a54618fb95f4c0827a5523e5344c0a0089a 100644
+--- a/scc_ld.c
++++ b/scc_ld.c
+@@ -1459,6 +1459,19 @@ static void scc_ld_write_sym_list(FILE* f, scc_symbol_t* sym, int* first) {
+       // Bit variables are addressed with bit 15 set in the bytecode; the
+       // engine numbers them from 0.
+       int id = sym->type == SCC_RES_BVAR ? sym->addr & 0x7FFF : sym->addr;
++      // A voice is found by its offset in the SOU file: the number a
++      // string's voice code gives the engine.
++      // Each room's file has its own symbols: match the voice by name and room.
++      if(sym->type == SCC_RES_VOICE) {
++        scc_ld_voice_t* v;
++        id = -1;
++        for(v = scc_voice ; v ; v = v->next)
++          if(!strcmp(v->sym->sym, sym->sym) && v->sym->parent && sym->parent &&
++             !strcmp(v->sym->parent->sym, sym->parent->sym)) {
++            id = v->offset;
++            break;
++          }
++      }
+       fprintf(f, "%s\n  {\"type\":\"%s\",\"name\":\"%s\",\"id\":%d",
+               *first ? "" : ",", type, sym->sym, id);
+       if(sym->parent)

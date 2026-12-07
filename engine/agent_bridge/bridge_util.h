@@ -33,6 +33,8 @@ Common::Array<Common::String> tokenize(const Common::String &line);
 bool parseInt(const Common::String &s, int &out);
 /** A SCUMM message (with 0xFF/0xFE escape codes) as plain text. */
 Common::String scummTextToPlain(const byte *msg);
+/** The voice a SCUMM text plays (its offset in the SOU file), or -1. */
+int scummTextVoice(const byte *msg);
 
 } // End of namespace Scumm
 

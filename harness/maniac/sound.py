@@ -12,7 +12,8 @@ Asset scripts reach it as `maniac.assets.sound`:
 A `Wave` is mono samples between -1 and 1 at a sample rate. Make one with
 `tone`, `sweep`, `noise`, `silence` or `read_wav`; shape it (`envelope`,
 `gain`, `normalize`, `fade_in`, `fade_out`, `lowpass`, `highpass`, `cut`,
-`repeat`); join waves with `+` or layer them with `mix`; then `save_voc`.
+`repeat`); join waves with `+` or layer them with `mix`; then `save_voc`
+(or `save_wav`, for a recording of a story line: see maniac.voice).
 Everything is deterministic: noise comes from a seeded generator, so a
 rebuild writes the same bytes.
 
@@ -265,6 +266,22 @@ def read_wav(path: str | Path) -> Wave:
                   for i in range(0, len(data), width)]
     mono = tuple(sum(values[i:i + channels]) / channels for i in range(0, len(values), channels))
     return Wave(mono, rate)
+
+
+def save_wav(w: Wave, path: str | Path) -> Path:
+    """Write `w` as a 16-bit mono WAV file, such as a recording of a line
+    (see maniac.voice). Refuses a wave that would clip."""
+    if w.peak > 1.0:
+        raise SoundError(f"the wave would clip (peak {w.peak:.2f}): normalize() or gain() it below 1")
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wavfile.open(str(path), "wb") as f:
+        f.setnchannels(1)
+        f.setsampwidth(2)
+        f.setframerate(w.rate)
+        f.writeframes(b"".join(max(-32768, min(32767, round(s * 32767))).to_bytes(2, "little", signed=True)
+                               for s in w.samples))
+    return path
 
 
 def _voc_rate_byte(rate: int) -> int:

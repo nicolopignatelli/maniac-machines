@@ -7,7 +7,7 @@ from pathlib import Path
 
 from PIL import Image
 
-from maniac import music, sound
+from maniac import music, sound, voice
 from maniac.assets import Palette, Scene
 from maniac.story import (
     GIVE,
@@ -20,6 +20,7 @@ from maniac.story import (
     StoryError,
     VerbGrid,
     VerbRow,
+    Voice,
     cutscene,
     describe,
     end_game,
@@ -359,6 +360,39 @@ class CompilerTest(unittest.TestCase):
         self.assertIn("stopSound(Sounds::bell);", room)
         self.assertIn("sounds: bell", describe(game))
         self.assertIn("play bell (and wait)", describe(game))
+
+    def test_voices(self):
+        game, hero, hall = small_game()
+        hero.voice = Voice("en-gb")
+        host = game.actor("host", "the host")                  # no voice
+        welcome = voice.line_id("host", "Welcome!")
+        sound.save_wav(sound.tone(140, 0.3, shape="triangle", volume=0.7),
+                       self.out / "voices" / f"{welcome}.wav")
+        sound.save_wav(sound.tone(140, 0.3), self.out / "voices" / "host_goodbye_0000.wav")
+        window = hall.object("window", "the window")
+        window.on(LOOK_AT, say("Dusty."), say("Welcome!", by=host), say("Shh.", by=host))
+        result = compile_story(game, self.out)
+        room = (self.out / "room_Hall.scc").read_text()
+        # Each voiced line plays its voice; the room declares the voices its scripts say.
+        dusty = voice.line_id("hero", "Dusty.")
+        self.assertIn(f'egoSay("%V{{voice_{dusty}}}Dusty.");', room)
+        self.assertIn(f'actorSay(host, "%V{{voice_{welcome}}}Welcome!");', room)
+        self.assertIn('actorSay(host, "Shh.");', room)             # no recording, no voice
+        self.assertIn(f'trans = 0;\n    voice voice_{dusty} = {{ "voice_{dusty}.voc", ', room)
+        self.assertIn(f'voice voice_{welcome} = {{ "voice_{welcome}.voc" }};  // recording, 0.3s', room)
+        # The player's verb replies are voiced too, in the Story room.
+        story = (self.out / "story.scc").read_text()
+        self.assertIn('egoSay("%V{voice_hero_that_doesn_t_do_anything_1b52}That doesn\'t do anything.");', story)
+        self.assertIn("    voice voice_hero_that_doesn_t_do_anything_1b52 = {", story)
+        self.assertEqual(result.warnings,
+                         ["voices/host_goodbye_0000.wav: no line of the story has this name "
+                          "(tools/maniac voices lists them)"])
+        self.assertIn("voice en-gb", describe(game))
+
+    def test_voices_are_checked(self):
+        game, hero, hall = small_game()
+        hero.voice = Voice("en", variant="nobody")
+        self.assertIn("actor hero: eSpeak NG has no voice variant 'nobody'", self.errors(game))
 
     def test_sounds_are_checked(self):
         game, hero, hall = small_game()

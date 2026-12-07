@@ -60,6 +60,7 @@ the license of any bundled font used.
 
 ```sh
 tools/maniac describe path/to/my-game      # the story at a glance
+tools/maniac voices path/to/my-game        # every line: how it is voiced, its recording's name
 tools/maniac build path/to/my-game         # compile into build/games/my-game (-o DIR elsewhere)
 tools/maniac start path/to/my-game         # (re)build and launch headless, frame-stepped
 tools/maniac look                          # the state, what is drawn, new events
@@ -73,6 +74,9 @@ tools/maniac stop
 
 * `describe` prints every room, object, item, actor and dialogue of a story
   and what each verb does, one line each.
+* `voices` builds the game and lists every line of its story: who says it,
+  whether a recording or eSpeak NG voices it (or nobody: text only), and
+  its name, the name of a recording of it (see [Voices](#voices)).
 * `start` builds a directory of sources before launching it; a directory
   that already holds compiled game data is launched as is. `--window
   --realtime` shows it in a window at normal speed, to play it yourself.
@@ -146,10 +150,11 @@ button or not; clicking an empty spot walks there.
 ### Actors
 
 `game.actor(name, label, costume=None, talk_color=15, walk_speed=None,
-anim_speed=None, ignore_boxes=False)`. The label is what the player sees
-("you", "the gardener"). An actor without a costume is never seen, only
-heard (Knock Knock's voice behind the door). `game.player` is the actor the
-player controls.
+anim_speed=None, ignore_boxes=False, voice=None)`. The label is what the
+player sees ("you", "the gardener"). An actor without a costume is never
+seen, only heard (Knock Knock's voice behind the door). `game.player` is the
+actor the player controls. With a `voice`, its lines are spoken aloud (see
+[Voices](#voices)).
 
 Three settings decide how a walk looks, and they have to agree:
 
@@ -311,6 +316,49 @@ lamp.on(LOOK_AT, play(hum), say("It hums."), stop(hum))
   (the default) or `music="gm"` (see [Music](#music)). `maniac start
   --music adlib|gm` overrides it for a session, to compare.
 
+### Voices
+
+Lines can be spoken aloud, the speaker's mouth moving with the voice, as in
+the talkie editions of the SCUMM games. A line is voiced when the game has
+a recording of it, or else when its speaker has a voice, by eSpeak NG, the
+speech synthesizer in the toolchain:
+
+```python
+hero = game.actor("hero", "you", costume="hero", voice=Voice("en-gb", pitch=55))
+gardener = game.actor("gardener", "the gardener", costume="gardener",
+                      voice=Voice("en-gb", variant="grandpa", pitch=35, speed=150))
+```
+
+* `Voice(language="en", variant=None, pitch=50, speed=175)`: a language
+  of eSpeak NG's (`toolchain/bin/espeak-ng --voices` lists them: en-gb,
+  en-us, de, fr, it, ...), a variant (one of its voices: `grandpa`,
+  `Annie`, `m3`, `f2`, ...; the files in
+  `toolchain/share/espeak-ng-data/voices/!v`), a pitch (0-99) and a speed
+  (words a minute, 80-450). The build checks the language and variant.
+* **Recordings.** A recording of a line is `voices/ID.wav` in the game
+  directory (PCM, any rate, mixed to mono), or written there by assets.py
+  (`sound.save_wav(wave, OUT / "voices" / "ID.wav")`). It is spoken instead
+  of eSpeak NG, also for an actor without a voice. `tools/maniac voices`
+  lists every line with its ID: the speaker, the first words and a hash of
+  the text (`gardener_here_f17d`), so a recording no longer matches once
+  its line changes, and the build warns about recordings that match no
+  line. The player's lines, verb replies ("That doesn't do anything.") and
+  dialogue choices are the player's.
+* **The mouth.** While a voice plays, the engine shows the speaker's
+  `talkStart` animation when the mouth is open and `talkStop` when it is
+  closed, switching at times the build works out from how loud the voice
+  is. The costume needs both: `write_still_costume(..., talk="NAME_talk.bmp")`
+  adds them to a still costume (see [Costumes](#costumes)); a hand-written
+  costume defines them (Knock Knock's hero loops two pictures in
+  `talkStart`). Without a voice, `talkStart` plays for as long as the text
+  shows.
+* Text shows as well: the line stays until both its voice and its reading
+  time are over.
+* The build writes each voice as an 8-bit VOC file into the game's SOU
+  file, `scummc6.sou` beside the data (about 22 KB a second), and every
+  line into `lines.json`. eSpeak NG speaks the same on every run and
+  platform: Greenhouse's 30 lines are the same files on macOS and Linux.
+
 ### Game actions in ScummC
 
 For what the actions don't cover, a game defines its own, in ScummC:
@@ -405,8 +453,10 @@ Knock Knock's `hero.scost` defines the animations the engine plays by itself
 picture that never moves, `write_still_costume(OUT / "NAME.scost",
 "picture.bmp", position, colors=(224, 239))` writes the costume (`init` and
 `stand` showing it, its top left corner at `position` from the actor's
-feet). Name an actor's costume in the story: `costume="hero"` for
-`hero.scost`.
+feet). With `talk="picture_talk.bmp"`, a picture of the same size with the
+mouth open, the costume also has `talkStart` (that picture) and `talkStop`
+(the first again), for an actor who talks (see [Voices](#voices)). Name an
+actor's costume in the story: `costume="hero"` for `hero.scost`.
 
 ### Walkboxes
 
@@ -531,6 +581,8 @@ sound.save_voc((rap(1) + sound.silence(0.12) + rap(2)).normalize(0.9), OUT / "kn
 * `save_voc(wave, path, rate=None)` writes what SCUMM v6 plays: 8-bit mono
   at 11025 or 22050 Hz (the default). It refuses a wave that would clip:
   `normalize()` it. 11025 Hz halves the size of low sounds (a hum).
+  `save_wav(wave, path)` writes a 16-bit WAV file: a recording of a line
+  (see [Voices](#voices)).
 * Noise is seeded, so a rebuild writes the same file.
 
 A shipped `NAME.wav` (PCM, any rate, any number of channels) is converted
@@ -710,6 +762,12 @@ at the beginning of a word, outside quotes; quote arguments with spaces.
   playing sound's `frames`, `plays`, `kind`. `audio [FRAMES] FIELD ...`:
   what was heard over the last FRAMES frames (default 1): `peak`, `rms`,
   `silent`.
+* `voiced TEXT`: a line containing TEXT was spoken aloud (so far). `voice
+  none`: no voice plays now; `voice FIELD ...`: the voice playing, its
+  `line` (the ID `tools/maniac voices` lists), `text`, `source`
+  (`recording` or `espeak`), `actor_symbol` and `frames`. The speaker's
+  mouth is its animation: `expect actor gardener anim talkStart` (open) or
+  `talkStop` (closed).
 
 **Rooms wider than the screen.** `click_object` only clicks what is on
 screen (objects and actors report `on_screen`), as a player can. `approach
@@ -740,6 +798,13 @@ that the theme has looped (`expect sound theme frames > 900`). To hear the resul
 `runs/current/sounds/` without a path); a windowed realtime session
 (`maniac start --window --realtime`) plays through the speakers. See
 [What is heard](bridge-protocol.md#what-is-heard).
+
+**Voices.** The mouth moves on the same frames on every run too: on frame N
+of a voice, the engine's speech clock reads 2 × (N − 1) ticks of 1/60 s.
+Greenhouse pins the gardener's recorded "Here." that way, its mouth
+closing between the two syllables (`wait_until 300 voice line
+gardener_here_f17d`, then `step` and `expect actor gardener anim ...`). See
+[Voices](bridge-protocol.md#voices).
 
 The full command and expectation reference is in
 [bridge-protocol.md](bridge-protocol.md#playtest-scripts).

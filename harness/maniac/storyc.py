@@ -12,6 +12,8 @@ point the story names must exist), then writes, into the output directory:
     items.scc        the Items room: what the player can carry
     sounds.scc       the Sounds room: the sound effects and music
     room_NAME.scc    one per room: its picture, objects and entry actions
+    voice_ID.voc     each voiced line (see maniac.voice), declared in the
+                     rooms whose scripts say it; lines.json lists the lines
 
 The generated code is meant to be read: when the game misbehaves, it shows
 what the story became. Comments name the story.py line each part comes from.
@@ -28,6 +30,7 @@ from PIL import Image
 from . import music
 from . import scene as scenes
 from . import story as st
+from . import voice as voices
 from .story import StoryError
 from .toolchain import HARNESS
 
@@ -77,6 +80,8 @@ class Compiler:
         self.layout: st.Layout | None = None
         self.preps: dict[str, str] = {}       # preposition -> hidden verb name
         self.loops: dict[str, tuple[int, int]] = {}  # tune -> its loop point (beat, tick), as iMUSE counts
+        self.voicing = voices.Voicing(out)
+        self.room_voices: dict[str, voices.Line] = {}  # the voices the file being written says
 
     # -- checks ---------------------------------------------------------------
 
@@ -119,6 +124,7 @@ class Compiler:
     def check(self) -> None:
         g = self.game
         self.check_sounds()  # first: actions check the loop points it reads
+        self.check_voices()
         if g.player is None:
             self.error("the game has no player: set game.player = game.actor(...)", g.where)
         if g.start_room is None:
@@ -495,12 +501,45 @@ class Compiler:
             out += self.emit_one(a, room, ind)
         return out
 
+    def check_voices(self) -> None:
+        for a in self.game.actors:
+            if a.voice is not None:
+                try:
+                    voices.check(a.voice)
+                except voices.VoiceError as e:
+                    self.error(f"actor {a.name}: {e}", a.where)
+
+    def said(self, speaker: st.Actor | None, text: str, where: str | None) -> str:
+        """The string of a line `speaker` (None: the player) says: with the
+        code that plays its voice, when it has one."""
+        who = speaker or self.game.player
+        assert who is not None
+        try:
+            line = self.voicing.line(who.name, who.voice, text)
+        except voices.VoiceError as e:
+            self.error(f"{who.name}'s line {text!r}: {e}", where)
+            return _q(text)
+        if line is None:
+            return _q(text)
+        self.room_voices[line.symbol] = line
+        return _q(f"%V{{{line.symbol}}}{text}")
+
+    def voice_decls(self) -> list[str]:
+        """The voices the file being written says, declared in its room (a
+        string finds its voice among its room's), then forgotten."""
+        out = []
+        for sym, line in self.room_voices.items():
+            data = ", ".join([_q(line.file)] + [str(t) for t in line.times])
+            out.append(f"    voice {sym} = {{ {data} }};  // {line.source}, {line.seconds:g}s")
+        self.room_voices = {}
+        return out
+
     def emit_one(self, a: st.Action, room: st.Room | None, ind: str) -> list[str]:
         if isinstance(a, st.Say):
             if a.by is None or a.by is self.game.player:
-                lines = [f"egoSay({_q(a.text)});"]
+                lines = [f"egoSay({self.said(None, a.text, a.where)});"]
             else:
-                lines = [f"actorSay({a.by.name}, {_q(a.text)});"]
+                lines = [f"actorSay({a.by.name}, {self.said(a.by, a.text, a.where)});"]
             if a.wait:
                 lines.append("waitForMessage();")
         elif isinstance(a, st.WalkTo):
@@ -745,8 +784,9 @@ class Compiler:
         out += ["    }", "", "    script defaultReply(int vrb, int objA, int objB) {", "        switch(vrb) {"]
         for v in g.verbs:
             if v is not st.WALK_TO and v.reply != st.USE.reply:
-                out += [f"        case {v.ident}:", f"            egoSay({_q(v.reply)});", "            return;"]
-        out += ["        }", f"        egoSay({_q(st.USE.reply)});", "    }"]
+                out += [f"        case {v.ident}:", f"            egoSay({self.said(None, v.reply, None)});",
+                        "            return;"]
+        out += ["        }", f"        egoSay({self.said(None, st.USE.reply, None)});", "    }"]
 
         # Dialogues.
         for d in g.dialogues:
@@ -789,6 +829,8 @@ class Compiler:
             if pt:
                 out.append(f"        putActorAt(VAR_EGO, {pt[1][0]}, {pt[1][1]}, {g.start_room.name});")
         out += [f"        startRoom({g.start_room.name});", "    }", "}"]
+        head = out.index("room Story {") + 1
+        out[head:head] = self.voice_decls()
         return "\n".join(out) + "\n"
 
     def dialogue(self, d: st.Dialogue) -> list[str]:
@@ -823,7 +865,7 @@ class Compiler:
                 if o.once:
                     out.append(f"{ind}{d.once_flag(o)} = 1;")
                 if o.say:
-                    out += [f"{ind}egoSay({_q(o.text)});", f"{ind}waitForMessage();"]
+                    out += [f"{ind}egoSay({self.said(None, o.text, o.where)});", f"{ind}waitForMessage();"]
                 out += self.emit(o.actions, None, ind)
                 if o.to == "":
                     out.append(f"{ind}node = 0;")
@@ -847,6 +889,8 @@ class Compiler:
                 out += ["        verb(int vrb, int objA, int objB) {"] + cases + ["        }"]
             out.append("    }")
         out.append("}")
+        head = out.index("room Items {") + 1
+        out[head:head] = self.voice_decls()
         return "\n".join(out) + "\n"
 
     def sounds_room(self) -> str:
@@ -869,6 +913,7 @@ class Compiler:
         if scene["boxes"]:
             out.append(f'    boxd = "{scene["boxes"]}";')
         out.append("    trans = 0;")
+        head = len(out)
         for name, light in scene["lights"].items():
             out.append(f'    cost {name}Costume = "{light["costume"]}.cost";')
         for obj in room.objects:
@@ -921,6 +966,7 @@ class Compiler:
                     f"        putActorAt({name}, {fx}, {fy}, {room.name});"]
         out += self.emit(room.entry, room, "        ")
         out += ["    }", "}"]
+        out[head:head] = self.voice_decls()
         return "\n".join(out) + "\n"
 
     def write(self) -> list[Path]:
@@ -966,6 +1012,9 @@ def compile_story(game: st.Game, out: Path) -> Compiled:
     sources = c.write()
     if c.errors:
         raise StoryErrors(c.errors)
+    c.voicing.save()
+    c.warnings += [f"{f}: no line of the story has this name (tools/maniac voices lists them)"
+                   for f in c.voicing.unused_recordings()]
     states = {(r.name, o.name): {s: c.state_number(o, s) for s in o.states}
               for r in game.rooms for o in r.objects}
     return Compiled([LIB_SOURCE] + sources, c.warnings, states, game.music_driver)

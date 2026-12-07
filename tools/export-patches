@@ -4,12 +4,12 @@
 # Regenerate patches/NAME-*.patch from the commits on top of the `upstream`
 # tag in build/src/NAME-<version> (see docs/development.md).
 #
-# Usage: tools/export-patches scummvm|scummc
+# Usage: tools/export-patches scummvm|scummc|espeak-ng
 
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 name="${1:-}"
-[ -n "$name" ] || { echo "usage: tools/export-patches scummvm|scummc" >&2; exit 1; }
+[ -n "$name" ] || { echo "usage: tools/export-patches scummvm|scummc|espeak-ng" >&2; exit 1; }
 version="$(awk -v n="$name" '$1==n {print $2}' "$ROOT/deps.lock")"
 [ -n "$version" ] || { echo "no '$name' in deps.lock" >&2; exit 1; }
 src="$ROOT/build/src/$name-$version"

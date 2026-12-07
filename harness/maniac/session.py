@@ -148,6 +148,8 @@ def start(game_dir: Path, headless: bool = True, realtime: bool = False, gameid:
     target = {  # the target's name, saves.TARGET, names the save files
         "engineid": "scumm",
         **music_config(music),
+        # Voiced lines are shown as text too: the harness reads what is said.
+        "subtitles": "true",
         "gameid": gameid,
         "path": str(game_dir),
         "description": "Maniac Machines session",

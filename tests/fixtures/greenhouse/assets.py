@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from maniac.assets import Box, Palette, Scene, make_charset, music, save_bmp, sprite, write_still_costume
+from maniac.assets import Box, Palette, Scene, make_charset, music, save_bmp, sound, sprite, write_still_costume
 
 OUT = Path(sys.argv[1])
 W, H = 320, 144  # the classic interface leaves 144 rows for the room
@@ -28,7 +28,7 @@ for name, rgb in {
     pal.add(name, rgb, index=255 if name == "cursor_bg" else None)
 P = pal.names
 
-# -- actors: one standing picture each (they slide when they walk) -----------------
+# -- actors: a standing picture and a talking one each (they slide when they walk) ---
 # Costume pixel i is drawn with room colour first + i: the hero's colours are
 # 224.., the gardener's 232.. (added to the palette before the scenes are saved).
 PERSON = [
@@ -45,13 +45,17 @@ PERSON = [
     ".CC..CC.",
     ".CC..CC.",
 ]
+PERSON_TALKING = PERSON[:3] + ["..SHHS.."] + PERSON[4:]   # the mouth open (in the hair colour)
 for name, coat, first in (("hero", "shirt", 224), ("gardener", "apron", 232)):
     colors = [(0, 0, 0), pal.colors[P["hair"]], pal.colors[P["skin"]], pal.colors[P[coat]]]
     for i, rgb in enumerate(colors):
         pal.add(f"{name}{i}", rgb, index=first + i)
     img = sprite(PERSON, {"H": 1, "S": 2, "C": 3}).resize((16, 24), Image.Resampling.NEAREST)
     save_bmp(img, OUT / f"{name}.bmp", colors, ncolors=16)
-    write_still_costume(OUT / f"{name}.scost", f"{name}.bmp", (-8, -24), colors=(first, first + 15))
+    talk = sprite(PERSON_TALKING, {"H": 1, "S": 2, "C": 3}).resize((16, 24), Image.Resampling.NEAREST)
+    save_bmp(talk, OUT / f"{name}_talk.bmp", colors, ncolors=16)
+    write_still_costume(OUT / f"{name}.scost", f"{name}.bmp", (-8, -24), colors=(first, first + 15),
+                        talk=f"{name}_talk.bmp")
 
 # -- the shed ---------------------------------------------------------------------------
 shed_bg = Image.new("P", (W, H), P["plank"])
@@ -127,3 +131,12 @@ garden = music.Song(tempo=112)
 garden.part("Pizzicato Strings", volume=80).play("G2:1 D3 B2 D3  C3 G3 E3 G3  D3 A3 F#3 A3  G2 D3 G3:2")
 garden.part("Flute", volume=96).play("B4:0.5 C5 D5:1 G5:2  E5:1 C5 G4:2  F#4:0.5 G4 A4:1 D5 C5  B4:4")
 garden.save(OUT / "garden_theme.mid")
+
+# -- a recording ---------------------------------------------------------------------------
+# The gardener's "Here." is spoken from a recording instead of by eSpeak NG:
+# voices/LINE.wav, named as `tools/maniac voices` lists the line. A real game
+# ships what an actor recorded; this one hums two syllables, 0.3 s each with
+# 0.2 s between, so the playtest knows when the mouth opens: ticks (1/60 s)
+# 0-18 and 30-48.
+syllable = sound.tone(140, 0.3, shape="triangle", volume=0.7).envelope(attack=0.005, release=0.005)
+sound.save_wav(syllable + sound.silence(0.2) + syllable, OUT / "voices" / "gardener_here_f17d.wav")

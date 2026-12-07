@@ -45,6 +45,23 @@ Common::String AgentBridge::objectName(int obj) const {
 	return scummTextToPlain(_vm->getObjOrActorName(obj));
 }
 
+// The animation the engine last started on an actor (Actor::startAnimActor),
+// by the name of its role in the costume, or its number.
+static Common::String actorAnim(const Actor *a) {
+	const int f = a->_frame;
+	if (f == a->_talkStartFrame)
+		return "talkStart";
+	if (f == a->_talkStopFrame)
+		return "talkStop";
+	if (f == a->_walkFrame)
+		return "walk";
+	if (f == a->_standFrame)
+		return "stand";
+	if (f == a->_initFrame)
+		return "init";
+	return Common::String::format("%d", f);
+}
+
 void AgentBridge::writeActors(JsonWriter &w) const {
 	const VirtScreen &vs = _vm->_virtscr[kMainVirtScreen];
 	w.beginArray();
@@ -66,7 +83,7 @@ void AgentBridge::writeActors(JsonWriter &w) const {
 			.field("visible", a->_visible).field("on_screen", onScreen);
 		w.key("scale").beginArray().value((int)a->_scalex).value((int)a->_scaley).endArray();
 		w.field("elevation", a->getElevation()).field("shadow", (int)a->_shadowMode)
-			.field("anim_speed", a->getAnimSpeed()).key("classes");
+			.field("anim_speed", a->getAnimSpeed()).field("anim", actorAnim(a)).key("classes");
 		writeClasses(w, i);
 		w.key("drawn");
 		writeActorDraw(w, a);
@@ -211,6 +228,8 @@ void AgentBridge::writeState(JsonWriter &w) const {
 	writeText(w);
 	w.key("sounds");
 	writeSounds(w);
+	w.key("voice");
+	writeVoice(w);
 	w.field("music_driver", musicDriver());
 }
 

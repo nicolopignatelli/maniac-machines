@@ -163,7 +163,8 @@ Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),
    ([Knock Knock](tests/fixtures/knock-knock)).
 2. Asset pipeline: ~~palettes, room images, walk boxes, costumes, fonts,
    z-planes (actors walking behind scenery), translucent light and shadow,
-   sound effects, music, rooms wider than the screen~~.
+   sound effects, music, rooms wider than the screen, voices with lip
+   sync~~.
 3. ~~A game description layer the agent edits, compiled to ScummC sources, with a
    standard library for verbs, inventory and dialogue~~ (`maniac.story`).
 4. Solvability checks on the puzzle graph and automated walkthroughs.
@@ -175,6 +176,9 @@ The steps in between are in [docs/todo.md](docs/todo.md).
 
 * [ScummVM](https://www.scummvm.org/) – the engine we build on (GPL-3.0-or-later).
 * [ScummC](https://github.com/AlbanBedel/scummc) by Alban Bedel and contributors – the SCUMM compiler (GPL-2.0-or-later).
+* [eSpeak NG](https://github.com/espeak-ng/espeak-ng) by Reece H. Dunn and
+  contributors, from eSpeak by Jonathan Duddington – speech for voiced lines
+  (GPL-3.0-or-later).
 * [FluidLite](https://github.com/divideconcept/FluidLite) by Robin Lobel, from
   FluidSynth by Peter Hanappe and others – General MIDI music (LGPL-2.1-or-later).
 * *MuseScore General* SoundFont by S. Christian Collins, from FluidR3 by Frank

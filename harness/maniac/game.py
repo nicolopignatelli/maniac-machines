@@ -5,7 +5,8 @@ The bridge speaks numbers. `Game` lets the rest of the harness refer to
 objects, actors, verbs, variables and rooms the way the scripts do: by the
 symbol name of the sources (`door`, `introDone`, `Street`, see
 maniac.symbols), by the name the player sees (`"the door"`), or by number.
-It also labels the bridge's replies with symbol names.
+It also labels the bridge's replies with symbol names, and voices with the
+story's lines (the build's lines.json, see maniac.lines).
 """
 
 from __future__ import annotations
@@ -38,10 +39,30 @@ def _by_display_name(items: list[dict], ref: str, what: str) -> dict:
 
 
 class Game:
-    def __init__(self, bridge, symbols: Symbols | None = None):
+    def __init__(self, bridge, symbols: Symbols | None = None, lines: list[dict] | None = None):
         self.b = bridge
         self.symbols = symbols or Symbols()
+        self.lines = {ln["id"]: ln for ln in lines or []}
         self._commands: dict[str, dict] | None = None
+
+    def voice_line(self, number: int) -> dict | None:
+        """The line a voice (its number: where it starts in the SOU file) speaks."""
+        name = self.symbols.name("voice", number)
+        if not name or not name.startswith("voice_"):
+            return None
+        return self.lines.get(name[len("voice_"):]) or {"id": name[len("voice_"):]}
+
+    def _label_voice(self, item: dict, actor: bool) -> None:
+        line = self.voice_line(item["voice"])
+        if line:
+            item["line"] = line["id"]
+            item.setdefault("text", line.get("text"))
+            if line.get("source"):
+                item["source"] = line["source"]
+        if actor and item.get("actor", -1) > 0:
+            name = self.symbols.name("actor", item["actor"])
+            if name:
+                item["actor_symbol"] = name
 
     def commands(self) -> dict[str, dict]:
         """The bridge's commands by name, as its `help` describes them."""
@@ -92,6 +113,12 @@ class Game:
             name = self.symbols.name("box", box, room_name) if actor.get("in_room") and box else None
             if name:
                 actor["walkbox_name"] = name
+        # The voice playing, and voice and talk events: their line.
+        if isinstance(reply.get("voice"), dict):
+            self._label_voice(reply["voice"], actor=True)
+        for e in reply.get("events") or []:
+            if isinstance(e, dict) and isinstance(e.get("voice"), int) and e["voice"] >= 0:
+                self._label_voice(e, actor=e.get("type") == "voice")
         for scr in reply.get("scripts") or []:
             kind = "local_script" if scr["number"] >= 200 else "script"
             name = self.symbols.name(kind, scr["number"], room_name)

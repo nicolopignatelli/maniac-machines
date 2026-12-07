@@ -20,7 +20,10 @@ def _ref(item: dict) -> str:
 def _event(e: dict) -> str:
     if e["type"] == "talk":
         who = e["actor_name"] or f"actor {e['actor']}"
-        return f"  [{e['frame']}] {who}: {e['text']}"
+        voice = f"  (voice {e.get('line') or e['voice']})" if "voice" in e else ""
+        return f"  [{e['frame']}] {who}: {e['text']}{voice}"
+    if e["type"] == "voice":
+        return f"  [{e['frame']}] voice {e.get('line') or e['voice']} {e['action']}"
     if e["type"] == "print":
         return f"  [{e['frame']}] (printed on screen) {e['text']}"
     if e["type"] == "room":
@@ -58,7 +61,7 @@ def summarize(state: dict, events: list[dict]) -> str:
         lines.append("actors in room:")
         for a in actors:
             lines.append(f"  {_ref(a):<30} at ({a['x']},{a['y']}) "
-                         f"screen ({a['screen_x']},{a['screen_y']}) moving={a['moving']}"
+                         f"screen ({a['screen_x']},{a['screen_y']}) moving={a['moving']} anim={a['anim']}"
                          + ("" if a["on_screen"] else " OFF SCREEN"))
             d = a.get("drawn")
             if d:
@@ -78,6 +81,11 @@ def summarize(state: dict, events: list[dict]) -> str:
     text = state.get("text")
     if text and text["pixels"]:
         lines.append(f"text on screen: {text['rect']} in colours {text['colors']}")
+    voice = state.get("voice")
+    if voice:
+        who = voice.get("actor_symbol") or f"actor {voice['actor']}"
+        lines.append(f"voice: {voice.get('line') or voice['voice']} ({voice.get('source') or 'unknown'}) "
+                     f"said by {who}, frame {voice['frames']} of it")
     inv = [i for i in state["inventory"] if i["ego"]]
     lines.append("inventory: " + (", ".join(f"{i['id']}:{i['name']}" for i in inv) or "(empty)"))
     if events:

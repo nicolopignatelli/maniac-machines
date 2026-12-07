@@ -31,6 +31,12 @@ playing sound's fields: frames, plays, kind) and `expect audio [FRAMES]
 FIELD [OP] VALUE` (what was heard over the last FRAMES frames, default 1:
 peak, rms, silent; stepped sessions only).
 
+Voices: `expect voiced TEXT` (a line containing TEXT was spoken aloud: its
+voice started), `expect voice none` (no voice plays now) and `expect voice
+FIELD [OP] VALUE` (the voice playing: line, text, source, actor_symbol,
+frames). The speaker's mouth is its animation: `expect actor gardener anim
+talkStart` (open) or `talkStop` (closed).
+
 `wait_until MAX_FRAMES EXPECTATION` runs the game a frame at a time until the
 expectation holds (`wait_until 600 object door state 1`), and fails if it
 still doesn't after MAX_FRAMES.
@@ -239,6 +245,17 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
         except BridgeError as e:
             raise ExpectationFailed(str(e)) from None
         return _check_field(f"audio {frames}", item, field, op, want)
+    if kind == "voice":
+        # expect voice none | expect voice FIELD [OP] VALUE   (the voice playing now)
+        now = g.state().get("voice")
+        if args[1:] == ["none"]:
+            if now:
+                raise ExpectationFailed(f"expected no voice, but {now.get('line') or now['voice']} plays")
+            return "voice none"
+        _, field, op, want = _condition(args[1:], "voice none | voice FIELD [OP] VALUE", ref_needed=False)
+        if not now:
+            raise ExpectationFailed("no voice is playing")
+        return _check_field("voice", now, field, op, want)
     if kind == "game":
         # expect game FIELD [OP] VALUE   (any field of the whole state: flags.idle, room_name, ...)
         _, field, op, want = _condition(args[1:], "game FIELD [OP] VALUE", ref_needed=False)
@@ -250,7 +267,7 @@ def check_expect(g: Game, args: list[str], said: list[str], printed: list[str]) 
     raise ExpectationFailed(f"unknown expectation {' '.join(args)!r} (room, var, bitvar, has, lacks, said, "
                             "printed, state, offered, not_offered, actor, verb, object, pixel, region, text, game, "
                             "idle, warned, changed, unchanged, played, ended, stopped, playing, not_playing, "
-                            "sound, audio)")
+                            "sound, audio, voiced, voice)")
 
 
 class Transcript:
@@ -262,6 +279,8 @@ class Transcript:
         self.printed: list[str] = []
         # Sound events: (sound number, action: start, stop or end, frame)
         self.sounds: list[tuple[int, str, int]] = []
+        # Voices that started: (line, text, frame)
+        self.voices: list[tuple[str, str, int]] = []
         # Engine warnings: [text, script line, expected by an `expect warned`]
         self.warnings: list[list] = []
         self.line = 0
@@ -286,6 +305,8 @@ class Transcript:
                 self.warnings.append([e["text"], self.line, False])
             elif e["type"] == "sound":
                 self.sounds.append((e["sound"], e["action"], e["frame"]))
+            elif e["type"] == "voice" and e["action"] == "start":
+                self.voices.append((e.get("line") or str(e["voice"]), e.get("text") or "", e["frame"]))
 
     def expect(self, args: list[str]) -> str:
         self.update()
@@ -308,6 +329,13 @@ class Transcript:
                 heard = ", ".join(f"{self.g.sound_name(n)} {a} (frame {f})" for n, a, f in self.sounds[-6:])
                 raise ExpectationFailed(f"{args[1]} was not {args[0]}; sound so far: {heard or 'none'}")
             return f"{args[0]} {args[1]} (frame {frames[-1]})"
+        if args[:1] == ["voiced"]:
+            want = " ".join(args[1:]).lower()
+            hits = [f for _, text, f in self.voices if want in text.lower()]
+            if not hits:
+                heard = [f"{line} (frame {f})" for line, _, f in self.voices[-5:]]
+                raise ExpectationFailed(f"no voice said {want!r}; voices so far: {heard or 'none'}")
+            return f"voiced {want!r} (frame {hits[-1]})"
         if args[:1] in (["changed"], ["unchanged"]):
             if len(args) != 2 or args[1] not in self.marks:
                 raise ExpectationFailed(f"usage: expect {args[0]} NAME, after `mark NAME X Y W H`; marks: "

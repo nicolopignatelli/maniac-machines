@@ -185,6 +185,15 @@ class WavTest(unittest.TestCase):
             f.setframerate(rate)
             f.writeframes(frames)
 
+    def test_save_wav_round_trip(self):
+        with tempfile.TemporaryDirectory() as d:
+            w = sound.tone(440, 0.05, volume=0.5)
+            back = sound.read_wav(sound.save_wav(w, Path(d) / "sub" / "a.wav"))
+            self.assertEqual((back.rate, len(back)), (w.rate, len(w)))
+            self.assertLess(max(abs(a - b) for a, b in zip(w.samples, back.samples, strict=True)), 1e-4)
+            with self.assertRaisesRegex(sound.SoundError, "would clip"):
+                sound.save_wav(w.gain(3), Path(d) / "b.wav")
+
     def test_channels_are_mixed_to_mono(self):
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "s.wav"

@@ -9,8 +9,8 @@ layers it builds on (tests/unit/test_repository.py checks this):
                playtest summary
     build      build storyc                        compiles a game's sources
     authoring  assets charset music scene sound    what games' assets.py and story.py import
-               story
-    base       toolchain symbols settings          paths; the formats a build leaves beside the data
+               story voice
+    base       toolchain symbols settings lines    paths; the formats a build leaves beside the data
 
 Authoring and runtime don't know about each other or about building: an
 asset script never starts an engine, and a playtest never draws an asset.
@@ -28,9 +28,9 @@ LAYERS = {
     "driver": "runtime", "playtest": "runtime", "summary": "runtime",
     "build": "build", "storyc": "build",
     "assets": "authoring", "charset": "authoring", "scene": "authoring", "sound": "authoring",
-    "music": "authoring",
+    "music": "authoring", "voice": "authoring",
     "story": "authoring",
-    "toolchain": "base", "symbols": "base", "settings": "base",
+    "toolchain": "base", "symbols": "base", "settings": "base", "lines": "base",
 }
 USES = {
     "cli": {"cli", "runtime", "build", "authoring", "base"},

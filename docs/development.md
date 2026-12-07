@@ -119,6 +119,7 @@ machine whose tree predates the patch.
 | `sdl3` | ScummVM's backend | CMake, shared library; on Linux with the host's display and audio systems |
 | `freetype` | TTF fonts for ScummC's `char` | autotools, static |
 | `fluidlite` | the General MIDI synthesizer behind ScummVM's `fluidsynth` music driver (games with `music="gm"`) | CMake, static, SF3 through its bundled stb_vorbis |
+| `espeak-ng` | eSpeak NG, the speech synthesizer that voices lines without a recording (`maniac.voice`), with its voices and dictionaries in `share/espeak-ng-data` | CMake, static; no audio output, MBROLA or sonic (a patch keeps it from downloading sonic) |
 | `python` | harness runtime + Pillow, Ruff | python-build-standalone, wheels from PyPI |
 | `fonts` | fonts games render charsets from, with their licenses | files from google/fonts at a pinned commit |
 | `soundfonts` | the General MIDI SoundFont FluidLite plays (MuseScore General, MIT), with its license | files from MuseScore's download mirror |
@@ -141,7 +142,8 @@ Directories:
 * `build/logs/NAME.log` – full output of each step (the last 40 lines are
   printed on failure)
 * `toolchain/` – the install prefix (`bin/`, `lib/`, `share/scummvm/`,
-  `share/scummc/include/`, `share/maniac/fonts/`, `opt/python`, `opt/cmake`)
+  `share/scummc/include/`, `share/maniac/fonts/`, `share/espeak-ng-data/`,
+  `opt/python`, `opt/cmake`)
 
 Options:
 
@@ -171,7 +173,7 @@ at the same version, which `tests/unit/test_repository.py` checks.
 For ScummVM and ScummC the URL is a GitHub archive of a specific commit; the
 version column is informational.
 
-## Changing ScummVM or ScummC
+## Changing ScummVM, ScummC or eSpeak NG
 
 Their source trees under `build/src/` are git repositories: the pristine
 upstream code is tagged `upstream`, and each file in `patches/` is one commit
@@ -184,7 +186,7 @@ git commit --amend            # (or an interactive fixup of an older one)
 # ...or add a new one with a descriptive message
 git commit -am "SCUMM: Explain what and why"
 cd -
-tools/export-patches scummvm  # rewrites patches/scummvm-*.patch
+tools/export-patches scummvm  # rewrites patches/scummvm-*.patch (or scummc, espeak-ng)
 tools/bootstrap --rebuild scummvm
 ```
 

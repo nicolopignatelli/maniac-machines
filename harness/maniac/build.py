@@ -11,6 +11,7 @@ A game directory holds:
   assets.py    draws generated images/boxes into the output dir (optional)
   any hand-made images, box files or sounds the scripts refer to
   (copied into the output dir, keeping subdirectories)
+  voices/      recordings of the story's lines, ID.wav (maniac.voice)
 
 `build()` runs, in order: assets.py, the story compiler (when there is a
 story.py; it writes its .scc files into the output directory), char (for
@@ -19,7 +20,8 @@ every .scost, in the game or written by assets.py), soun (for every
 "NAME.soun" the scripts mention, from NAME.voc, NAME.wav or NAME.mid), scc (for every .scc,
 with the standard library when the story or a script includes maniac.sch)
 and sld, which also writes symbols.json: the number of every name in the
-scripts (see maniac.symbols); a story's settings for running the game go
+scripts (see maniac.symbols), and scummc6.sou, the voices, when the story
+voices lines (the compiler writes each as a VOC file); a story's settings for running the game go
 into game.json (maniac.settings). Everything lands in the output directory,
 which `maniac start` can then run.
 """
@@ -228,6 +230,8 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
             raise
         res.steps.append(f"scc {src.name}")
 
+    # sld writes the voices only when there are some: no stale ones.
+    (out_dir / "scummc6.sou").unlink(missing_ok=True)
     _run("sld", [str(BIN / "sld"), "-o", "scummc6", "-symbols", SYMBOLS_FILE]
          + [f"{s.stem}.roobj" for s in sources], out_dir)
     res.steps.append("sld")

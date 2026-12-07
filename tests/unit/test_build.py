@@ -2,6 +2,7 @@
 """maniac.build: compiling a game, and the errors it explains."""
 
 import json
+import struct
 import tempfile
 import unittest
 import wave
@@ -104,7 +105,8 @@ class BuildErrorsTest(unittest.TestCase):
                 "from maniac.assets import save_bmp, write_still_costume\n"
                 "OUT = Path(sys.argv[1])\n"
                 "save_bmp(Image.new('P', (8, 8), 1), OUT / 'dot.bmp', [(0, 0, 0)] * 16, ncolors=16)\n"
-                "write_still_costume(OUT / 'dot.scost', 'dot.bmp', (-4, -8))\n")
+                "save_bmp(Image.new('P', (8, 8), 2), OUT / 'dot_talk.bmp', [(0, 0, 0)] * 16, ncolors=16)\n"
+                "write_still_costume(OUT / 'dot.scost', 'dot.bmp', (-4, -8), talk='dot_talk.bmp')\n")
             (game / "game.scc").write_text(
                 '// SPDX-License-Identifier: GPL-3.0-or-later\n'
                 'room R {\n    image = "bg.bmp";\n    cost dot = "dot.cost";\n'
@@ -112,10 +114,41 @@ class BuildErrorsTest(unittest.TestCase):
             res = build(game, game / "out")
             self.assertIn("cost dot", res.steps)
             self.assertTrue((game / "out" / "dot.cost").is_file())
+            # A talking picture gives it the animations the engine plays as the actor talks.
+            anims = (game / "out" / "dot_anim.sch").read_text()
+            self.assertIn("dot_anim_talkStart", anims)
+            self.assertIn("dot_anim_talkStop", anims)
             # The same costume written by hand too: which one is meant?
             (game / "dot.scost").write_text("palette([224-239]);\n")
             with self.assertRaisesRegex(BuildError, "dot.scost: in the game and also written by assets.py"):
                 build(game, game / "out")
+
+    @unittest.skipUnless((TOOLCHAIN / "bin" / "scc").is_file(), "toolchain missing (run tools/bootstrap)")
+    def test_voices_go_into_the_sou_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            game = Path(d)
+            save_bmp(Image.new("P", (320, 200), 0), game / "bg.bmp", Palette())
+            sound.save_voc(sound.tone(140, 0.1), game / "hi.voc")
+            (game / "game.scc").write_text(
+                '// SPDX-License-Identifier: GPL-3.0-or-later\n'
+                'room R {\n    image = "bg.bmp";\n    voice hi = { "hi.voc", 20, 40 };\n'
+                '    script main(int bootParam) { actorSay(1, "%V{hi}Hi."); }\n}\n')
+            out = game / "out"
+            build(game, out)
+            # What Sound::startTalkSound reads where a string's voice code points:
+            # VCTL, its size (big-endian), the mouth times, then the VOC file.
+            sou = (out / "scummc6.sou").read_bytes()
+            self.assertEqual(sou[:8], b"SOU \0\0\0\0")
+            self.assertEqual(sou[8:20], b"VCTL" + struct.pack(">IHH", 12, 20, 40))
+            self.assertTrue(sou[20:].startswith(b"Creative Voice File"))
+            # The symbol table numbers a voice by where it starts in the SOU file.
+            self.assertEqual(Symbols.load(out).lookup("voice", "hi")["id"], 8)
+            # A rebuild without voices leaves no SOU file behind.
+            (game / "game.scc").write_text(
+                '// SPDX-License-Identifier: GPL-3.0-or-later\n'
+                'room R {\n    image = "bg.bmp";\n    script main(int bootParam) { }\n}\n')
+            build(game, out, clean=False)
+            self.assertFalse((out / "scummc6.sou").exists())
 
     def test_story_states_join_the_symbol_table(self):
         with tempfile.TemporaryDirectory() as tmp:

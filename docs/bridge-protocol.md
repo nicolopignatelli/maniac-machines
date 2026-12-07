@@ -22,7 +22,7 @@ and writes `gfx_mode=surfacesdl` and `vsync=false` to the session's ScummVM conf
 * Engine answers each command with exactly one JSON line:
   `{"ok":true,"frame":N,...}` or `{"ok":false,"frame":N,"error":"..."}`.
 * Unsolicited notifications carry an `"event"` key:
-  * `{"event":"hello","protocol":5,"game":"scummc6","mode":"stepped","frame":0}` on connect.
+  * `{"event":"hello","protocol":6,"game":"scummc6","mode":"stepped","frame":0}` on connect.
     The harness refuses an engine that speaks another protocol version.
   * `{"event":"fatal","frame":N,"error":"..."}` when the engine hits a
     script/engine error (the process then exits); a command that was waiting
@@ -78,18 +78,18 @@ arguments before running a command, and a reply's error says what was wrong.
 | `step [N]` |  | Runs N frames (default 1), replies after the last one. |
 | `idle_source convention\|var\|bitvar [N]` | `idle_source` | What says the game waits for the player: the convention, or game variable (or bit variable) N being nonzero. `tools/maniac` sets it when it connects (see [Idle](#idle)). |
 | `wait_idle [MAX]` | `idle` | Runs frames until the game waits for the player (see [Idle](#idle)) for 2 consecutive frames, or MAX frames pass (default 600; `idle:false`). |
-| `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text sounds music_driver` | Full snapshot. |
+| `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text sounds music_driver voice` | Full snapshot. |
 | `actors` | `actors` | Subset of `state`. |
 | `objects` | `objects` | Subset of `state`. |
 | `verbs` | `verbs` | Subset of `state`. |
 | `inventory` | `inventory` | Subset of `state`. |
 | `scripts` | `scripts` | Live script slots. |
-| `events` | `events` | Drains the event log; every event has a `frame`: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`, `{"type":"save"\|"load","slot","ok","file"}` (every save and load, also a player's from the menu), `{"type":"sound","sound","kind","action"}` (a sound starts, is stopped or ends: see [What is heard](#what-is-heard)), `{"type":"warning","text"}` (the engine let a script do something wrong, e.g. start the code of an object that isn't there; warnings from before the client connected are kept for it). |
+| `events` | `events` | Drains the event log; every event has a `frame`: `{"type":"talk","actor","actor_name","text"}` (speech; actor -1 for text not tied to an actor; with `voice` when the line is spoken aloud), `{"type":"print","slot","text"}` (text drawn onto the screen, e.g. with `printText`), `{"type":"room","room"}`, `{"type":"save"\|"load","slot","ok","file"}` (every save and load, also a player's from the menu), `{"type":"sound","sound","kind","action"}` (a sound starts, is stopped or ends: see [What is heard](#what-is-heard)), `{"type":"voice","voice","actor","action"}` (a line's voice starts or ends: see [Voices](#voices)), `{"type":"warning","text"}` (the engine let a script do something wrong, e.g. start the code of an object that isn't there; warnings from before the client connected are kept for it). |
 | `text` | `text` | Text in the room view, as in `state`. |
 | `pixel X Y [room]` | `x y index rgb layer` | What is on screen at a point (screen coordinates; room coordinates with `room`, when the room view shows it): the palette `index` and `rgb` shown, and the `layer` that drew it (see [What is on screen](#what-is-on-screen)). The reply's `x y` are screen coordinates. |
 | `region X Y W H [room]` | `x y w h pixels layers tinted actors objects indices brightness digest` | What is on screen in a rectangle (screen coordinates; room coordinates with `room`; it must all be on screen): see [What is on screen](#what-is-on-screen). |
 | `palette` | `palette shadow` | The 256 colours in use, and the shadow table translucent actors map colours through. |
-| `sounds` | `sounds music_driver` | The sounds playing, and the device music plays on, as in `state`: see [What is heard](#what-is-heard). |
+| `sounds` | `sounds music_driver voice` | The sounds playing, the device music plays on and the voice playing, as in `state`: see [What is heard](#what-is-heard). |
 | `audio [FRAMES]` | `frames samples rate ms peak rms silent digest` | The sound mixed during the last FRAMES frames (default 1, at most 3600). Stepped sessions only: see [What is heard](#what-is-heard). |
 | `record start\|stop [PATH]` | `path samples rate ms` | `record start PATH` writes everything mixed from then on to a WAV file (16-bit stereo); `record stop` finishes it. Stepped sessions only. |
 | `screenshot PATH` | `path` | Writes the current frame as an RGB PNG at native resolution (cursor not included). |
@@ -189,7 +189,10 @@ doesn't need a screenshot:
   order the `.scost` lists them for that limb) and `translucent` (shadow mode:
   it recolours what is under it). Actors also report `visible` (shown or
   hidden by script), `scale` (x, y; 255 is full size), `elevation`, `shadow`
-  (shadow mode) and `anim_speed`.
+  (shadow mode), `anim_speed` and `anim`: the animation the engine last
+  started on it, by its role in the costume (`init`, `walk`, `stand`,
+  `talkStart`, `talkStop`) or its number. While an actor talks, `talkStart`
+  is its mouth open and `talkStop` closed (see [Voices](#voices)).
 * Objects report `drawn`: the engine drew the object's current image and it
   is still on screen (most of the pixels its last draw changed hold what it
   wrote). An object whose state shows the background as painted, or whose
@@ -269,6 +272,32 @@ session's configuration:
   seconds recorded on macOS and Linux differ by rounding (at most 2 in
   32767 per sample, peaks within 1). Check its levels with a margin in
   playtests that must pass everywhere, not its `digest`.
+
+#### Voices
+
+A voiced line (see [making-games.md](making-games.md#voices)) carries a
+voice in its text: where the voice starts in the game's SOU file, which the
+engine plays on its speech channel as it shows the text. Text and voice both
+show: sessions run with subtitles on, so `said` reads every line.
+
+* The `talk` event of a voiced line has its `voice` (that offset). The
+  harness adds `line`, the story's name for the line, its `text` and
+  `source` (`recording` or `espeak`), from the build's `lines.json`.
+* `voice` (in `state` and `sounds`) is the voice playing, or null: `voice`,
+  `actor` (who says it), `since` (the frame it started) and `frames` (how
+  many it has played, counting that one); the harness adds `line`, `text`,
+  `source` and `actor_symbol`.
+* Voice events: `action` `start` (the voice began to play) or `end` (it
+  ended, ran out or was cut short by the next line or a skip).
+* While a voice plays, the engine switches the speaker's animation between
+  `talkStart` (mouth open) and `talkStop` (closed) at the times the build
+  wrote ahead of the voice, in ticks of 1/60 s; actors report it as `anim`.
+  The engine times them by its speech clock. When the bridge feeds the
+  mixer, it advances that clock by each frame's game time too, so the
+  mouth moves on the same frames on every run: on frame N of a voice (its
+  `frames`), at 30 frames a second, the engine reads 2 × (N − 1) ticks. The
+  voice ends as the bridge mixes its last samples, after a frame; the engine
+  closes the mouth during the next one.
 
 ## Harness CLI
 
@@ -365,17 +394,20 @@ expect ended knock            # it ran to its end (expect stopped: a script stop
 expect sound knock frames < 10        # fields of a sound playing
 expect audio peak > 0         # what was heard during the last frame...
 expect audio 30 silent true   # ...or the last 30
+expect voiced "Mind the roses"        # a line containing this was spoken aloud
+expect voice line gardener_here_f17d  # fields of the voice playing (expect voice none: none plays)
+expect actor gardener anim talkStop   # the speaker's mouth: talkStart open, talkStop closed
 expect idle
 screenshot
 ```
 
 * `#` starts a comment at the beginning of a word, outside quotes, so
   `expect said "Item #3"` works.
-* `said`, `printed`, `played`, `ended` and `stopped` look at everything said,
+* `said`, `printed`, `played`, `ended`, `stopped` and `voiced` look at everything said,
   printed or played since the playtest began, so an earlier line can satisfy
   a later expectation; check soon after the step that causes it.
 * `var` and `bitvar` compare for equality; the field checks (`actor`, `verb`,
-  `object`, `pixel`, `region`, `text`, `game`, `sound`, `audio`) take an operator: `==`, `!=`,
+  `object`, `pixel`, `region`, `text`, `game`, `sound`, `audio`, `voice`) take an operator: `==`, `!=`,
   `<`, `<=`, `>`, `>=`, or `has` and `lacks` for a list.
 * `changed` and `unchanged` compare the colours a rectangle shows now with
   those it showed at its `mark`.

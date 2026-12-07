@@ -33,10 +33,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from . import settings
+from .voice import Voice
 
 __all__ = [
     "Game", "Room", "Object", "Item", "Actor", "Flag", "Counter", "Dialogue", "Node", "Option", "Sound",
-    "Music",
+    "Music", "Voice",
     "Verb", "Cursor", "Colors", "Interface", "VerbRow", "VerbGrid", "StoryError", "Point",
     "WALK_TO", "LOOK_AT", "PICK_UP", "USE", "OPEN", "CLOSE", "PUSH", "PULL", "TALK_TO", "GIVE",
     "CLASSIC_VERBS",
@@ -341,19 +342,24 @@ class Item(Thing):
 
 
 class Actor(Thing):
-    """A character. Without a costume it is never seen, only heard."""
+    """A character. Without a costume it is never seen, only heard. With a
+    `voice`, its lines are spoken aloud (see maniac.voice); a recording of a
+    line, shipped in the game's voices/ directory, is spoken instead."""
 
     kind = "actor"
 
     def __init__(self, game: Game, name: str, label: str, costume: str | None, talk_color: int,
                  walk_speed: tuple[int, int] | None, anim_speed: int | None, ignore_boxes: bool,
-                 where: str | None):
+                 voice: Voice | None, where: str | None):
         super().__init__(game, name, label, where)
         self.costume = costume
         self.talk_color = talk_color
         self.walk_speed = walk_speed
         self.anim_speed = anim_speed
         self.ignore_boxes = ignore_boxes
+        if voice is not None and not isinstance(voice, Voice):
+            raise StoryError(f"actor {name}: voice={voice!r} is not a Voice(...)", where)
+        self.voice = voice
 
 
 class Sound:
@@ -1008,11 +1014,12 @@ class Game:
 
     def actor(self, name: str, label: str | None = None, costume: str | None = None,
               talk_color: int = 15, walk_speed: tuple[int, int] | None = None,
-              anim_speed: int | None = None, ignore_boxes: bool = False) -> Actor:
+              anim_speed: int | None = None, ignore_boxes: bool = False,
+              voice: Voice | None = None) -> Actor:
         where = _where()
         self._claim(name, where)
         a = Actor(self, name, label or name, costume, talk_color, walk_speed, anim_speed,
-                  ignore_boxes, where)
+                  ignore_boxes, voice, where)
         self.actors.append(a)
         return a
 
@@ -1201,7 +1208,8 @@ def describe(game: Game) -> str:
         out.append(f"item {item.name} \"{item.label}\" ({where})")
         out += handlers(item, "    ")
     for actor in game.actors:
-        out.append(f"actor {actor.name} \"{actor.label}\"" + (f" costume {actor.costume}" if actor.costume else ""))
+        out.append(f"actor {actor.name} \"{actor.label}\"" + (f" costume {actor.costume}" if actor.costume else "")
+                   + (f" voice {actor.voice.describe()}" if actor.voice else ""))
         out += handlers(actor, "    ")
     if game.sounds:
         out.append("sounds: " + ", ".join(snd.name + (" (music)" if isinstance(snd, Music) else "")

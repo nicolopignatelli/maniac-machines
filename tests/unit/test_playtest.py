@@ -286,5 +286,63 @@ class SoundTest(unittest.TestCase):
             check_expect(g, ["audio", "30"], [], [])
 
 
+VOICES = Symbols(SOUNDS.entries + [
+    {"type": "actor", "name": "gardener", "id": 2},
+    {"type": "voice", "name": "voice_gardener_here_f17d", "id": 8, "room": "Story"},
+])
+LINES = [{"id": "gardener_here_f17d", "speaker": "gardener", "text": "Here.", "source": "recording"}]
+
+
+class VoiceBridge(FakeBridge):
+    """The gardener says "Here.", from a recording; it plays on."""
+
+    def __init__(self, playing=True):
+        super().__init__()
+        self.playing = playing
+        self.pending = [
+            {"type": "talk", "frame": 40, "actor": 2, "actor_name": "the gardener", "text": "Here.", "voice": 8},
+            {"type": "voice", "frame": 40, "voice": 8, "actor": 2, "action": "start"},
+        ]
+
+    def state(self):
+        voice = {"voice": 8, "actor": 2, "since": 40, "frames": 3} if self.playing else None
+        return dict(super().state(), voice=voice)
+
+    def command(self, line):
+        self.sent.append(line)
+        if line == "events":
+            out, self.pending = self.pending, []
+            return {"events": out}
+        return super().command(line)
+
+
+class VoiceTest(unittest.TestCase):
+    def test_what_was_voiced(self):
+        t = Transcript(Game(VoiceBridge(), VOICES, LINES))
+        self.assertEqual(t.expect(["voiced", "here."]), "voiced 'here.' (frame 40)")
+        with self.assertRaisesRegex(ExpectationFailed, r"no voice said 'bye'; voices so far: \['gardener_here_f17d"):
+            t.expect(["voiced", "Bye"])
+
+    def test_the_voice_playing(self):
+        g = Game(VoiceBridge(), VOICES, LINES)
+        now = g.state()["voice"]
+        self.assertEqual((now["line"], now["text"], now["source"], now["actor_symbol"]),
+                         ("gardener_here_f17d", "Here.", "recording", "gardener"))
+        check_expect(g, ["voice", "line", "gardener_here_f17d"], [], [])
+        check_expect(g, ["voice", "frames", "<", "5"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "expected no voice, but gardener_here_f17d plays"):
+            check_expect(g, ["voice", "none"], [], [])
+        quiet = Game(VoiceBridge(playing=False), VOICES, LINES)
+        check_expect(quiet, ["voice", "none"], [], [])
+        with self.assertRaisesRegex(ExpectationFailed, "no voice is playing"):
+            check_expect(quiet, ["voice", "line", "gardener_here_f17d"], [], [])
+
+    def test_talk_events_name_their_line(self):
+        events = Game(VoiceBridge(), VOICES, LINES).command("events")["events"]
+        self.assertEqual(events[0]["line"], "gardener_here_f17d")
+        self.assertNotIn("actor_symbol", events[0])          # a talk event names its actor already
+        self.assertEqual(events[1]["actor_symbol"], "gardener")
+
+
 if __name__ == "__main__":
     unittest.main()

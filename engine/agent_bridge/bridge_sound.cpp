@@ -60,6 +60,11 @@ static const uint64 kFnvPrime = 1099511628211ULL;
 void AgentBridge::initSound() {
 	const char *mixer = getenv("SCUMM_AGENT_MIXER");
 	_manualMixer = mixer && !strcmp(mixer, "manual");
+	// Speech: the engine times a speaker's mouth by its own clock, a timer
+	// that counts 1/60 s of real time. When the bridge feeds the mixer, it
+	// advances that clock too, by each frame's game time (mixFrame).
+	if (_manualMixer)
+		_vm->_sound->stopSpeechTimer();
 }
 
 void AgentBridge::onSoundStart(int sound) {
@@ -167,6 +172,47 @@ void AgentBridge::writeSounds(JsonWriter &w) const {
 }
 
 // ---------------------------------------------------------------------------
+// Voices
+
+// A talk with a voice queues it (onTalk); the engine plays it on the speech
+// channel, stopping the one before (stopTalk), and the voice ends when the
+// channel falls silent.
+void AgentBridge::updateVoice() {
+	const bool playing = _vm->_sound->speechIsPlaying();
+	if (_voiceQueued >= 0 && playing) {
+		if (_voice >= 0)
+			pushVoiceEvent("end");
+		_voice = _voiceQueued;
+		_voiceActor = _voiceQueuedActor;
+		_voiceSince = _frame;
+		_voiceQueued = -1;
+		pushVoiceEvent("start");
+	} else if (!playing && _voice >= 0) {
+		pushVoiceEvent("end");
+		_voice = -1;
+	}
+	// A line without a voice, or one cut short before it played.
+	if (!_vm->_haveMsg && !playing)
+		_voiceQueued = -1;
+}
+
+void AgentBridge::pushVoiceEvent(const char *action) {
+	JsonWriter w;
+	w.beginObject().field("type", "voice").field("frame", _frame).field("voice", _voice)
+		.field("actor", _voiceActor).field("action", action).endObject();
+	pushEvent(w);
+}
+
+void AgentBridge::writeVoice(JsonWriter &w) const {
+	if (_voice < 0) {
+		w.null();
+		return;
+	}
+	w.beginObject().field("voice", _voice).field("actor", _voiceActor).field("since", _voiceSince)
+		.field("frames", _frame - _voiceSince + 1).endObject();
+}
+
+// ---------------------------------------------------------------------------
 // Output
 
 // Mix the frame that just ran: its length in game time, as a whole number
@@ -180,6 +226,8 @@ void AgentBridge::mixFrame() {
 	const uint64 total = _ticksMixed * rate / 60;
 	const uint n = (uint)(total - _samplesMixed);
 	_samplesMixed = total;
+	for (int t = 0; t < _frameTicks; t++)
+		_vm->_sound->incrementSpeechTimer();
 	_frameTicks = 0;
 
 	_mixBuffer.resize(n * 2);

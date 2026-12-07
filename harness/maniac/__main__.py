@@ -3,6 +3,7 @@
 
   maniac build GAME_DIR [-o OUT]                  compile a game's sources to SCUMM data
   maniac describe GAME_DIR                        the game's story.py at a glance
+  maniac voices GAME_DIR                          the story's lines: names for recordings, how each is voiced
   maniac start GAME_DIR [--window] [--realtime] [--music adlib|gm]   launch a game session (builds sources first)
   maniac do CMD [CMD ...]                         send bridge commands (one per arg)
   maniac look [--shot]                            compact summary of the state and what is drawn
@@ -21,13 +22,27 @@ import json
 import sys
 from pathlib import Path
 
-from . import saves, settings, story
+from . import lines, saves, settings, story
 from .bridge import BridgeError, EngineFatal
 from .build import BuildError, build
 from .driver import SHOT_SCALE, drive
 from .playtest import play
 from .session import Session, has_game_data, start, stop_current, tail_log
 from .summary import summarize
+
+
+def list_voices(game_dir: Path, voiced: list[dict]) -> str:
+    """`maniac voices`: each line of the story, how it is voiced, and its id,
+    the name of its recording (GAME/voices/ID.wav, see maniac.voice)."""
+    if not voiced:
+        return "no lines (the game has no story.py, or its story says nothing)"
+    out = [f"{len(voiced)} lines; a recording of one is {game_dir / 'voices'}/ID.wav, and is spoken instead",
+           f"{'ID':<44} {'SPEAKER':<12} {'VOICED BY':<10} TEXT"]
+    for ln in voiced:
+        by = {"recording": "recording", "espeak": "eSpeak NG", None: "-"}[ln["source"]]
+        secs = f" ({ln['seconds']:g}s)" if ln.get("seconds") else ""
+        out.append(f"{ln['id']:<44} {ln['speaker']:<12} {by:<10} {json.dumps(ln['text'])}{secs}")
+    return "\n".join(out)
 
 
 # -- CLI --------------------------------------------------------------------------
@@ -42,6 +57,9 @@ def main(argv: list[str] | None = None) -> int:
 
     sp = sub.add_parser("describe", help="print a game's story (story.py) at a glance")
     sp.add_argument("game_dir", type=Path)
+
+    sp = sub.add_parser("voices", help="list the story's lines: how each is voiced, the name of its recording")
+    sp.add_argument("game_dir", type=Path, help="a game's sources (built first), or its compiled data")
 
     sp = sub.add_parser("start", help="launch a game session")
     sp.add_argument("game_dir", type=Path, help="compiled game data, or a source dir to build first")
@@ -78,6 +96,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if a.cmd == "describe":
             print(story.describe(story.load(a.game_dir / "story.py")))
+            return 0
+        if a.cmd == "voices":
+            out = a.game_dir if has_game_data(a.game_dir) else build(a.game_dir).out_dir
+            print(list_voices(a.game_dir, lines.load(out)))
             return 0
         if a.cmd == "start":
             game_dir = a.game_dir
@@ -122,7 +144,7 @@ def main(argv: list[str] | None = None) -> int:
             with drive(s) as d:
                 shot = d.screenshot() if a.shot else None
                 st = d.game.state()
-                ev = d.bridge.events()
+                ev = d.game.label({"events": d.bridge.events()})["events"]
             print(summarize(st, ev))
             if shot:
                 print(f"screenshot: {shot['path']}")

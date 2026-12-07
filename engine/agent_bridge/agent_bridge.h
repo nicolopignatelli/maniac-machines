@@ -66,7 +66,7 @@ struct BridgeArgs {
 };
 
 /** The protocol version, sent in `hello` and `help`; clients check it. */
-enum { kBridgeProtocol = 5 };
+enum { kBridgeProtocol = 6 };
 
 class AgentBridge : public EngineObserver {
 public:
@@ -194,6 +194,10 @@ private:
 	void pushSoundEvent(int sound, const char *action);
 	int findSound(int sound) const;
 	void writeSounds(JsonWriter &w) const;
+	/** After a frame: whether a voice started or ended. */
+	void updateVoice();
+	void pushVoiceEvent(const char *action);
+	void writeVoice(JsonWriter &w) const;
 	Common::String musicDriver() const;
 	bool writeAudio(JsonWriter &w, int frames, Common::String &err) const;
 	bool startRecording(const Common::String &path, Common::String &err);
@@ -241,6 +245,11 @@ private:
 		int plays;    ///< times started while it kept playing, 1 at first
 	};
 	Common::Array<PlayingSound> _sounds;
+	/** The voice playing (its offset in the SOU file), who says it and since
+	 *  when; -1 when none. A talk with a voice queues it until it plays. */
+	int _voice = -1, _voiceActor = -1;
+	uint32 _voiceSince = 0;
+	int _voiceQueued = -1, _voiceQueuedActor = -1;
 	/** SCUMM_AGENT_MIXER=manual: the bridge feeds the mixer, one frame at a time. */
 	bool _manualMixer = false;
 	int _frameTicks = 0; ///< length of the frame running, in 1/60 s

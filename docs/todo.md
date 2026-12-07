@@ -22,7 +22,13 @@ done, and say where (a fixture, a module).
   default `"adlib"`, written to `game.json`) and per session (`maniac
   start --music`); the bridge reports the `music_driver` the engine picked.
   Pinned in the Greenhouse fixture.
-* **Voice with lip sync.** Needs the sound pipeline.
+* ~~**Voice with lip sync**~~: `voice=Voice(...)` on actors, recordings
+  in the game's `voices/` (named by `tools/maniac voices`), eSpeak NG for
+  the lines without one (`maniac.voice`); the build writes the voices and
+  their mouth times into the SOU file, and the engine moves the speaker's
+  mouth (`talkStart`/`talkStop`). The bridge reports the `voice` playing,
+  voice events and each actor's `anim`, and drives the speech clock in
+  stepped sessions. Pinned in the Greenhouse fixture.
 
 ## 2. Scenes
 

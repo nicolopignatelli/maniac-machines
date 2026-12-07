@@ -5,9 +5,11 @@ A test fixture for what the story layer offers beyond Knock Knock: the
 classic verb grid, an inventory (an item carried from the start, one lying
 in a room, ones given by actions), two-object verbs (Use ... with,
 Give ... to), a dialogue graph, two rooms with exits, a condition, a
-game action written in ScummC, a tune per room on General MIDI, and a
+game action written in ScummC, a tune per room on General MIDI, a
 garden wider than the screen: the camera follows the player, and pans to
-the gardener the first time."""
+the gardener the first time; and voices: both speak aloud (eSpeak NG),
+except for the gardener's "Here.", which the game has a recording of
+(assets.py makes it)."""
 
 from maniac.story import (
     GIVE,
@@ -18,6 +20,7 @@ from maniac.story import (
     Cursor,
     Game,
     VerbGrid,
+    Voice,
     action,
     cutscene,
     end_game,
@@ -39,8 +42,9 @@ from maniac.story import (
 game = Game("Greenhouse", font="text", interface=VerbGrid(), cursor=Cursor("cursor.bmp", hotspot=(7, 7)),
             music="gm")
 
-hero = game.actor("hero", "you", costume="hero", walk_speed=(4, 2))
-gardener = game.actor("gardener", "the gardener", costume="gardener", talk_color=10)
+hero = game.actor("hero", "you", costume="hero", walk_speed=(4, 2), voice=Voice("en-gb", pitch=55))
+gardener = game.actor("gardener", "the gardener", costume="gardener", talk_color=10,
+                      voice=Voice("en-gb", variant="grandpa", pitch=35, speed=150))
 game.player = hero
 
 note = game.item("note", "the note", carried=True)
