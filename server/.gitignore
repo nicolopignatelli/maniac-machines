@@ -1,0 +1,12 @@
+# Downloaded inputs, extracted sources and the built toolchain are all
+# reproducible from deps.lock via tools/bootstrap.
+/.cache/
+/build/
+/toolchain/
+
+# Per-run playtest artifacts
+/runs/
+
+# Build output never belongs in the source tree.
+*.o
+.deps/

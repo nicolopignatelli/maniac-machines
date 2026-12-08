@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Run a command on Linux: in a Docker container (tools/linux.Dockerfile) with
+# the whole checkout mounted at /work, in /work/server. See
+# docs/development.md#linux.
+#
+#   tools/linux tools/bootstrap          build the Linux toolchain
+#   tools/linux tools/test               run the tests on it
+#   tools/linux                          a shell
+#   tools/linux --arch x86_64 tools/test the other architecture (emulated)
+#
+# The container's toolchain/, build/ and runs/ are Docker volumes, one set
+# per architecture (maniac-server-ARCH-NAME), so they don't replace the
+# host's. Downloads (.cache/) are shared: they are verified either way.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
+
+case "$(uname -m)" in
+	arm64|aarch64) arch=aarch64 ;;
+	*)             arch="$(uname -m)" ;;
+esac
+if [ "${1:-}" = --arch ]; then
+	[ $# -ge 2 ] || die "--arch needs aarch64 or x86_64"
+	arch="$2"; shift 2
+fi
+case "$arch" in
+	aarch64) platform=linux/arm64 ;;
+	x86_64)  platform=linux/amd64 ;;
+	*)       die "unsupported architecture: $arch (aarch64 or x86_64)" ;;
+esac
+command -v docker >/dev/null || die "tools/linux needs Docker"
+
+image="maniac-machines-linux:$arch"
+docker build --quiet --platform "$platform" \
+	--build-arg UID="$(id -u)" --build-arg GID="$(id -g)" \
+	-t "$image" - < "$ROOT/tools/linux.Dockerfile" >/dev/null
+
+mounts=(--mount "type=bind,src=$(dirname "$ROOT"),dst=/work")
+for d in toolchain build runs; do
+	mounts+=(--mount "type=volume,src=maniac-server-$arch-$d,dst=/work/server/$d")
+done
+interactive=(-i)
+[ -t 0 ] && [ -t 1 ] && interactive=(-it)
+[ $# -gt 0 ] || set -- bash
+# --init: an init process as PID 1, which reaps orphans as on any Linux host.
+# Engines outlive `maniac start`; without it a stopped one would stay a
+# zombie, which the server takes for a running engine.
+exec docker run --rm --init "${interactive[@]}" --platform "$platform" "${mounts[@]}" "$image" "$@"

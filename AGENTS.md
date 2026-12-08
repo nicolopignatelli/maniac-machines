@@ -1,0 +1,30 @@
+# Maniac Machines – notes for coding agents
+
+This repository is the Maniac Machines Studio, for making original SCUMM v6
+adventure games together with a coding agent. It has two pieces, each with
+its own stack, dependencies, tools and tests:
+
+* `server/` – the headless Studio: the toolchain, the SDK games are written
+  with, the build, the solver and the runtime that plays games through the
+  engine's agent bridge.
+* `app/` – the GUI. It talks to the server only through the server's API,
+  never its internals.
+
+**Before changing anything under `server/`, read
+[server/docs/development.md](server/docs/development.md).** It has the
+commands (run them from `server/`) and the server's own rules.
+**Before changing anything under `app/`, read [app/README.md](app/README.md).**
+
+## Rules for the whole repository
+
+* Vendor everything: never install host packages (no `brew install`, no
+  system Python). Each piece pins its inputs, with checksums, in its own
+  lockfile and builds them with its own tools.
+* When something blocks you, fix it with tooling (a patch, a new command, a
+  feature) rather than working around it.
+* Changes come with tests, in the suite of the piece they change.
+* Every source file carries a GPL-3.0-or-later SPDX header.
+* Games are user data and live outside the repository (`games/` in the
+  checkout is git-ignored); test games live in the pieces' test suites.
+* Games made with the Studio must be original: no recreations of existing
+  games, characters or art.

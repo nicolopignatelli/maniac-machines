@@ -1,0 +1,95 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Test suite runner (invoked by tools/test). See tests/README.md.
+
+  tools/test                 everything: lint, unit tests, then every fixture
+  tools/test lint            Ruff on all Python (configured in ruff.toml)
+  tools/test unit            unit tests only
+  tools/test knock-knock     one fixture (several names may be given)
+  tools/test --asan ...      fixtures on the engine built with AddressSanitizer
+                             (tools/bootstrap --rebuild scummvm_asan); a memory
+                             error the engine makes fails its fixture
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import time
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+TESTS = ROOT / "tests"
+FIXTURES = TESTS / "fixtures"
+OUT = ROOT / "build" / "tests"
+RUFF = str(ROOT / "toolchain" / "bin" / "ruff")
+
+
+def run_lint() -> bool:
+    return _step([RUFF, "check", "--no-cache", str(ROOT)], "ruff check (see ruff.toml)")
+
+
+def run_unit() -> bool:
+    suite = unittest.defaultTestLoader.discover(str(TESTS / "unit"), top_level_dir=str(TESTS / "unit"))
+    result = unittest.TextTestRunner(verbosity=1, stream=sys.stdout).run(suite)
+    return result.wasSuccessful()
+
+
+def _step(cmd: list[str], what: str) -> bool:
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        print(f"  FAIL {what}\n    $ {' '.join(cmd)}")
+        for line in (proc.stdout + proc.stderr).rstrip().splitlines():
+            print(f"    {line}")
+        return False
+    return True
+
+
+def run_fixture(fixture: Path) -> bool:
+    """tests/fixture.py on the fixture, in a process of its own, building into
+    build/tests/NAME."""
+    proc = subprocess.run([sys.executable, "-s", str(TESTS / "fixture.py"), str(fixture), str(OUT / fixture.name)],
+                          capture_output=True, text=True)
+    if proc.returncode != 0:
+        print((proc.stdout + proc.stderr).rstrip() or "  FAIL (no output)")
+        return False
+    return True
+
+
+def main(argv: list[str]) -> int:
+    if "--asan" in argv:
+        argv = [a for a in argv if a != "--asan"]
+        if not (ROOT / "toolchain" / "bin" / "scummvm-asan").is_file():
+            print("no AddressSanitizer engine: run tools/bootstrap --rebuild scummvm_asan")
+            return 2
+        os.environ["MANIAC_ENGINE"] = "scummvm-asan"
+        argv = argv or [f.name for f in sorted(FIXTURES.iterdir()) if (f / "playtest.txt").is_file()]
+    fixtures = sorted(p for p in FIXTURES.iterdir() if (p / "playtest.txt").is_file())
+    names = {f.name for f in fixtures} | {"lint", "unit"}
+    wanted = argv or ["lint", "unit"] + [f.name for f in fixtures]
+    unknown = [w for w in wanted if w not in names]
+    if unknown:
+        print(f"unknown test(s): {', '.join(unknown)}; available: {', '.join(sorted(names))}")
+        return 2
+
+    results: list[tuple[str, bool, float]] = []
+    for name in wanted:
+        print(f"==> {name}")
+        t0 = time.monotonic()
+        if name == "lint":
+            ok = run_lint()
+        elif name == "unit":
+            ok = run_unit()
+        else:
+            ok = run_fixture(FIXTURES / name)
+        results.append((name, ok, time.monotonic() - t0))
+
+    print()
+    for name, ok, secs in results:
+        print(f"{'PASS' if ok else 'FAIL'}  {name:<16} {secs:6.1f}s")
+    return 0 if all(ok for _, ok, _ in results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

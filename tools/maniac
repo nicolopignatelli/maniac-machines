@@ -1,7 +1,0 @@
-#!/usr/bin/env bash
-# SPDX-License-Identifier: GPL-3.0-or-later
-# Entry point for the Maniac Machines harness; runs on the vendored Python.
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PY="$ROOT/toolchain/bin/python3"
-[ -x "$PY" ] || { echo "toolchain missing: run tools/bootstrap" >&2; exit 1; }
-PYTHONPATH="$ROOT/harness" exec "$PY" -s -m maniac "$@"
