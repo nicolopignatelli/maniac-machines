@@ -1041,8 +1041,8 @@ def go_to(room: Room, at: str, transition: Transition | None = None) -> Action:
 
 
 def cutscene(*actions) -> Action:
-    """Run `actions` with the player's input off. (Esc doesn't skip it yet:
-    see docs/todo.md.)"""
+    """Run `actions` with the player's input off. Esc skips the rest: what
+    is left happens at once (see docs/making-games.md#cutscenes)."""
     a = _made(Cutscene([]))
     a.actions = _actions(actions, a.where)
     return a

@@ -5,7 +5,7 @@ our own ScummVM with an agent bridge). Games are described in Python
 (`story.py` with `maniac.story`, `assets.py` with `maniac.assets`) and compiled
 to ScummC on a standard library (`harness/maniac/lib/`). Start with README.md, then
 docs/making-games.md (making games), docs/development.md (working on the
-toolkit) and docs/bridge-protocol.md; planned work is in docs/todo.md.
+toolkit) and docs/bridge-protocol.md.
 
 ## Commands
 
