@@ -17,6 +17,7 @@ from maniac.story import (
     Game,
     VerbGrid,
     action,
+    add,
     end_game,
     give,
     is_state,
@@ -67,9 +68,10 @@ garden.item(can)
 flowerbed = garden.object("flowerbed", "the roses", look="Thirsty roses.")
 
 
-@action(changes=[waterings])
+@action(changes=[waterings], effect=lambda times: add(waterings, times))
 def water(times):
-    """Pour: written in ScummC, counted in `waterings`."""
+    """Pour: written in ScummC, counted in `waterings`; `effect` says so in
+    story actions, for the solver (maniac.solve)."""
     return "\n".join([f"waterings += {times};", "egoSay(\"Glug.\");", "waitForMessage();"])
 
 

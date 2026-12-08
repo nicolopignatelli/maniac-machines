@@ -458,6 +458,11 @@ class Cycle:
     running: bool = True
     where: str | None = None
 
+    @property
+    def flag(self) -> str:
+        """The bit that keeps whether it runs, in the compiled game."""
+        return f"cycle_{self.room.name}_{self.name}"
+
     def __repr__(self) -> str:
         return f"Cycle({self.room.name}.{self.name})"
 
@@ -923,11 +928,44 @@ class ScreenEffect(Action):
 @dataclass
 class Custom(Action):
     """A game's own action (see `action`): ScummC code, and the flags,
-    counters, items and objects it reads and changes."""
+    counters, items and objects it reads and changes. `effect`, story
+    actions doing to those what the code does, is what the solver
+    (maniac.solve) runs in its place; None when not given."""
     name: str
     code: str
     needs: list
     changes: list
+    effect: list[Action] | None = None
+
+
+# What an effect may do: change what a custom action declares, on conditions.
+EFFECT_ACTIONS = (SetFlag, SetCounter, SetState, Give, Take, When)
+
+
+def _effect(name: str, effect, changes: list, where: str | None) -> list[Action] | None:
+    """Check a custom action's `effect`: story actions that only change
+    what the action declares in `changes`."""
+    if effect is None:
+        return None
+    actions = _actions(effect if isinstance(effect, (list, tuple)) else [effect], where)
+
+    def walk(acts: list[Action]) -> None:
+        for a in acts:
+            if not isinstance(a, EFFECT_ACTIONS):
+                raise StoryError(f"action {name}: its effect can set flags, counters and object states, "
+                                 f"give and take items, on conditions (when); not {type(a).__name__}", where)
+            if isinstance(a, When):
+                walk(a.then)
+                walk(a.otherwise)
+                continue
+            thing = {SetFlag: "flag", SetCounter: "counter", SetState: "obj", Give: "item",
+                     Take: "item"}[type(a)]
+            changed = getattr(a, thing)
+            if not any(changed is c for c in changes):
+                raise StoryError(f"action {name}: its effect changes {changed.name}, which its changes= "
+                                 "doesn't list", where)
+    walk(actions)
+    return actions
 
 
 def say(text: str, by: Actor | None = None, wait: bool = True) -> Action:
@@ -1151,29 +1189,45 @@ def screen_in(effect: str = "cut") -> Action:
     return a
 
 
-def scumm(code: str, needs=(), changes=(), name: str = "scumm") -> Action:
+def scumm(code: str, needs=(), changes=(), name: str = "scumm", effect=None) -> Action:
     """A game's own action as ScummC code, used once. Prefer `action` for
     anything used twice. `needs` and `changes` list the flags, counters,
     items and objects the code reads and changes; the build rejects code
-    that mentions one it doesn't declare."""
-    return _made(Custom(name, code, list(needs), list(changes)))
+    that mentions one it doesn't declare. `effect`: story actions that do
+    to those what the code does (see `action`)."""
+    where = _where()
+    a = _made(Custom(name, code, list(needs), list(changes)))
+    a.effect = _effect(name, effect, a.changes, where)
+    return a
 
 
-def action(needs=(), changes=()):
+def action(needs=(), changes=(), effect=None):
     """Define a game action from a function returning ScummC code:
 
-        @action(changes=[bell_rung])
+        @action(changes=[bell_rung], effect=lambda times: add(bell_rung, times))
         def ring_bell(times):
-            return f"setFlag... {times}"
+            return f"bell_rung += {times};"
 
         door.on(USE, ring_bell(3))
 
     The function's parameters are the action's; things from the story
-    format into the code as their compiled names (see Game.ref)."""
+    format into the code as their compiled names (see Game.ref).
+
+    `effect` says what the code does in story actions, for the solver
+    (maniac.solve), which can't read ScummC: a function taking the same
+    arguments and returning them, or the actions themselves. It may set
+    flags, counters and object states and give and take items (on
+    conditions, with when), and only what `changes` lists. The build
+    needs it when a condition of the story reads something the action
+    changes, and the solver's engine check compares it with what the code
+    really does."""
     def wrap(fn):
         def make(*args, **kw):
+            where = _where()
             a = Custom(fn.__name__, fn(*args, **kw), list(needs), list(changes))
-            a.where = _where()
+            a.where = where
+            made = effect(*args, **kw) if callable(effect) else effect
+            a.effect = _effect(fn.__name__, made, a.changes, where)
             return a
         make.__name__ = fn.__name__
         make.__doc__ = fn.__doc__
@@ -1291,6 +1345,22 @@ class Game:
         (or wherever the room's entry actions put them)."""
         self.start_room, self.start_at = room, at
 
+    def things(self) -> list[Thing]:
+        """Everything the player can point at: objects, items, actors."""
+        return [o for r in self.rooms for o in r.objects] + list(self.items) + list(self.actors)
+
+    def handlers_of(self, thing: Thing) -> list[Handler]:
+        """A thing's handlers as the game runs them. Two-object handlers
+        belong to the item they start with: one given to the second
+        object moves to the first ("Use can with flowerbed" is the can's)."""
+        own = [h for h in thing.handlers if h.target is None or isinstance(thing, Item)]
+        if isinstance(thing, Item):
+            for other in self.things():
+                if isinstance(other, Item):
+                    continue
+                own += [Handler(h.verb, other, h.actions, h.where) for h in other.handlers if h.target is thing]
+        return own
+
     @property
     def verbs(self) -> list[Verb]:
         """The action verbs: Walk to, then the interface's."""
@@ -1373,7 +1443,8 @@ def _act(a: Action) -> str:
     if isinstance(a, Follow):
         return f"camera follows {a.actor.name if a.actor else 'player'}" + (f" (speed {a.speed})" if a.speed else "")
     if isinstance(a, Custom):
-        return f"{a.name}() [changes: {', '.join(name(x) for x in a.changes) or '-'}]"
+        effect = f" [effect: {'; '.join(_act(x) for x in a.effect)}]" if a.effect is not None else ""
+        return f"{a.name}() [changes: {', '.join(name(x) for x in a.changes) or '-'}]{effect}"
     return type(a).__name__.lower()
 
 

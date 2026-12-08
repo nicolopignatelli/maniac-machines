@@ -22,7 +22,7 @@ and writes `gfx_mode=surfacesdl` and `vsync=false` to the session's ScummVM conf
 * Engine answers each command with exactly one JSON line:
   `{"ok":true,"frame":N,...}` or `{"ok":false,"frame":N,"error":"..."}`.
 * Unsolicited notifications carry an `"event"` key:
-  * `{"event":"hello","protocol":8,"game":"scummc6","mode":"stepped","frame":0}` on connect.
+  * `{"event":"hello","protocol":9,"game":"scummc6","mode":"stepped","frame":0}` on connect.
     The harness refuses an engine that speaks another protocol version.
   * `{"event":"fatal","frame":N,"error":"..."}` when the engine hits a
     script/engine error (the process then exits); a command that was waiting
@@ -99,6 +99,7 @@ arguments before running a command, and a reply's error says what was wrong.
 | `click_object ID [right]` | `x y` | Clicks the centre of an object or an actor's body, when it is on screen (`on_screen`); an object not in the room (an inventory item) where a visible verb shows its picture. Errors if neither, or off screen: in a room wider than the screen, walk toward it first (the harness's `approach`). |
 | `click_verb ID` | `x y` | Clicks the centre of a visible verb. |
 | `key KEY` |  | Single character, or `esc enter space tab backspace f1..f12`. |
+| `object ID` | `id state owner classes` | An object's state, owner and classes from the engine's tables for every object: any object, in any room (`objects` and `state` list only the current room's). |
 | `var N` | `var value` | Global SCUMM variables. |
 | `setvar N V` | `var value` | Sets a global variable. |
 | `bitvar N` | `bitvar value` | Bit variables. |
@@ -474,6 +475,9 @@ screenshot
   standard library's dialogue arrows (`ChoiceUp`, `ChoiceDown`) do, `choose`
   clicks them as a player would, back to the first line and then on, until
   one does.
+* `click_object ITEM` on a carried item that no inventory slot shows
+  scrolls the inventory with the standard library's arrows (`InvUp`,
+  `InvDown`) as a player would, until one does.
 
 `maniac play` exits 0 if all expectations hold, 1 on failure, 2 if the engine
 crashed (`--keep-going` reports every failure instead of stopping at the

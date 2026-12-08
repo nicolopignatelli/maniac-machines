@@ -17,6 +17,7 @@ tools/test --asan [FIXTURE...]      # fixtures on the engine built with AddressS
                                     # (tools/bootstrap --rebuild scummvm_asan first)
 tools/maniac build PATH             # compile a game (assets.py, story.py, char, cost, scc, sld)
 tools/maniac describe PATH          # a game's story.py at a glance
+tools/maniac solve PATH [--check]   # can it be finished? walkthrough, dead ends; --check plays it in the session
 tools/maniac voices PATH            # a story's lines: how each is voiced, its recording's name
 tools/maniac start|do|look|play|log|stop   # start --music adlib|gm overrides the game's music
 tools/export-patches scummvm|scummc|espeak-ng # after committing changes in build/src/<name>-<ver>/

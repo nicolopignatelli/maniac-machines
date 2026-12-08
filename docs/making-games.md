@@ -50,7 +50,10 @@ into `OUT`), ScummC's `char` for any charset nothing made, `cost` for every
 error), `soun` for every sound (from `NAME.voc`, or a shipped `NAME.wav`
 converted first; music from `NAME.mid`; see [Sound effects](#sound-effects)
 and [Music](#music)), `scc` for the standard library, the generated sources and yours, and
-`sld` to link. A failing step prints what went wrong: a story mistake with
+`sld` to link. After compiling a story it checks that the game can be
+finished from wherever the player gets to (see
+[Can it be finished?](#can-it-be-finished-the-solver)): a dead end fails the
+build. A failing step prints what went wrong: a story mistake with
 its `story.py` line, a tool's exact command and output. The JSON printed on
 success lists the steps and any `warnings`.
 
@@ -66,6 +69,7 @@ the license of any bundled font used.
 tools/maniac describe path/to/my-game      # the story at a glance
 tools/maniac voices path/to/my-game        # every line: how it is voiced, its recording's name
 tools/maniac build path/to/my-game         # compile into build/games/my-game (-o DIR elsewhere)
+tools/maniac solve path/to/my-game         # can it be finished? the walkthrough, what nothing reaches
 tools/maniac start path/to/my-game         # (re)build and launch headless, frame-stepped
 tools/maniac look                          # the state, what is drawn, new events
 tools/maniac do "click_verb Use" "click_object door" "wait_idle 5000"
@@ -81,6 +85,11 @@ tools/maniac stop
 * `voices` builds the game and lists every line of its story: who says it,
   whether a recording or eSpeak NG voices it (or nobody: text only), and
   its name, the name of a recording of it (see [Voices](#voices)).
+* `solve` maps every situation the story can get into and prints the
+  fewest moves to the end, the dead ends and what nothing reaches;
+  `--playtest FILE` writes the walkthrough as a playtest, `--check` plays
+  the solver's moves in the session's game, started just before (see
+  [Can it be finished?](#can-it-be-finished-the-solver)).
 * `start` builds a directory of sources before launching it; a directory
   that already holds compiled game data is launched as is. `--window
   --realtime` shows it in a window at normal speed, to play it yourself.
@@ -485,7 +494,7 @@ gardener = game.actor("gardener", "the gardener", costume="gardener",
 For what the actions don't cover, a game defines its own, in ScummC:
 
 ```python
-@action(changes=[waterings])
+@action(changes=[waterings], effect=lambda times: add(waterings, times))
 def water(times):
     return f"waterings += {times};\negoSay(\"Glug.\");\nwaitForMessage();"
 
@@ -494,12 +503,61 @@ can.on(USE, flowerbed, water(1), ...)
 
 The function's parameters are the action's; its result is ScummC code (see
 [Below the story](#6-below-the-story-scummc)). `needs=` and `changes=` list
-the flags, counters, items and objects the code reads and changes, so tools
-reading the story (the puzzle checks to come) know what the action does; the
+the flags, counters, items and objects the code reads and changes; the
 build rejects code that mentions one it doesn't list. `game.ref(thing)` gives
 a thing's compiled name to put in the code (`Hall::door`, `Items::key`).
-`scumm(code, needs=, changes=)` is the same, used once. An action that
+`scumm(code, needs=, changes=, effect=)` is the same, used once. An action that
 turns out generally useful belongs in `maniac.story`.
+
+`effect=` says what the code does in story actions, for the solver, which
+can't read ScummC: a function taking the action's arguments (or the actions
+themselves) that sets flags, counters and object states and gives and takes
+items, on conditions with `when`, changing only what `changes=` lists. The
+build needs it when a condition of the story reads something the action
+changes (or the action changes an item); the solver's engine check compares
+it with what the code really does.
+
+### Can it be finished? (the solver)
+
+`maniac build` runs the solver (`maniac.solve`) on every story: a model of
+the game that plays it as the standard library does, and maps every
+situation the player can get into from the start: the room they are in,
+what they carry, every object's state, flags, counters, colour cycles, where
+each actor is and the dialogue going on. In each, every verb on everything
+they can point at, every two-object sentence from what they carry, and
+every dialogue line offered, is a move. The build fails on
+
+* a **dead end**: a move after which the end (`end_game`) can't be reached
+  any more, whatever the player does: giving away the key the door needs,
+  say. The error names the move and the fewest moves that lead to it;
+* a game with an `end_game` that no way from the start reaches.
+
+It warns about what nothing reaches: a room never entered, an item never
+carried, a dialogue line never offered, a handler the player can never run.
+A story without an `end_game` has nothing to finish and gets only the
+warnings.
+
+`tools/maniac solve GAME` prints the same, with the walkthrough: the fewest
+moves to the end, as a player would put them ("Use the key with the
+cabinet", `say "Can I help?"`); `--playtest FILE` writes it as a playtest.
+
+States that differ only in what nothing reads (a counter no condition
+compares, the state of an object only its picture shows) play alike and
+count as one; a counter that only grows stops counting past the largest
+number a condition compares it with. A counter that goes up and down
+without end makes too many states, and the solver says so.
+
+**The engine check.** The solver's verdicts are about its model, so
+`tools/maniac solve GAME --check`, on a session just started, plays the
+solver's moves in the engine and compares, after each, the game the bridge
+reads with what the model predicts: the room, what the player carries, every
+object's state in any room, flags, counters, cycles, where actors are, the
+lines offered, the end, and what was said and printed. It plays the
+walkthrough, then one move of each kind: a move and the values it reads (the
+conditions its handler checks); moves alike in those play alike in the
+model, so one of each stands for the rest. It goes on from where a move left
+the game while it can and loads saves of the states on the way otherwise.
+`tools/test` runs it on every fixture with a story.
 
 ## 5. Assets from code
 
@@ -1052,6 +1110,13 @@ The full command and expectation reference is in
 * Light that comes out the wrong colour: the shadow table's range is missing
   the lit colour of something under it. Build the range with
   `Palette.shade` from everything the light can fall on, actors included.
+
+* A dead end fails the build: a move that leaves the game impossible to
+  finish (see [Can it be finished?](#can-it-be-finished-the-solver)). Give
+  the player another way, or don't let the move happen (a condition), as
+  the error's path shows.
+* A game action whose ScummC changes what a condition reads needs an
+  `effect=`, or the build can't tell where the story goes.
 
 ## 10. References
 

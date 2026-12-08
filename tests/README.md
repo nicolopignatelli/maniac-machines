@@ -32,7 +32,10 @@ font, `write_boxes` against a box file saved by ScummC's box editor (shipped
 with ScummC's sources). `save_zplane` is checked by reading the BMP's palette
 indices directly, as ScummC does. The story compiler is tested on the code it
 writes and on the mistakes it reports (`test_story.py`); whether that code
-behaves is for the fixtures. Tests that need the toolchain skip themselves
+behaves is for the fixtures. The solver's model, search, dead ends and kinds
+of move are tested on small stories that need no scenes (`test_solve.py`);
+whether the engine plays as the model says is for the fixtures' solver
+check. Tests that need the toolchain skip themselves
 when it isn't bootstrapped.
 
 ## Fixture games
@@ -47,6 +50,10 @@ Each directory in `fixtures/` with a `playtest.txt` is a test:
 4. **Check**, if the fixture has a `check.py`: it runs on the same session
    and may use the harness's internals, for checks a playtest can't express
    (comparing the whole shadow table with `maniac.assets.shadow_table`, say).
+5. **Solve**, if it has a `story.py`: it starts again and runs the solver's
+   engine check (`maniac solve --check`; see
+   [making-games.md](../docs/making-games.md#can-it-be-finished-the-solver)),
+   one move of each kind played and compared with the solver's model.
 
 | Fixture | Covers |
 |---|---|
@@ -61,6 +68,7 @@ Each directory in `fixtures/` with a `playtest.txt` is a test:
 | `right-click` | The right mouse button: each kind of thing's verb (Talk to, Walk to through an exit, Pick up, Open, Look at, an item's own), shown highlighted under the pointer, a right click replacing a half-built sentence. |
 | `dialogue-scroll` | A dialogue node with more lines than the interface shows: the arrows beside them, scrolling a line at a time, `choose` scrolling to a line. |
 | `cutscenes` | Cutscenes skipped with Esc: `check.py` plays one through, then skips it at six points from the same save, and compares what each leaves (items, flags, counter, states, actors and their facing, camera, music, cycle, brightness, control) with playing it through. |
+| `solvability` | The solver (`maniac.solve`): a counter a condition compares, raised by a game action with an `effect`, an actor arriving when it reaches three, two items made into a third, a lying item, a dialogue with lines said once, a line offered on a condition and what follows the dialogue; its playtest is the solver's walkthrough (a unit test keeps them the same). |
 | `music` | General MIDI (`music="gm"`): a tune per room, switching at the door and after loading a save. |
 | `depth` | `maniac.assets.layout_floor` against the engine: two props at different depths, nested z-planes, an actor moved behind, between and in front of them. |
 | `light` | `maniac.assets.shadow_table` against the engine: a translucent actor over colour stripes; `check.py` compares the whole shadow table and the lit colours, and, over a stripe that cycles, that the table follows the colours while the light's pixels on screen don't. |

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """maniac.driver: approach, walking toward something off screen in a room
-wider than the screen."""
+wider than the screen; click_object scrolling the inventory to an item."""
 
 import unittest
 
@@ -9,6 +9,7 @@ from fakes import SYMBOLS, FakeBridge
 from maniac.bridge import BridgeError
 from maniac.driver import Driver, edge_click, room_thing, thing_x
 from maniac.game import Game
+from maniac.symbols import Symbols
 
 SCREEN = {"w": 320, "h": 200, "main_top": 0, "main_h": 144, "scroll_x": 0, "room_w": 720, "room_h": 144}
 
@@ -94,3 +95,56 @@ class ApproachTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Inventory(FakeBridge):
+    """Four carried items, two slots: InvUp and InvDown scroll a row of one."""
+
+    def __init__(self):
+        super().__init__(inventory={60: "a", 61: "b", 62: "c", 63: "d"})
+        self.offset = 0
+
+    def state(self):
+        verbs = [{"id": 48 + i, "name": "", "mode": "visible", "image": True, "object": 60 + self.offset + i}
+                 for i in range(2)]
+        verbs += [{"id": 41, "name": "^", "mode": "visible" if self.offset else "hidden", "image": False, "object": 0},
+                  {"id": 42, "name": "v", "mode": "visible" if self.offset < 2 else "hidden", "image": False,
+                   "object": 0}]
+        return dict(super().state(), verbs=verbs)
+
+    def command(self, line):
+        if line.startswith("click_object "):
+            self.sent.append(line)
+            obj = int(line.split()[1])
+            if not any(v["object"] == obj for v in self.state()["verbs"]):
+                raise BridgeError(f"object {obj} is not in the current room nor shown by a verb")
+            return {"x": 0, "y": 0}
+        if line in ("click_verb 41", "click_verb 42"):
+            self.sent.append(line)
+            self.offset += 1 if line.endswith("42") else -1
+            return {"x": 0, "y": 0}
+        if line.startswith("wait_idle"):
+            return {"idle": True}
+        return super().command(line)
+
+
+class InventoryTest(unittest.TestCase):
+    def setUp(self):
+        self.b = Inventory()
+        symbols = Symbols(SYMBOLS.entries + [{"type": "verb", "name": "InvUp", "id": 41},
+                                             {"type": "verb", "name": "InvDown", "id": 42}])
+        self.d = Driver(session=None, bridge=self.b, game=Game(self.b, symbols))  # type: ignore[arg-type]
+
+    def test_clicking_an_item_scrolls_the_inventory_to_it(self):
+        self.d.run("click_object 63")
+        self.assertEqual([c for c in self.b.sent if c.startswith("click")],
+                         ["click_object 63", "click_verb 42", "click_verb 42", "click_object 63"])
+
+    def test_back_up_too(self):
+        self.b.offset = 2
+        self.d.run("click_object 60")
+        self.assertEqual(self.b.offset, 0)
+
+    def test_an_item_not_carried_still_fails(self):
+        with self.assertRaisesRegex(BridgeError, "nor shown by a verb"):
+            self.d.run("click_object 70")

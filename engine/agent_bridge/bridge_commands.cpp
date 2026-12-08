@@ -485,6 +485,23 @@ void AgentBridge::replyBitVar(int n) {
 	reply(w.beginObject().field("bitvar", n).field("value", (_vm->_bitVars[n >> 3] >> (n & 7)) & 1).endObject());
 }
 
+// Objects keep their state, owner and classes in tables the engine holds
+// for every object, whichever room it is in: what a story changes in a room
+// the player isn't in can be read there.
+void AgentBridge::cmdObject(const BridgeArgs &a) {
+	const int obj = a.num(0);
+	if (obj < _vm->_numActors || obj >= _vm->_numGlobalObjects) {
+		replyError(Common::String::format("object %d out of range (%d..%d)", obj, _vm->_numActors,
+		                                  _vm->_numGlobalObjects - 1));
+		return;
+	}
+	JsonWriter w;
+	w.beginObject().field("id", obj).field("state", (int)_vm->getState(obj)).field("owner", _vm->getOwner(obj))
+		.key("classes");
+	writeClasses(w, obj);
+	reply(w.endObject());
+}
+
 void AgentBridge::cmdVar(const BridgeArgs &a) {
 	if (checkVar(a.num(0)))
 		replyVar(a.num(0));

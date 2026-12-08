@@ -57,6 +57,7 @@ BRIDGE_COMMAND(click_room, cmdClickRoom, "X:int Y:int [right]", "x y", "Like cli
 BRIDGE_COMMAND(click_object, cmdClickObject, "ID:object [right]", "x y", "Clicks the centre of an object or an actor's body, when it is on screen; an object not in the room (an inventory item) where a visible verb shows its picture.")
 BRIDGE_COMMAND(click_verb, cmdClickVerb, "ID:verb", "x y", "Clicks the centre of a visible verb.")
 BRIDGE_COMMAND(key, cmdKey, "KEY:key", "", "Queues a key press: a character, or esc enter space tab backspace f1..f12.")
+BRIDGE_COMMAND(object, cmdObject, "ID:object", "id state owner classes", "An object's state, owner and classes from the engine's tables for all objects: any object, in any room.")
 BRIDGE_COMMAND(var, cmdVar, "N:var", "var value", "Reads a global variable.")
 BRIDGE_COMMAND(setvar, cmdSetVar, "N:var V:int", "var value", "Sets a global variable.")
 BRIDGE_COMMAND(bitvar, cmdBitVar, "N:bitvar", "bitvar value", "Reads a bit variable.")

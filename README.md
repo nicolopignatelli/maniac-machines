@@ -169,7 +169,9 @@ Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),
    fades~~.
 3. ~~A game description layer the agent edits, compiled to ScummC sources, with a
    standard library for verbs, inventory and dialogue~~ (`maniac.story`).
-4. Solvability checks on the puzzle graph and automated walkthroughs.
+4. ~~Solvability checks on the puzzle graph and automated walkthroughs~~
+   (`maniac solve`: dead ends fail the build; the engine check plays one
+   move of each kind).
 5. ~~Linux support~~ (x86_64 and aarch64; `tools/linux` runs it in Docker).
 
 The steps in between are in [docs/todo.md](docs/todo.md).

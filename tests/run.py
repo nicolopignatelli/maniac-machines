@@ -56,7 +56,8 @@ def _step(cmd: list[str], what: str) -> bool:
 
 
 def run_fixture(fixture: Path) -> bool:
-    """Build the fixture into build/tests/NAME, start it, replay playtest.txt."""
+    """Build the fixture into build/tests/NAME, start it, replay playtest.txt;
+    then, for a story, start it afresh for the solver's engine check."""
     out = OUT / fixture.name
     build_sh = fixture / "build.sh"
     if build_sh.is_file():  # games whose sources live elsewhere
@@ -71,12 +72,28 @@ def run_fixture(fixture: Path) -> bool:
         ok = _play(fixture)
     finally:
         subprocess.run([MANIAC, "stop"], capture_output=True)
+    ok = _memory_ok() and ok
+    if ok and (fixture / "story.py").is_file():
+        # The solver's moves, one of each kind, played in the engine and
+        # compared with its model of the story (maniac.replay).
+        if not _step([MANIAC, "start", str(out)], "maniac start"):
+            return False
+        try:
+            ok = _step([MANIAC, "solve", str(fixture), "--check"], "maniac solve --check")
+        finally:
+            subprocess.run([MANIAC, "stop"], capture_output=True)
+        ok = _memory_ok() and ok
+    return ok
+
+
+def _memory_ok() -> bool:
+    """False, with the report, when the AddressSanitizer engine found a memory error."""
     if os.environ.get("MANIAC_ENGINE") and (report := asan_report()):
         print("  FAIL the engine made a memory error (AddressSanitizer):")
         for line in report.splitlines()[:40]:
             print(f"    {line}")
         return False
-    return ok
+    return True
 
 
 def _play(fixture: Path) -> bool:

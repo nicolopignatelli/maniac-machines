@@ -4,6 +4,8 @@
   maniac build GAME_DIR [-o OUT]                  compile a game's sources to SCUMM data
   maniac describe GAME_DIR                        the game's story.py at a glance
   maniac voices GAME_DIR                          the story's lines: names for recordings, how each is voiced
+  maniac solve GAME_DIR [--playtest FILE] [--check]   can the game be finished? the walkthrough, dead ends;
+                                                  --check plays the solver's moves in the session's game
   maniac start GAME_DIR [--window] [--realtime] [--music adlib|gm]   launch a game session (builds sources first)
   maniac do CMD [CMD ...]                         send bridge commands (one per arg)
   maniac look [--shot]                            compact summary of the state and what is drawn
@@ -22,7 +24,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import lines, saves, settings, story
+from . import lines, replay, saves, settings, solve, story
 from .bridge import BridgeError, EngineFatal
 from .build import BuildError, build
 from .driver import SHOT_SCALE, drive
@@ -61,6 +63,12 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("voices", help="list the story's lines: how each is voiced, the name of its recording")
     sp.add_argument("game_dir", type=Path, help="a game's sources (built first), or its compiled data")
 
+    sp = sub.add_parser("solve", help="can the story be finished? its walkthrough, dead ends and what nothing reaches")
+    sp.add_argument("game_dir", type=Path)
+    sp.add_argument("--playtest", type=Path, help="write the walkthrough as a playtest script to this file")
+    sp.add_argument("--check", action="store_true",
+                    help="play the solver's moves in the session's game (just started) and compare with the model")
+
     sp = sub.add_parser("start", help="launch a game session")
     sp.add_argument("game_dir", type=Path, help="compiled game data, or a source dir to build first")
     sp.add_argument("--window", action="store_true", help="show a window instead of running headless")
@@ -97,6 +105,26 @@ def main(argv: list[str] | None = None) -> int:
         if a.cmd == "describe":
             print(story.describe(story.load(a.game_dir / "story.py")))
             return 0
+        if a.cmd == "solve":
+            game = story.load(a.game_dir / "story.py")
+            model = solve.Model(game)
+            if model.errors:
+                for e in model.errors:
+                    print(f"error: {e}")
+                return 1
+            sol = solve.solve(model)
+            print(sol.report())
+            if a.playtest:
+                if sol.walkthrough is None:
+                    print("no walkthrough to write", file=sys.stderr)
+                    return 1
+                a.playtest.write_text(sol.playtest())
+                print(f"playtest: {a.playtest}")
+            rc = 1 if sol.errors() else 0
+            if a.check:
+                with drive(Session.load()) as d:
+                    rc = replay.Replay(d, sol).run() or rc
+            return rc
         if a.cmd == "voices":
             out = a.game_dir if has_game_data(a.game_dir) else build(a.game_dir).out_dir
             print(list_voices(a.game_dir, lines.load(out)))

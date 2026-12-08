@@ -400,11 +400,15 @@ room Lib {
         numChoices = 0;
     }
 
+    // The dialogue script ends with input off: the script that started it
+    // (Story's talk code) turns it on when it goes on, the next frame or
+    // later, so no click slips in before what follows the dialogue.
     script endDialogue() {
         hideChoices();
         libMode = MODE_PLAY;
         resetSentence();
         showInterface(1);
+        userPutOff();
     }
 
     // -- the camera ---------------------------------------------------------------

@@ -102,10 +102,22 @@ Self-contained additions to the interface; nothing else depends on them:
 
 ## 5. Solvability
 
-* **Solvability checks** on the puzzle graph and automated walkthroughs
-  (roadmap step 4), built on what story actions need and change. Last, so
-  it covers every action the story has by then, and can use save and load
-  to explore branches.
+* ~~**Solvability checks** on the puzzle graph and automated walkthroughs~~
+  (roadmap step 4): `maniac.solve` models a story as the library runs it
+  and maps every state from the start; `maniac build` fails on a dead end
+  or an ending nothing reaches and warns about what nothing reaches;
+  `maniac solve` prints the walkthrough (`--playtest` writes it). Game
+  actions in ScummC say what they do with `effect=`. The engine check
+  (`--check`, run by `tools/test` on every story fixture) plays the
+  walkthrough and one move of each kind (a move and the values it reads),
+  with saves to jump between states, and compares the game with the model
+  through the bridge (protocol 9: `object` reads any object's state). It
+  found the dialogue handing the player control for two frames before the
+  actions after `talk` ran; the library now hands it back from there.
+  Testing [solvability](../tests/fixtures/solvability).
+* Later: compare what each move reads in the model with what the compiled
+  code reads, so the engine check's kinds of move rest on the code, not
+  only on the model.
 
 ## Done
 

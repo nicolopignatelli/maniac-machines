@@ -66,7 +66,7 @@ struct BridgeArgs {
 };
 
 /** The protocol version, sent in `hello` and `help`; clients check it. */
-enum { kBridgeProtocol = 8 };
+enum { kBridgeProtocol = 9 };
 
 class AgentBridge : public EngineObserver {
 public:

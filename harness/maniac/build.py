@@ -22,7 +22,9 @@ with the standard library when the story or a script includes maniac.sch)
 and sld, which also writes symbols.json: the number of every name in the
 scripts (see maniac.symbols), and scummc6.sou, the voices, when the story
 voices lines (the compiler writes each as a VOC file); a story's settings for running the game go
-into game.json (maniac.settings). Everything lands in the output directory,
+into game.json (maniac.settings). After compiling a story, the build
+checks that the game can be finished from wherever the player gets to
+(maniac.solve): a dead end fails it. Everything lands in the output directory,
 which `maniac start` can then run.
 """
 
@@ -37,7 +39,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from . import music, sound
+from . import music, solve, sound
 from . import story as story_model
 from .assets import check_costume
 from .settings import save as save_settings
@@ -186,6 +188,16 @@ def build(game_dir: Path, out_dir: Path | None = None, clean: bool = True) -> Bu
         sources = compiled.sources + sources
         res.warnings += compiled.warnings
         res.steps.append("story")
+        # Can the game be finished, from wherever the player gets to?
+        try:
+            errors, warnings = solve.check(game)
+        except StoryError as e:
+            raise BuildError("solve", [], str(e)) from None
+        if errors:
+            raise BuildError("solve", [], "\n".join(errors) + "\n(tools/maniac solve GAME shows the walkthrough "
+                             "and the states it explored)")
+        res.warnings += warnings
+        res.steps.append("solve")
     elif any('"maniac.sch"' in f.read_text() for f in sources + sorted(game_dir.glob("*.sch"))):
         sources = [LIB_SOURCE] + sources
 

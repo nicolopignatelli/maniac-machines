@@ -24,7 +24,8 @@ from .session import Session
 from .symbols import Symbols
 
 SHOT_SCALE = 3
-# choose scrolls the dialogue lines at most this many lines each way.
+# choose scrolls the dialogue lines, and click_object the inventory, at most
+# this many times each way.
 SCROLL_LIMIT = 64
 # approach clicks this far in from the screen's edge (and up to EDGE_SEARCH
 # further in, past anything clickable there). A walk there scrolls the room
@@ -52,9 +53,10 @@ class Driver:
         """Execute one command line: names become numbers (maniac.game), and
         `screenshot [PATH]` also writes an upscaled copy; `record start
         [PATH]` records to the session's runs/.../sounds/NNNN.wav without a
-        path; `choose TEXT`
-        clicks the dialogue line (any visible verb) showing TEXT; `save NAME`
-        and `load NAME` name saves instead of numbering their slots;
+        path; `click_object ITEM` scrolls the inventory to a carried item
+        when no slot shows it (see show_item); `choose TEXT` clicks the
+        dialogue line (any visible verb) showing TEXT; `save NAME` and
+        `load NAME` name saves instead of numbering their slots;
         `approach THING` walks toward something off screen (see approach)."""
         toks = shlex.split(line)
         if toks and toks[0] == "choose":
@@ -66,6 +68,14 @@ class Driver:
         if toks and toks[0] in ("save", "load"):
             return self.save_or_load(toks[0], " ".join(toks[1:]))
         toks = translate(self.game, toks)
+        if toks and toks[0] == "click_object" and len(toks) > 1 and toks[1].isdigit():
+            try:
+                return self.game.command(shlex.join(toks))
+            except BridgeError:
+                # A carried item scrolled out of the inventory's slots: scroll to it.
+                if not self.show_item(int(toks[1])):
+                    raise
+            return self.game.command(shlex.join(toks))
         if toks and toks[0] == "screenshot":
             return self.screenshot(Path(toks[1]) if len(toks) > 1 else None)
         if toks[:2] == ["record", "start"]:
@@ -102,6 +112,29 @@ class Driver:
                 if shown:
                     return shown
         return []
+
+    def show_item(self, obj: int) -> bool:
+        """Scroll the inventory with the standard library's arrows (InvUp,
+        InvDown) as a player would, a click at a time, until a slot shows
+        the carried item `obj`. -> whether one does."""
+        def shown() -> bool:
+            return any(v["image"] and v["object"] == obj and v["mode"] == "visible"
+                       for v in self.game.state()["verbs"])
+        if not any(i["id"] == obj and i["ego"] for i in self.game.state()["inventory"]):
+            return False
+        try:
+            arrows = [self.game.verb_id("InvUp"), self.game.verb_id("InvDown")]
+        except BridgeError:
+            return False
+        for arrow in arrows:
+            for _ in range(SCROLL_LIMIT):
+                if shown():
+                    return True
+                if self.game.find("verb", str(arrow))["mode"] != "visible":
+                    break
+                self.game.command(f"click_verb {arrow}")
+                self.game.command("wait_idle 100")
+        return shown()
 
     def approach(self, ref: str) -> dict:
         """Walk the player toward an object or actor of the room until it is

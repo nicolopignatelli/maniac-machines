@@ -365,8 +365,7 @@ class Compiler:
         return lines
 
     def things(self) -> list[st.Thing]:
-        g = self.game
-        return [o for r in g.rooms for o in r.objects] + list(g.items) + list(g.actors)
+        return self.game.things()
 
     def gives(self, item: st.Item) -> bool:
         def walk(actions):
@@ -553,7 +552,7 @@ class Compiler:
     @staticmethod
     def cycle_flag(c: st.Cycle) -> str:
         """The bit that keeps whether a cycle the story controls runs."""
-        return f"cycle_{c.room.name}_{c.name}"
+        return c.flag
 
     def cycle_number(self, c: st.Cycle) -> int:
         """Its number in the room: the scene's cycles from 1, in order."""
@@ -896,7 +895,8 @@ class Compiler:
             return out + [f"{ind}}}"]
         elif isinstance(a, st.Talk):
             s = f"Story::dlg_{a.dialogue.name}"
-            lines = [f"{s}();", f"do breakScript() while(isScriptRunning({s}));"]
+            # The dialogue ends with input off (Lib::endDialogue): on again here.
+            lines = [f"{s}();", f"do breakScript() while(isScriptRunning({s}));", "userPutOn();"]
         elif isinstance(a, st.EndGame):
             x, y = a.at or (st.SCREEN[0] // 2, (self.layout.view_height if self.layout else 144) // 4)
             lines = ["Lib::endGame();", "cursorPrintBegin();", f"cursorPrintAt({x}, {y});",
@@ -991,14 +991,7 @@ class Compiler:
         return next((v for v in [*picks, st.LOOK_AT] if v in verbs), st.WALK_TO)
 
     def handlers_of(self, thing: st.Thing) -> list[st.Handler]:
-        """Two-object handlers belong to the item they start with: a handler
-        given to the second object moves to the first."""
-        own = [h for h in thing.handlers if h.target is None or isinstance(thing, st.Item)]
-        for other in self.things():
-            for h in other.handlers:
-                if h.target is thing and not isinstance(other, st.Item) and isinstance(thing, st.Item):
-                    own.append(st.Handler(h.verb, other, h.actions, h.where))
-        return own
+        return self.game.handlers_of(thing)
 
     # -- files ---------------------------------------------------------------------
 
