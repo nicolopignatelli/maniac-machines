@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The garden: daylight, the way back to the shed, and the bench where the
+// game ends at sunset.
+
+#include <scummVars6.s>
+#include "game.sch"
+
+room Garden {
+    image = "garden.bmp";
+    boxd = "garden.box";
+    trans = 0;
+
+    object shed_door {
+        x = 8; y = 52; w = 32; h = 48;
+        hs_x = 20; hs_y = 56;
+        dir = WEST;
+        name = "the shed";
+        verb(int vrb, int objA, int objB) {
+        case WalkTo:
+            screenEffect(0x0101);   // iris, then iris
+            putActorAt(VAR_EGO, 268, 110, Shed);
+            startRoom(Shed);
+            return;
+        }
+    }
+
+    // The end: the sun sets. The garden dissolves away, comes back tinted.
+    object bench {
+        x = 200; y = 88; w = 64; h = 12;
+        hs_x = 32; hs_y = 22;
+        dir = NORTH;
+        name = "the bench";
+        verb(int vrb, int objA, int objB) {
+        case Use:
+            egoSay("Time for a rest.");
+            waitForMessage();
+            fadeOut(134);           // dissolve
+            Lib::fade(255, 170, 120, 0);
+            while(isScriptRunning(Lib::fade)) breakScript();
+            fadeIn(134);
+            Lib::endGame();
+            cursorPrintBegin();
+            cursorPrintAt(160, 36);
+            cursorPrintColor(15);
+            cursorPrintCenter();
+            cursorPrintEnd();
+            cursorPrint("THE END");
+            return;
+        }
+    }
+
+    local script entry() {
+        Lib::fade(255, 255, 255, 15);
+        while(isScriptRunning(Lib::fade)) breakScript();
+    }
+}

@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Transitions: rooms come and go by an iris; the garden pushes the shed out
+// when the player goes out (garden.scc); the shed dims with its light off
+// (the interface's fade, which the garden's daylight undoes); the sun sets
+// at the end (a screen effect out, a tint, a screen effect in).
+
+#include <scummVars6.s>
+#include "game.sch"
+
+room Shed {
+    image = "shed.bmp";
+    boxd = "shed.box";
+    trans = 0;
+    chset font @ 1 = "text.char";
+    cost heroCostume = "hero.cost";
+
+    object door {
+        x = 248; y = 32; w = 40; h = 68;
+        hs_x = 20; hs_y = 76;
+        dir = NORTH;
+        name = "the door";
+        verb(int vrb, int objA, int objB) {
+        case WalkTo:
+            // The shed stays on screen (none) for the garden to push it
+            // out (scroll left); the player goes out at the next frame.
+            screenEffect(0x0083);
+            putActorAt(VAR_EGO, 40, 116, Garden);
+            userPutOff();
+            leavingRoom = 1;
+            breakScript();
+            startRoom(Garden);
+            return;
+        }
+    }
+
+    object light_switch {
+        x = 230; y = 60; w = 8; h = 12;
+        hs_x = 4; hs_y = 46;
+        dir = NORTH;
+        name = "the switch";
+        verb(int vrb, int objA, int objB) {
+        case Use:
+            if(shedDark) {
+                shedDark = 0;
+                egoSay("On.");
+                waitForMessage();
+                Lib::fade(255, 255, 255, 15);
+            } else {
+                shedDark = 1;
+                egoSay("Off.");
+                waitForMessage();
+                Lib::fade(DARK, DARK, DARK, 15);
+            }
+            while(isScriptRunning(Lib::fade)) breakScript();
+            return;
+        }
+    }
+
+    // The screen's brightness stays as it is across rooms: the shed sets it
+    // on entering, the garden brings daylight back.
+    local script entry() {
+        if(shedDark) {
+            Lib::fade(DARK, DARK, DARK, 0);
+            while(isScriptRunning(Lib::fade)) breakScript();
+        }
+    }
+
+    // The interface's hook: a Use button.
+    script setupInterface() {
+        setCurrentVerb(Use);
+        initVerb();
+        setVerbName("Use");
+        setVerbXY(4, 157);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+    }
+
+    script main(int bootParam) {
+        VAR_TIMER_NEXT = 2;     // 30 frames a second
+        setScreen(0, VIEW_HEIGHT);
+        initCharset(font);
+        setCurrentActor(hero);
+        initActor();
+        setActorCostume(heroCostume);
+        setActorName("you");
+        setActorTalkColor(15);
+        setActorWalkSpeed(4, 2);
+        VAR_EGO = hero;
+        Lib::hook(HOOK_SETUP_INTERFACE, setupInterface);
+        Lib::start();
+        putActorAt(hero, 150, 124, Shed);
+        screenEffect(0x0101);   // iris, then iris
+        startRoom(Shed);
+    }
+}

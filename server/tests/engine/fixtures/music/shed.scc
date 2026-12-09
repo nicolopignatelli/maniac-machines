@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Music: General MIDI (assets.py writes the game's settings, music "gm"), a
+// tune per room: entering one stops the other's (garden.scc).
+
+#include <scummVars6.s>
+#include "game.sch"
+#include "music.sch"
+
+room Shed {
+    image = "shed.bmp";
+    boxd = "shed.box";
+    trans = 0;
+    chset font @ 1 = "text.char";
+    cost heroCostume = "hero.cost";
+
+    object door {
+        x = 248; y = 32; w = 40; h = 68;
+        hs_x = 20; hs_y = 76;
+        dir = NORTH;
+        name = "the door";
+        verb(int vrb, int objA, int objB) {
+        case WalkTo:
+            putActorAt(VAR_EGO, 40, 116, Garden);
+            startRoom(Garden);
+            return;
+        }
+    }
+
+    // The room's tune, looping, unless it plays already.
+    local script entry() {
+        unless(isSoundRunning(Sounds::shed_theme)) {
+            stopSound(Sounds::garden_theme);
+            startSound(Sounds::shed_theme);
+            soundKludge([ IMUSE_SET_LOOP, Sounds::shed_theme, LOOPS, 1, 0, SHED_LOOP_BEAT, SHED_LOOP_TICK ]);
+        }
+    }
+
+    script main(int bootParam) {
+        VAR_TIMER_NEXT = 2;     // 30 frames a second
+        setScreen(0, VIEW_HEIGHT);
+        initCharset(font);
+        setCurrentActor(hero);
+        initActor();
+        setActorCostume(heroCostume);
+        setActorName("you");
+        setActorWalkSpeed(4, 2);
+        VAR_EGO = hero;
+        Lib::start();
+        putActorAt(hero, 150, 124, Shed);
+        startRoom(Shed);
+    }
+}

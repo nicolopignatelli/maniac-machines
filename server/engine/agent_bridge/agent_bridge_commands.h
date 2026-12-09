@@ -34,7 +34,6 @@ BRIDGE_COMMAND(help, cmdHelp, "", "protocol commands", "The protocol version and
 BRIDGE_COMMAND(quit, cmdQuit, "", "", "Ends the game.")
 BRIDGE_COMMAND(mode, cmdMode, "MODE:stepped|realtime", "mode", "Stepped: the game only advances on step and wait_idle. Realtime: it runs at normal speed.")
 BRIDGE_COMMAND(step, cmdStep, "[N:int]", "", "Runs N frames (default 1); replies after the last one.")
-BRIDGE_COMMAND(idle_source, cmdIdleSource, "SOURCE:convention|var|bitvar [N:int]", "idle_source", "What says the game waits for the player: the convention, or a game variable that is nonzero then.")
 BRIDGE_COMMAND(wait_idle, cmdWaitIdle, "[MAX:int]", "idle", "Runs frames until the game waits for the player for 2 frames in a row, or MAX frames pass (default 600; idle false).")
 BRIDGE_COMMAND(state, cmdState, "", "mode room ego screen camera mouse flags actors objects verbs inventory text sounds music_driver voice cycles transitions", "Full snapshot.")
 BRIDGE_COMMAND(actors, cmdActors, "", "actors", "Actors with a costume or in the current room.")

@@ -1,0 +1,199 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The right mouse button: each thing's verb (the interface's
+// HOOK_RIGHT_VERB, rightVerb below), shown highlighted under the pointer
+// and used at once on a right click. The interface's other hooks here:
+// the verb buttons and inventory (setupInterface), "with" after Use
+// (prepOf), talking to the robot (actorHandles, actorVerb).
+
+#include <scummVars6.s>
+#include "game.sch"
+
+room Workshop {
+    image = "workshop.bmp";
+    boxd = "workshop.box";
+    trans = 0;
+    chset font @ 1 = "text.char";
+    cost heroCostume = "hero.cost";
+    cost robotCostume = "robot.cost";
+
+    object door {
+        x = 248; y = 32; w = 40; h = 68;
+        hs_x = 20; hs_y = 76;
+        dir = NORTH;
+        name = "the door";
+        verb(int vrb, int objA, int objB) {
+        case WalkTo:
+            putActorAt(VAR_EGO, 40, 116, Yard);
+            startRoom(Yard);
+            return;
+        }
+    }
+
+    object toolbox {
+        x = 40; y = 80; w = 48; h = 24;
+        hs_x = 24; hs_y = 30;
+        dir = NORTH;
+        name = "the toolbox";
+        states = { { 24, 30, "toolbox_open.bmp" } };   // state 1: open
+        verb(int vrb, int objA, int objB) {
+        case Open:
+            if(getObjectState(toolbox) == 1) {
+                egoSay("It's open.");
+            } else {
+                setObjectState(toolbox, 1);
+                egoSay("Spanners, mostly.");
+            }
+            waitForMessage();
+            return;
+        }
+    }
+
+    object poster {
+        x = 120; y = 30; w = 40; h = 40;
+        hs_x = 20; hs_y = 80;
+        dir = NORTH;
+        name = "the poster";
+        verb(int vrb, int objA, int objB) {
+        case LookAt:
+            egoSay("A robot, in a hat.");
+            waitForMessage();
+            return;
+        }
+    }
+
+    // The nail on the floor; carried, it is Items::nail.
+    object nail {
+        x = 192; y = 120; w = 8; h = 8;
+        hs_x = 4; hs_y = 10;
+        dir = SOUTH;
+        name = "the nail";
+        states = { { 4, 10, "nail_here.bmp" } };
+        state = 1;
+        verb(int vrb, int objA, int objB) {
+        case LookAt:
+            egoSay("Bent.");
+            waitForMessage();
+            return;
+        case PickUp:
+            pickupObject(Items::nail, Items);
+            setObjectState(nail, 0);
+            setObjectClass(nail, [ 0x80 + ClassUntouchable ]);
+            return;
+        }
+    }
+
+    local script entry() {
+        putActorAt(robot, 220, 128, Workshop);
+    }
+
+    // -- the interface's hooks ---------------------------------------------------
+
+    script setupInterface() {
+        int i;
+        setCurrentVerb(PickUp);
+        initVerb();
+        setVerbName("Pick up");
+        setVerbXY(4, 157);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+        setCurrentVerb(Use);
+        initVerb();
+        setVerbName("Use");
+        setVerbXY(76, 157);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+        setCurrentVerb(Open);
+        initVerb();
+        setVerbName("Open");
+        setVerbXY(148, 157);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+        setCurrentVerb(LookAt);
+        initVerb();
+        setVerbName("Look at");
+        setVerbXY(4, 170);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+        setCurrentVerb(TalkTo);
+        initVerb();
+        setVerbName("Talk to");
+        setVerbXY(76, 170);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+        setCurrentVerb(With);
+        initVerb();
+        setVerbName("with");
+        // The sentence line above the buttons; the inventory to their right,
+        // two by two, with its arrows.
+        setCurrentVerb(SentenceLine);
+        setVerbXY(8, 146);
+        setVerbColor(11);
+        setVerbHiColor(11);
+        for(i = 0 ; i < INV_SLOTS ; i++) {
+            setCurrentVerb(InvSlot0 + i);
+            setVerbXY(224 + 40 * (i - i / 2 * 2), 157 + 20 * (i / 2));     // ScummC has no %
+        }
+        setCurrentVerb(InvUp);
+        setVerbName("^");
+        setVerbXY(306, 157);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+        setCurrentVerb(InvDown);
+        setVerbName("v");
+        setVerbXY(306, 184);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+    }
+
+    // Use takes a second thing: "Use the wrench with the robot".
+    script prepOf(int vrb) {
+        if(vrb == Use) libResult = With;
+    }
+
+    script actorHandles(int vrb, int act) {
+        libResult = act == robot && vrb == TalkTo;
+    }
+
+    script actorVerb(int vrb, int act, int objB) {
+        actorSay(robot, "Beep.");
+        waitForMessage();
+    }
+
+    // Look at, unless a thing says otherwise.
+    script rightVerb(int obj) {
+        libResult = LookAt;
+        if(obj == door || obj == Yard::workshop_door) libResult = WalkTo;
+        if(obj == toolbox) libResult = Open;
+        if(obj == nail) libResult = PickUp;
+        if(obj == Items::wrench) libResult = Use;
+        if(obj == robot) libResult = TalkTo;
+    }
+
+    script main(int bootParam) {
+        VAR_TIMER_NEXT = 2;     // 30 frames a second
+        setScreen(0, VIEW_HEIGHT);
+        initCharset(font);
+        setCurrentActor(hero);
+        initActor();
+        setActorCostume(heroCostume);
+        setActorName("you");
+        setActorTalkColor(15);
+        setActorWalkSpeed(4, 2);
+        setCurrentActor(robot);
+        initActor();
+        setActorCostume(robotCostume);
+        setActorName("the robot");
+        setActorTalkColor(10);
+        VAR_EGO = hero;
+        Lib::hook(HOOK_SETUP_INTERFACE, setupInterface);
+        Lib::hook(HOOK_PREP_OF, prepOf);
+        Lib::hook(HOOK_ACTOR_HANDLES, actorHandles);
+        Lib::hook(HOOK_ACTOR_VERB, actorVerb);
+        Lib::hook(HOOK_RIGHT_VERB, rightVerb);
+        Lib::start();
+        pickupObject(Items::note, Items);
+        pickupObject(Items::wrench, Items);
+        putActorAt(hero, 100, 124, Workshop);
+        startRoom(Workshop);
+    }
+}

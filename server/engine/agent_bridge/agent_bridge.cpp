@@ -304,21 +304,15 @@ Actor *AgentBridge::ego() const {
 }
 
 // Whether the game waits for the player. The engine has no such notion, so
-// this is either the game's own say (a variable it declares, see
-// idle_source) or a convention of how games are scripted
+// this goes by how the interface every game runs on is scripted
 // (docs/bridge-protocol.md, Idle): no cutscene, input enabled, nobody
-// talking, no sentence pending and the player's actor standing still.
-// Either way, not while injected input is still queued nor while the camera
-// moves: clicks in room coordinates become screen points when they are
-// queued, so the room must hold still under them.
+// talking, no sentence pending and the player's actor standing still. Not
+// while injected input is still queued nor while the camera moves either:
+// clicks in room coordinates become screen points when they are queued, so
+// the room must hold still under them.
 bool AgentBridge::isIdle() const {
 	if (!_inputQueue.empty() || cameraMoving())
 		return false;
-	if (_idleVar >= 0) {
-		if (_idleVarIsBit)
-			return (_vm->_bitVars[_idleVar >> 3] >> (_idleVar & 7)) & 1;
-		return _vm->_scummVars[_idleVar] != 0;
-	}
 	if (_vm->vm.cutSceneStackPointer > 0)
 		return false;
 	if (_vm->_userPut <= 0)
@@ -331,12 +325,6 @@ bool AgentBridge::isIdle() const {
 	if (a && a->_moving)
 		return false;
 	return true;
-}
-
-Common::String AgentBridge::idleSource() const {
-	if (_idleVar < 0)
-		return "convention";
-	return Common::String::format("%s %d", _idleVarIsBit ? "bitvar" : "var", _idleVar);
 }
 
 // ---------------------------------------------------------------------------

@@ -21,7 +21,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
-FIXTURES = TESTS / "fixtures"
+# The engine's tests, the stash's, and the repository's conventions; helpers/
+# holds what unit tests share.
+UNITS = [TESTS / "engine" / "unit", TESTS / "stash" / "unit", TESTS / "repository"]
+FIXTURES = [TESTS / "engine" / "fixtures", TESTS / "stash" / "fixtures"]
 OUT = ROOT / "build" / "tests"
 RUFF = str(ROOT / "toolchain" / "bin" / "ruff")
 
@@ -31,7 +34,8 @@ def run_lint() -> bool:
 
 
 def run_unit() -> bool:
-    suite = unittest.defaultTestLoader.discover(str(TESTS / "unit"), top_level_dir=str(TESTS / "unit"))
+    sys.path.insert(0, str(TESTS / "helpers"))
+    suite = unittest.TestSuite(unittest.defaultTestLoader.discover(str(d), top_level_dir=str(d)) for d in UNITS)
     result = unittest.TextTestRunner(verbosity=1, stream=sys.stdout).run(suite)
     return result.wasSuccessful()
 
@@ -58,16 +62,18 @@ def run_fixture(fixture: Path) -> bool:
 
 
 def main(argv: list[str]) -> int:
-    if "--asan" in argv:
+    asan = "--asan" in argv
+    if asan:
         argv = [a for a in argv if a != "--asan"]
         if not (ROOT / "toolchain" / "bin" / "scummvm-asan").is_file():
             print("no AddressSanitizer engine: run tools/bootstrap --rebuild scummvm_asan")
             return 2
         os.environ["MANIAC_ENGINE"] = "scummvm-asan"
-        argv = argv or [f.name for f in sorted(FIXTURES.iterdir()) if (f / "playtest.txt").is_file()]
-    fixtures = sorted(p for p in FIXTURES.iterdir() if (p / "playtest.txt").is_file())
-    names = {f.name for f in fixtures} | {"lint", "unit"}
-    wanted = argv or ["lint", "unit"] + [f.name for f in fixtures]
+    fixtures = {p.name: p for d in FIXTURES for p in sorted(d.iterdir()) if (p / "playtest.txt").is_file()}
+    if asan:  # the fixtures only: the rest doesn't run the engine
+        argv = argv or list(fixtures)
+    names = set(fixtures) | {"lint", "unit"}
+    wanted = argv or ["lint", "unit"] + list(fixtures)
     unknown = [w for w in wanted if w not in names]
     if unknown:
         print(f"unknown test(s): {', '.join(unknown)}; available: {', '.join(sorted(names))}")
@@ -82,7 +88,7 @@ def main(argv: list[str]) -> int:
         elif name == "unit":
             ok = run_unit()
         else:
-            ok = run_fixture(FIXTURES / name)
+            ok = run_fixture(fixtures[name])
         results.append((name, ok, time.monotonic() - t0))
 
     print()

@@ -1,4 +1,4 @@
 {
-  "extraPaths": ["src", "tests/unit"],
+  "extraPaths": ["src", "tests/helpers"],
   "exclude": ["build", "toolchain", ".cache", "runs"]
 }

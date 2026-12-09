@@ -8,7 +8,7 @@ in a purpose-built [ScummVM](https://www.scummvm.org/).
 
 > **Status: early and experimental.** The toolchain, the asset pipeline, the
 > game description layer and the agent control loop work end to end:
-> [Knock Knock](tests/fixtures/knock-knock), a tiny original game described
+> [Knock Knock](tests/stash/fixtures/knock-knock), a tiny original game described
 > in a few dozen lines of Python, with art, walkboxes and font all generated
 > from code, is built, played and verified by the server, sound effects
 > and music included. It runs on macOS (Apple Silicon) and Linux (x86_64, aarch64).
@@ -31,8 +31,8 @@ headless).
                 │                                                      ▲
                 └── playtest scripts, screenshots, state summaries     │
                                                                        │
- story.py + assets.py ──> maniac build ──> story compiler ──> ScummC: scc, sld, cost, char
-                                               (+ standard library, your own .scc)
+ story.py + assets.py ──> stash compiler ──> ScummC + resources ──> engine build: scc, sld, cost, char
+                                                                     (+ the interface, your own .scc)
 ```
 
 * **Toolchain** – `tools/bootstrap` builds everything from pinned, checksummed
@@ -48,14 +48,17 @@ headless).
   an observer watch it run (our bridge, `engine/agent_bridge/`), and it
   records what each actor, object and text draw puts on screen, so the bridge can
   report the picture as data.
-* **Story** – a game is described in Python (`maniac.sdk.story`): rooms,
-  objects, items, actors, dialogues and what each verb does. The build
-  checks it (every mistake with its line) and compiles it to readable ScummC
-  running on a standard library written once (`src/maniac/build/lib/`): verbs
-  and the sentence line, two-object sentences, inventory, dialogue lines,
-  cutscenes. What actions can't say, a game writes as its own actions in
-  ScummC.
-* **Asset pipeline** – `maniac.sdk.assets` writes what ScummC reads (indexed
+* **Engine** (`maniac.engine`, [docs/engine.md](docs/engine.md)) – builds
+  any game written as ScummC and resources, on an interface written once
+  (`src/maniac/engine/build/lib/`): verbs and the sentence line, two-object
+  sentences, inventory, dialogue lines, cutscenes, the camera, fades. It is
+  game-agnostic.
+* **Stash** (`maniac.stash`) – a game described in Python (`maniac.stash.story`):
+  rooms, objects, items, actors, dialogues and what each verb does, checked
+  (every mistake with its line) and compiled to readable ScummC on the
+  interface, with a solver that proves it can be finished. Kept working
+  until the Studio's domains take it over.
+* **Resources** – `maniac.engine.resources` writes what ScummC reads (indexed
   images, costume frames, walkboxes, z-planes, charsets rendered from TrueType
   fonts, palettes for translucent light and shadow), so a game's art can be
   produced by a script instead of GTK editors. A `Scene` names a room's
@@ -89,12 +92,12 @@ tools/test            # lint, unit tests, then build and replay the test games h
 Build and play Knock Knock the way an agent does:
 
 ```sh
-tools/maniac describe tests/fixtures/knock-knock  # the story: rooms, objects, what each verb does
-tools/maniac start tests/fixtures/knock-knock   # build, then launch headless; --window --realtime to watch
+tools/maniac describe tests/stash/fixtures/knock-knock  # the story: rooms, objects, what each verb does
+tools/maniac start tests/stash/fixtures/knock-knock   # build, then launch headless; --window --realtime to watch
 tools/maniac look                            # state, what is drawn, new dialogue
 tools/maniac do "click_verb Use" "click_object door" "wait_idle 5000"
 tools/maniac look
-tools/maniac play tests/fixtures/knock-knock/playtest.txt   # the scripted walkthrough
+tools/maniac play tests/stash/fixtures/knock-knock/playtest.txt   # the scripted walkthrough
 tools/maniac stop
 ```
 
@@ -124,7 +127,7 @@ events since last check:
   [47] you: This is the place.
 ```
 
-To make your own game, start with [docs/making-games.md](docs/making-games.md).
+To make your own game, start with [docs/stash/making-games.md](docs/stash/making-games.md).
 
 ## Repository layout
 
@@ -138,7 +141,7 @@ To make your own game, start with [docs/making-games.md](docs/making-games.md).
 | `tools/export-patches` | Regenerates `patches/` after changing upstream code. |
 | `patches/` | Our changes to ScummVM and ScummC, as `git format-patch` files. |
 | `engine/agent_bridge/` | The bridge, compiled into ScummVM's SCUMM engine. |
-| `src/maniac/` | The Python package, in layers (see [docs/development.md](docs/development.md#the-packages-layers)): `sdk` (what games' `story.py` and `assets.py` import), `build` (the story compiler, the ScummC standard library in `lib/`, the solver), `runtime` (sessions, the bridge client, playtests), `check` and `base`. |
+| `src/maniac/` | The Python package (see [docs/development.md](docs/development.md#the-packages-parts)): `engine/` (resources, the build with the interface in `build/lib/`, the runtime: sessions, the bridge client, playtests), `stash/` (the story, its compiler, scenes, voices, the solver), `toolchain.py`. |
 | `tests/` | Test suite: unit tests and fixture games with playtests, a small one per feature (`knock-knock` and `greenhouse` are also the reference examples). |
 | `docs/` | Game-making guide, protocol reference and development guide. |
 
@@ -149,13 +152,17 @@ saves). Your own games live outside the repository, or in the git-ignored
 
 ## Documentation
 
-* [docs/making-games.md](docs/making-games.md) – how a game is put together:
-  the story, generated assets (scenes, palettes, images, costumes, walkboxes,
-  fonts, light), ScummC below the story, playtests and pitfalls.
+* [docs/engine.md](docs/engine.md) – what a game is for the engine: its
+  sources and resources, the interface it runs on, building and running.
 * [docs/bridge-protocol.md](docs/bridge-protocol.md) – bridge commands, timing
   and input model, coordinates, playtest script syntax.
-* [docs/development.md](docs/development.md) – how the bootstrap works, bumping
-  dependencies, changing ScummVM/ScummC, adding bridge commands.
+* [docs/stash/making-games.md](docs/stash/making-games.md) – making a game the
+  stash's way: the story, generated assets (scenes, palettes, images,
+  costumes, walkboxes, fonts, light), ScummC below the story, playtests and
+  pitfalls.
+* [docs/development.md](docs/development.md) – the commands and rules for
+  working on the server, how the bootstrap works, bumping dependencies,
+  changing ScummVM/ScummC, adding bridge commands.
 
 ## Credits
 
@@ -175,8 +182,6 @@ saves). Your own games live outside the repository, or in the git-ignored
 * [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by
   CodeMan38 – the default game font (SIL Open Font License 1.1), downloaded from
   [google/fonts](https://github.com/google/fonts) at build time.
-* *OpenQuest* by Michael Sheail, ported to ScummC, is used as a test fixture.
-  It is downloaded with ScummC at build time and is not part of this repository.
 
 ## License
 

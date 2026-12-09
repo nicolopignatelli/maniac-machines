@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The yard, outside the workshop.
+
+#include <scummVars6.s>
+#include "game.sch"
+
+room Yard {
+    image = "yard.bmp";
+    boxd = "yard.box";
+    trans = 0;
+
+    object workshop_door {
+        x = 8; y = 52; w = 32; h = 48;
+        hs_x = 20; hs_y = 56;
+        dir = WEST;
+        name = "the workshop";
+        verb(int vrb, int objA, int objB) {
+        case WalkTo:
+            putActorAt(VAR_EGO, 268, 110, Workshop);
+            startRoom(Workshop);
+            return;
+        }
+    }
+}

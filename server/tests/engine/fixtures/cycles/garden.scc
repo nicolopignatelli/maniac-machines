@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The garden, with a pond that flows: a colour cycle moving forward.
+
+#include <scummVars6.s>
+#include "game.sch"
+#include "cycles.sch"
+
+room Garden {
+    image = "garden.bmp";
+    boxd = "garden.box";
+    trans = 0;
+    // Forward, a step every 8 ticks.
+    cycle water @ 1 = { 8, 0, WATER_FIRST, WATER_LAST };
+
+    object shed_door {
+        x = 8; y = 52; w = 32; h = 48;
+        hs_x = 20; hs_y = 56;
+        dir = WEST;
+        name = "the shed";
+        verb(int vrb, int objA, int objB) {
+        case WalkTo:
+            putActorAt(VAR_EGO, 268, 110, Shed);
+            startRoom(Shed);
+            return;
+        }
+    }
+}

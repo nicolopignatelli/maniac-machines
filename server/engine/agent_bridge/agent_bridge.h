@@ -66,7 +66,7 @@ struct BridgeArgs {
 };
 
 /** The protocol version, sent in `hello` and `help`; clients check it. */
-enum { kBridgeProtocol = 9 };
+enum { kBridgeProtocol = 10 };
 
 class AgentBridge : public EngineObserver {
 public:
@@ -114,8 +114,6 @@ private:
 	void letFrameRun();
 	void queueAction(const Common::Array<Common::Event> &events);
 	bool isIdle() const;
-	/** "convention", or "var N" / "bitvar N": what isIdle() goes by. */
-	Common::String idleSource() const;
 	Actor *ego() const;
 	/** Forget what earlier draws put on screen (a game was loaded). */
 	void forgetDraws();
@@ -242,9 +240,6 @@ private:
 	int _budget;
 	int _idleStreak;
 	int _idleNeeded;
-	/** A game variable that says when the game waits for the player, or -1 (the convention). */
-	int _idleVar = -1;
-	bool _idleVarIsBit = false;
 
 	/** A save or load the bridge asked for: 1 save, 2 load, 0 none; then its outcome. */
 	int _saveLoadAsked = 0;

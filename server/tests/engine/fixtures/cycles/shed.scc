@@ -1,0 +1,85 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Cycles: a lamp in the shed pulses backward (a colour cycle) and a switch
+// stops and starts it; it stays as the switch left it across visits and
+// saves. The garden's pond flows forward (garden.scc). assets.py writes the
+// cycles' colours into cycles.sch, and game.sch.
+
+#include <scummVars6.s>
+#include "game.sch"
+#include "cycles.sch"
+
+room Shed {
+    image = "shed.bmp";
+    boxd = "shed.box";
+    trans = 0;
+    chset font @ 1 = "text.char";
+    cost heroCostume = "hero.cost";
+    // Backward (flag 2), a step every 30 ticks of 1/60 s.
+    cycle lamp @ 1 = { 30, 2, LAMP_FIRST, LAMP_LAST };
+
+    object door {
+        x = 248; y = 32; w = 40; h = 68;
+        hs_x = 20; hs_y = 76;
+        dir = NORTH;
+        name = "the door";
+        verb(int vrb, int objA, int objB) {
+        case WalkTo:
+            putActorAt(VAR_EGO, 40, 116, Garden);
+            startRoom(Garden);
+            return;
+        }
+    }
+
+    object lamp_switch {
+        x = 230; y = 60; w = 8; h = 12;
+        hs_x = 4; hs_y = 46;
+        dir = NORTH;
+        name = "the switch";
+        verb(int vrb, int objA, int objB) {
+        case Use:
+            if(lampOn) {
+                lampOn = 0;
+                setRoomCycleDelay(1, 0);
+                egoSay("Off.");
+            } else {
+                lampOn = 1;
+                setRoomCycleDelay(1, 7);
+                egoSay("On.");
+            }
+            waitForMessage();
+            return;
+        }
+    }
+
+    local script entry() {
+        unless(lampOn) setRoomCycleDelay(1, 0);
+    }
+
+    // The interface's hook: a Use button.
+    script setupInterface() {
+        setCurrentVerb(Use);
+        initVerb();
+        setVerbName("Use");
+        setVerbXY(8, 157);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+    }
+
+    script main(int bootParam) {
+        VAR_TIMER_NEXT = 2;     // 30 frames a second
+        setScreen(0, VIEW_HEIGHT);
+        initCharset(font);
+        setCurrentActor(hero);
+        initActor();
+        setActorCostume(heroCostume);
+        setActorName("you");
+        setActorTalkColor(15);
+        setActorWalkSpeed(4, 2);
+        VAR_EGO = hero;
+        lampOn = 1;
+        Lib::hook(HOOK_SETUP_INTERFACE, setupInterface);
+        Lib::start();
+        putActorAt(hero, 150, 124, Shed);
+        startRoom(Shed);
+    }
+}

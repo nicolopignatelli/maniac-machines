@@ -15,6 +15,10 @@
   maniac stop                                     end the session
 
 Bridge commands are documented in docs/bridge-protocol.md (or: maniac do help).
+
+The command line keeps one session at a time, the current one: `start` stops
+it and starts the next in runs/, which runs/current points to, and the other
+commands go to it. Games build into build/games/NAME unless -o says where.
 """
 
 from __future__ import annotations
@@ -24,22 +28,41 @@ import json
 import sys
 from pathlib import Path
 
-from .base import lines, settings
-from .build import solve
-from .build.pipeline import BuildError, build
-from .check import replay
-from .runtime import saves
-from .runtime.bridge import BridgeError, EngineFatal
-from .runtime.driver import SHOT_SCALE, drive
-from .runtime.playtest import play
-from .runtime.session import Session, has_game_data, start, stop_current, tail_log
-from .runtime.summary import summarize
-from .sdk import story
+from .engine.build import lines, settings
+from .engine.build.pipeline import BuildError
+from .engine.runtime import saves
+from .engine.runtime.bridge import BridgeError, EngineFatal
+from .engine.runtime.driver import SHOT_SCALE, drive
+from .engine.runtime.playtest import play
+from .engine.runtime.session import Session, has_game_data, start, stop, tail_log
+from .engine.runtime.summary import summarize
+from .stash import replay, solve, story
+from .stash.compile import compile_game
+from .toolchain import ROOT
+
+RUNS = ROOT / "runs"                 # the command line's sessions
+CURRENT = RUNS / "current"           # -> the run directory of the current one
+GAMES = ROOT / "build" / "games"     # where games build by default
+
+
+def build(game_dir: Path, out: Path | None = None):
+    return compile_game(game_dir, out or GAMES / game_dir.resolve().name)
+
+
+def current() -> Session:
+    if not CURRENT.exists():
+        raise SystemExit("no game session: start one with `maniac start <game_dir>`")
+    return Session.load(CURRENT)
+
+
+def stop_current() -> None:
+    if CURRENT.exists():
+        stop(Session.load(CURRENT))
 
 
 def list_voices(game_dir: Path, voiced: list[dict]) -> str:
     """`maniac voices`: each line of the story, how it is voiced, and its id,
-    the name of its recording (GAME/voices/ID.wav, see maniac.sdk.voice)."""
+    the name of its recording (GAME/voices/ID.wav, see maniac.stash.voice)."""
     if not voiced:
         return "no lines (the game has no story.py, or its story says nothing)"
     out = [f"{len(voiced)} lines; a recording of one is {game_dir / 'voices'}/ID.wav, and is spoken instead",
@@ -126,7 +149,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"playtest: {a.playtest}")
             rc = 1 if sol.errors() else 0
             if a.check:
-                with drive(Session.load()) as d:
+                with drive(current()) as d:
                     rc = replay.Replay(d, sol).run() or rc
             return rc
         if a.cmd == "voices":
@@ -138,7 +161,11 @@ def main(argv: list[str] | None = None) -> int:
             # Compiled game data runs as is; a directory of sources is built first.
             if not has_game_data(game_dir) and (any(game_dir.glob("*.scc")) or (game_dir / "story.py").is_file()):
                 game_dir = build(game_dir).out_dir
-            s = start(game_dir, headless=not a.window, realtime=a.realtime, gameid=a.gameid, music=a.music)
+            stop_current()
+            s = start(game_dir, RUNS, headless=not a.window, realtime=a.realtime, gameid=a.gameid, music=a.music)
+            if CURRENT.is_symlink() or CURRENT.exists():
+                CURRENT.unlink()
+            CURRENT.symlink_to(s.run.name)
             with s.bridge() as b:
                 print(json.dumps({"ok": True, "run_dir": s.run_dir, "pid": s.pid, **(b.hello or {})}))
             return 0
@@ -146,7 +173,7 @@ def main(argv: list[str] | None = None) -> int:
             stop_current()
             return 0
         if a.cmd == "saves":
-            game_dir = (a.game_dir or Path(Session.load().game_dir)).resolve()
+            game_dir = (a.game_dir or Path(current().game_dir)).resolve()
             if not has_game_data(game_dir):
                 raise SystemExit(f"{game_dir}: no compiled game (build it, or give its build directory)")
             here = saves.saves_dir(game_dir)
@@ -156,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
                               "saves": [{"slot": x.slot, "name": x.name} for x in listed],
                               "older_builds": len(others)}))
             return 0
-        s = Session.load()
+        s = current()
         if a.cmd == "log":
             print(tail_log(s, a.n))
             return 0

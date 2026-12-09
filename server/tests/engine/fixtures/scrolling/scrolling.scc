@@ -1,0 +1,95 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Scrolling: a garden 720 pixels wide. The camera follows the player, and
+// the first time pans to the gardener at the far end and back (a cutscene),
+// with the interface's camera scripts (Lib::cameraOn, panTo, follow).
+
+#include <scummVars6.s>
+#include "game.sch"
+
+verb LookAt @ 2;
+actor hero, gardener;
+bit gardenerSeen;
+
+room Garden {
+    image = "garden.bmp";
+    boxd = "garden.box";
+    trans = 0;
+    chset font @ 1 = "text.char";
+    cost heroCostume = "hero.cost";
+    cost gardenerCostume = "gardener.cost";
+
+    object can {
+        x = 120; y = 112; w = 16; h = 16;
+        hs_x = 8; hs_y = 20;
+        dir = SOUTH;
+        name = "the watering can";
+        verb(int vrb, int objA, int objB) {
+        case LookAt:
+            egoSay("Empty.");
+            waitForMessage();
+            return;
+        }
+    }
+
+    object flowerbed {
+        x = 580; y = 88; w = 120; h = 28;
+        hs_x = 40; hs_y = 32;
+        dir = NORTH;
+        name = "the roses";
+        verb(int vrb, int objA, int objB) {
+        case LookAt:
+            egoSay("Thirsty roses.");
+            waitForMessage();
+            return;
+        }
+    }
+
+    local script entry() {
+        // Wider than the screen: the camera follows the player.
+        Lib::cameraOn(VAR_EGO);
+        putActorAt(gardener, 660, 130, Garden);
+        unless(gardenerSeen) {
+            gardenerSeen = 1;
+            cutscene() {
+                Lib::panTo(getObjectX(gardener), 4);
+                do breakScript() while(isScriptRunning(Lib::panTo));
+                actorSay(gardener, "Mind the roses!");
+                waitForMessage();
+                Lib::follow(VAR_EGO, 4);
+                do breakScript() while(isScriptRunning(Lib::follow));
+            }
+        }
+    }
+
+    // The interface's hook: a Look at button.
+    script setupInterface() {
+        setCurrentVerb(LookAt);
+        initVerb();
+        setVerbName("Look at");
+        setVerbXY(8, 157);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+    }
+
+    script main(int bootParam) {
+        VAR_TIMER_NEXT = 2;     // 30 frames a second
+        setScreen(0, VIEW_HEIGHT);
+        initCharset(font);
+        setCurrentActor(hero);
+        initActor();
+        setActorCostume(heroCostume);
+        setActorName("you");
+        setActorTalkColor(15);
+        setActorWalkSpeed(4, 2);
+        setCurrentActor(gardener);
+        initActor();
+        setActorCostume(gardenerCostume);
+        setActorName("the gardener");
+        setActorTalkColor(10);
+        VAR_EGO = hero;
+        Lib::hook(HOOK_SETUP_INTERFACE, setupInterface);
+        Lib::start();
+        putActorAt(hero, 40, 116, Garden);
+        startRoom(Garden);
+    }
+}

@@ -1,0 +1,137 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A dialogue with more lines than the interface shows (CHOICE_LINES, 4):
+// the interface's arrows scroll them a line at a time. The dialogue script
+// offers its lines with Lib::offer and waits for the player's pick.
+
+#include <scummVars6.s>
+#include "game.sch"
+
+room LampRoom {
+    image = "lamp_room.bmp";
+    boxd = "lamp_room.box";
+    trans = 0;
+    chset font @ 1 = "text.char";
+    cost heroCostume = "hero.cost";
+    cost keeperCostume = "keeper.cost";
+
+    local script entry() {
+        putActorAt(keeper, 220, 128, LampRoom);
+    }
+
+    // Seven lines; "Just once?" goes once said.
+    script chat() {
+        int talking;
+        Lib::beginDialogue();
+        talking = 1;
+        while(talking) {
+            Lib::offer(1);
+            setVerbName("Question one?");
+            Lib::offer(2);
+            setVerbName("Question two?");
+            Lib::offer(3);
+            setVerbName("Question three?");
+            Lib::offer(4);
+            setVerbName("Question four?");
+            Lib::offer(5);
+            setVerbName("Question five?");
+            unless(saidOnce) {
+                Lib::offer(6);
+                setVerbName("Just once?");
+            }
+            Lib::offer(7);
+            setVerbName("Bye.");
+            Lib::showChoices();
+            do breakScript() while(chosenLine == 0);
+            Lib::hideChoices();
+            switch(chosenLine) {
+            case 1:
+                egoSay("Question one?");
+                waitForMessage();
+                actorSay(keeper, "Answer one.");
+                waitForMessage();
+                break;
+            case 2:
+                egoSay("Question two?");
+                waitForMessage();
+                actorSay(keeper, "Answer two.");
+                waitForMessage();
+                break;
+            case 3:
+                egoSay("Question three?");
+                waitForMessage();
+                actorSay(keeper, "Answer three.");
+                waitForMessage();
+                break;
+            case 4:
+                egoSay("Question four?");
+                waitForMessage();
+                actorSay(keeper, "Answer four.");
+                waitForMessage();
+                break;
+            case 5:
+                egoSay("Question five?");
+                waitForMessage();
+                actorSay(keeper, "Answer five.");
+                waitForMessage();
+                break;
+            case 6:
+                saidOnce = 1;
+                egoSay("Just once?");
+                waitForMessage();
+                actorSay(keeper, "Only once.");
+                waitForMessage();
+                break;
+            case 7:
+                egoSay("Bye.");
+                waitForMessage();
+                talking = 0;
+                break;
+            }
+        }
+        Lib::endDialogue();
+    }
+
+    // -- the interface's hooks ---------------------------------------------------
+
+    script setupInterface() {
+        setCurrentVerb(TalkTo);
+        initVerb();
+        setVerbName("Talk to");
+        setVerbXY(4, 157);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+    }
+
+    script actorHandles(int vrb, int act) {
+        libResult = act == keeper && vrb == TalkTo;
+    }
+
+    script actorVerb(int vrb, int act, int objB) {
+        chat();
+        do breakScript() while(isScriptRunning(chat));
+        userPutOn();
+    }
+
+    script main(int bootParam) {
+        VAR_TIMER_NEXT = 2;     // 30 frames a second
+        setScreen(0, VIEW_HEIGHT);
+        initCharset(font);
+        setCurrentActor(hero);
+        initActor();
+        setActorCostume(heroCostume);
+        setActorName("you");
+        setActorTalkColor(15);
+        setCurrentActor(keeper);
+        initActor();
+        setActorCostume(keeperCostume);
+        setActorName("the keeper");
+        setActorTalkColor(10);
+        VAR_EGO = hero;
+        Lib::hook(HOOK_SETUP_INTERFACE, setupInterface);
+        Lib::hook(HOOK_ACTOR_HANDLES, actorHandles);
+        Lib::hook(HOOK_ACTOR_VERB, actorVerb);
+        Lib::start();
+        putActorAt(hero, 100, 124, LampRoom);
+        startRoom(LampRoom);
+    }
+}

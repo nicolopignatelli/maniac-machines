@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Colour cycles: their speed and direction, stopped and started by the
+# game, staying stopped across visits and saves.
+# Run alone: tools/test cycles
+
+wait_idle 300
+save start
+
+# The lamp on the wall pulses: a colour cycle of its three colours (LAMP in
+# assets.py), moving backward a step every 30 ticks of 1/60 s, 15 frames.
+# The lamp is drawn in the cycle's first colour, so it shows LAMP[steps % 3].
+expect cycle lamp running true
+expect cycle lamp delay 30
+expect cycle lamp backward true
+wait_until 40 cycle lamp steps 2
+expect pixel 157 37 rgb "[64, 52, 28]"      # LAMP[2]
+step 14
+expect cycle lamp steps 2
+step 1
+expect cycle lamp steps 3
+expect pixel 157 37 rgb "[255, 232, 120]"   # LAMP[0] again
+
+# The switch stops it.
+click_verb Use
+click_object lamp_switch
+wait_idle 1000
+expect said "Off."
+expect cycle lamp running false
+expect bitvar lampOn 0
+mark bulb 150 30 16 16
+step 30
+expect unchanged bulb
+
+# The garden's pond flows: a colour cycle moving forward a step every 8
+# ticks, 4 frames. Its stripes change colour every 4 frames, no sooner.
+click_object door
+wait_idle 1000
+expect room Garden
+expect cycle water running true
+expect cycle water delay 8
+expect cycle water backward false
+mark water 184 84 4 16
+wait_until 5 changed water
+mark water 184 84 4 16
+step 3
+expect unchanged water
+step 1
+expect changed water
+
+# The lamp is still off, as the switch left it, though the room was left and
+# entered again (which starts its cycles afresh).
+click_object shed_door
+wait_idle 1000
+expect room Shed
+expect cycle lamp running false
+expect cycle lamp steps 0
+mark bulb 150 30 16 16
+step 20
+expect unchanged bulb
+save dark
+
+# The switch starts it again, at its scene's speed.
+click_verb Use
+click_object lamp_switch
+wait_idle 1000
+expect said "On."
+expect cycle lamp running true
+expect cycle lamp delay 30
+expect bitvar lampOn 1
+wait_until 16 changed bulb
+
+# Saves keep the switch's choice.
+load dark
+wait_idle 100
+expect cycle lamp running false
+mark bulb 150 30 16 16
+step 20
+expect unchanged bulb
+load start
+wait_idle 100
+expect cycle lamp running true
+wait_until 16 changed bulb

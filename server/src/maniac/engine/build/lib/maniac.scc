@@ -1,0 +1,626 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The interface every game the engine builds runs on.
+//
+// It turns clicks into sentences ("Use key with door"), walks the player to
+// what a sentence is about and runs the object's handler (or the game's
+// default reply), keeps the sentence line on what is under the pointer,
+// shows the inventory and offers dialogue lines. Where things are and what
+// they say comes from the game: game.sch (constants) and the hooks it gives
+// (see maniac.sch).
+
+#include <scummVars6.s>
+#include "game.sch"
+
+room Lib {
+
+    // Give the script `scr` for a hook (HOOK_*, see maniac.sch). Before
+    // start().
+    script hook(int which, int scr) {
+        unless(hooks) dimInt(hooks, NUM_HOOKS);
+        hooks[which] = scr;
+    }
+
+    // Called by the game's main script once the actors exist.
+    script start() {
+        unless(hooks) dimInt(hooks, NUM_HOOKS);
+        VAR_VERB_SCRIPT = inputHandler;
+        VAR_SENTENCE_SCRIPT = sentenceHandler;
+        VAR_INVENTORY_SCRIPT = refreshInventory;
+        VAR_CUTSCENE_START_SCRIPT = cutsceneStart;
+        VAR_CUTSCENE_END_SCRIPT = cutsceneEnd;
+        VAR_PRE_ENTRY_SCRIPT = enterRoom;
+        fadeR = 255;
+        fadeG = 255;
+        fadeB = 255;
+
+        egoPrintBegin();
+        egoPrintOverhead();
+        actorPrintEnd();
+
+        dimInt(choiceIds, MAX_CHOICES);
+        libMode = MODE_PLAY;
+        sntcVerb = WalkTo;
+        defaultInterface();
+        if(hooks[HOOK_SETUP_INTERFACE]) startScript0(hooks[HOOK_SETUP_INTERFACE], []);
+        showInterface(1);
+        startScript(0, watchPointer, []);
+        cursorOn();
+        userPutOn();
+    }
+
+    // -- the interface -----------------------------------------------------
+
+    // The interface's own verbs, before the game's HOOK_SETUP_INTERFACE adds
+    // its verbs and may place these elsewhere: Walk to, with no button, and
+    // the sentence line and the dialogue lines with their arrows below the
+    // room view; the inventory's slots and arrows, not shown until placed.
+    script defaultInterface() {
+        int i;
+        setCurrentVerb(WalkTo);
+        initVerb();
+        setVerbName("Walk to");
+        setCurrentVerb(SentenceLine);
+        initVerb();
+        setVerbXY(8, VIEW_HEIGHT + 2);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(VERB_COLOR);
+        for(i = 0 ; i < CHOICE_LINES ; i++) {
+            setCurrentVerb(Choice0 + i);
+            initVerb();
+            setVerbXY(8, VIEW_HEIGHT + 2 + 11 * i);
+            setVerbColor(VERB_COLOR);
+            setVerbHiColor(RIGHT_COLOR);
+        }
+        for(i = 0 ; i < INV_SLOTS ; i++) {
+            setCurrentVerb(InvSlot0 + i);
+            initVerb();
+        }
+        setCurrentVerb(InvUp);
+        initVerb();
+        setCurrentVerb(InvDown);
+        initVerb();
+        // The arrows that scroll the dialogue lines, left of the first and
+        // the last.
+        setCurrentVerb(ChoiceUp);
+        initVerb();
+        setVerbName("^");
+        setVerbXY(0, VIEW_HEIGHT + 2);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+        setCurrentVerb(ChoiceDown);
+        initVerb();
+        setVerbName("v");
+        setVerbXY(0, VIEW_HEIGHT + 2 + 11 * (CHOICE_LINES - 1));
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+        setCurrentVerb(ChoiceAway);
+        initVerb();
+    }
+
+    script showInterface(int show) {
+        int vrb;
+        for(vrb = FIRST_BUTTON ; vrb <= LAST_ACTION ; vrb++) {
+            setCurrentVerb(vrb);
+            if(show) setVerbOn();
+            else setVerbOff();
+            redrawVerb();
+        }
+        if(show) {
+            showSentence();
+            refreshInventory(0);
+        } else {
+            setCurrentVerb(SentenceLine);
+            setVerbOff();
+            redrawVerb();
+            for(vrb = InvSlot0 ; vrb < InvSlot0 + INV_SLOTS ; vrb++) {
+                setCurrentVerb(vrb);
+                setVerbOff();
+                redrawVerb();
+            }
+            setCurrentVerb(InvUp);
+            setVerbOff();
+            redrawVerb();
+            setCurrentVerb(InvDown);
+            setVerbOff();
+            redrawVerb();
+        }
+    }
+
+    // Redraw the sentence line: "Look at the door", "Use key with door".
+    // "Walk to" with nothing under the pointer says nothing a click on the
+    // floor doesn't, so then the line stays blank.
+    script showSentence() {
+        if(libMode != MODE_PLAY) return;
+        if(sntcPrep) showRightVerb(0);
+        else showRightVerb(hoverObj);
+        setCurrentVerb(SentenceLine);
+        if(sntcPrep) {
+            sntcObjB = hoverObj;
+            if(sntcObjB == sntcObjA) sntcObjB = 0;
+            setVerbName("%v{sntcVerb} %n{sntcObjA} %v{sntcPrep} %n{sntcObjB}");
+            setVerbOn();
+        } else {
+            sntcObjA = hoverObj;
+            setVerbName("%v{sntcVerb} %n{sntcObjA}");
+            if(sntcObjA || sntcVerb != WalkTo)
+                setVerbOn();
+            else
+                setVerbOff();
+        }
+        redrawVerb();
+    }
+
+    script resetSentence() {
+        sntcVerb = WalkTo;
+        sntcPrep = 0;
+        sntcObjB = 0;
+        showSentence();
+    }
+
+    // What is under the pointer: an object in the room, an actor other than
+    // the player, or an item in the inventory.
+    script watchPointer() {
+        int obj, vrb;
+        while(1) {
+            obj = 0;
+            if(libMode == MODE_PLAY) {
+                obj = getObjectAt(VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+                unless(obj) {
+                    obj = getActorAt(VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+                    if(obj == VAR_EGO) obj = 0;
+                }
+                unless(obj) {
+                    vrb = getVerbAt(VAR_MOUSE_X, VAR_MOUSE_Y);
+                    if(vrb >= InvSlot0 && vrb < InvSlot0 + INV_SLOTS)
+                        obj = findInventory(VAR_EGO, vrb - InvSlot0 + 1 + invOffset);
+                }
+            }
+            if(obj != hoverObj) {
+                hoverObj = obj;
+                showSentence();
+            }
+            breakScript();
+        }
+    }
+
+    // Show in the highlight colour the verb a right click on `obj` would use
+    // (none for 0, or while a two-object sentence waits for its second),
+    // and the one shown before in its own colour again. Only verbs with a
+    // button show; they are redrawn only while the interface is up.
+    script showRightVerb(int obj) {
+        int vrb;
+        vrb = 0;
+        if(obj) {
+            rightVerb(obj);
+            vrb = libResult;
+            if(vrb < FIRST_BUTTON) vrb = 0;
+        }
+        if(vrb == rightShown) return;
+        if(rightShown) {
+            setCurrentVerb(rightShown);
+            setVerbColor(VERB_COLOR);
+            if(libMode == MODE_PLAY) redrawVerb();
+        }
+        rightShown = vrb;
+        if(vrb) {
+            setCurrentVerb(vrb);
+            setVerbColor(RIGHT_COLOR);
+            redrawVerb();
+        }
+    }
+
+    // -- the inventory -------------------------------------------------------
+
+    // Also the engine's inventory script: it runs whenever the player gains
+    // or loses an item.
+    script refreshInventory(int obj) {
+        int i, count, last;
+        if(INV_SLOTS == 0) return;
+        if(libMode != MODE_PLAY || theEnd) return;
+        count = getInventoryCount(VAR_EGO);
+        // Keep the shown rows within what there is.
+        last = count - INV_SLOTS;
+        if(last < 0) last = 0;
+        last = (last + INV_COLUMNS - 1) / INV_COLUMNS * INV_COLUMNS;
+        if(invOffset > last) invOffset = last;
+        for(i = 0 ; i < INV_SLOTS ; i++) {
+            setCurrentVerb(InvSlot0 + i);
+            if(i + invOffset < count) {
+                setVerbObject(findInventory(VAR_EGO, i + 1 + invOffset), ITEMS_ROOM);
+                setVerbOn();
+            } else
+                setVerbOff();
+            redrawVerb();
+        }
+        setCurrentVerb(InvUp);
+        if(invOffset > 0) setVerbOn();
+        else setVerbOff();
+        redrawVerb();
+        setCurrentVerb(InvDown);
+        if(invOffset + INV_SLOTS < count) setVerbOn();
+        else setVerbOff();
+        redrawVerb();
+    }
+
+    // -- clicks ---------------------------------------------------------------
+
+    // A click on an object, an actor or an item: start or finish a sentence.
+    script clickObject(int obj) {
+        if(sntcPrep) {
+            if(obj == sntcObjA) return;
+            doSentence(sntcVerb, sntcObjA, 0, obj);
+            resetSentence();
+            return;
+        }
+        if(getObjectOwner(obj) == VAR_EGO && obj > LIB_ACTORS) {
+            prepOf(sntcVerb);
+            if(libResult) {
+                libResult = 1;
+                if(hooks[HOOK_NEEDS_TARGET]) startScript0(hooks[HOOK_NEEDS_TARGET], [ sntcVerb, obj ]);
+                if(libResult) {
+                    sntcObjA = obj;
+                    prepOf(sntcVerb);
+                    sntcPrep = libResult;
+                    showSentence();
+                    return;
+                }
+            }
+        }
+        doSentence(sntcVerb, obj, 0, 0);
+        resetSentence();
+    }
+
+    // libResult = the hidden preposition verb of `vrb` (HOOK_PREP_OF).
+    script prepOf(int vrb) {
+        libResult = 0;
+        if(hooks[HOOK_PREP_OF]) startScript0(hooks[HOOK_PREP_OF], [ vrb ]);
+    }
+
+    // libResult = the verb a right click on `obj` uses (HOOK_RIGHT_VERB).
+    script rightVerb(int obj) {
+        libResult = WalkTo;
+        if(hooks[HOOK_RIGHT_VERB]) startScript0(hooks[HOOK_RIGHT_VERB], [ obj ]);
+    }
+
+    // A right click on a thing: the verb the game gives it for that
+    // (rightVerb), in place of whatever sentence was being made.
+    script rightClick(int obj) {
+        rightVerb(obj);
+        sntcVerb = libResult;
+        sntcPrep = 0;
+        sntcObjB = 0;
+        stopSentence();
+        clickObject(obj);
+    }
+
+    // Called by the engine for every click: area 1 is a verb (cmd is its
+    // number, also when its key was pressed), area 2 the room, area 4 a
+    // key; btn is 1 for the left button (and keys), 2 for the right. A
+    // right click on a thing uses its right-click verb (rightClick); on
+    // anything else it does what the left button does.
+    script inputHandler(int area, int cmd, int btn) {
+        int obj;
+        if(libMode == MODE_OVER) return;
+        if(libMode == MODE_DIALOGUE) {
+            if(area != 1) return;
+            if(cmd >= Choice0 && cmd < Choice0 + CHOICE_LINES && cmd - Choice0 < numChoices - choiceOffset) {
+                chosenLine = choiceIds[cmd - Choice0];
+                choiceOffset = 0;
+            } else if(cmd == ChoiceUp && choiceOffset > 0) {
+                choiceOffset--;
+                chosenLine = -1;        // offer the lines again, one further back
+            } else if(cmd == ChoiceDown && choiceOffset + CHOICE_LINES < numChoices) {
+                choiceOffset++;
+                chosenLine = -1;
+            }
+            return;
+        }
+        if(area == 1) {
+            if(cmd >= WalkTo && cmd <= LAST_ACTION) {
+                sntcVerb = cmd;
+                sntcPrep = 0;
+                sntcObjB = 0;
+                showSentence();
+                return;
+            }
+            if(cmd == InvUp || cmd == InvDown) {
+                if(cmd == InvUp) invOffset -= INV_COLUMNS;
+                else invOffset += INV_COLUMNS;
+                if(invOffset < 0) invOffset = 0;
+                refreshInventory(0);
+                return;
+            }
+            if(cmd >= InvSlot0 && cmd < InvSlot0 + INV_SLOTS) {
+                obj = findInventory(VAR_EGO, cmd - InvSlot0 + 1 + invOffset);
+                unless(obj) return;
+                if(btn == 2) {
+                    rightClick(obj);
+                    return;
+                }
+                if(sntcVerb == WalkTo && !sntcPrep) {
+                    if(INV_VERB == 0) return;
+                    sntcVerb = INV_VERB;
+                }
+                stopSentence();
+                clickObject(obj);
+            }
+            return;
+        }
+        if(area != 2) return;
+        stopSentence();
+        obj = getObjectAt(VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+        unless(obj) {
+            obj = getActorAt(VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+            if(obj == VAR_EGO) obj = 0;
+        }
+        if(obj) {
+            if(btn == 2) rightClick(obj);
+            else clickObject(obj);
+            return;
+        }
+        resetSentence();
+        walkActorTo(VAR_EGO, VAR_VIRT_MOUSE_X, VAR_VIRT_MOUSE_Y);
+    }
+
+    // Runs a sentence queued by doSentence: walk to what it is about (unless
+    // the player carries it), then run its handler or the default reply.
+    script sentenceHandler(int vrb, int objA, int objB) {
+        int target;
+        target = objA;
+        if(objB && getObjectOwner(objA) == VAR_EGO) target = objB;
+        if(target <= LIB_ACTORS || getObjectOwner(target) != VAR_EGO) {
+            walkActorToObj(VAR_EGO, target, 0);
+            waitForActor(VAR_EGO);
+            if(target <= LIB_ACTORS) actorFace(VAR_EGO, target);
+        }
+        if(objA <= LIB_ACTORS) {
+            libResult = 0;
+            if(hooks[HOOK_ACTOR_HANDLES]) startScript0(hooks[HOOK_ACTOR_HANDLES], [ vrb, objA ]);
+            if(libResult) {
+                if(hooks[HOOK_ACTOR_VERB]) startScript0(hooks[HOOK_ACTOR_VERB], [ vrb, objA, objB ]);
+                return;
+            }
+        } else if(getObjectVerbEntrypoint(objA, vrb)) {
+            startObject(2, objA, vrb, [ vrb, objA, objB ]);
+            return;
+        }
+        if(vrb != WalkTo && hooks[HOOK_DEFAULT_REPLY])
+            startScript0(hooks[HOOK_DEFAULT_REPLY], [ vrb, objA, objB ]);
+    }
+
+    script cutsceneStart(int type) {
+        cursorOff();
+        userPutOff();
+    }
+
+    script cutsceneEnd(int type) {
+        cursorOn();
+        userPutOn();
+    }
+
+    // -- dialogue ---------------------------------------------------------------
+    // The game's dialogue scripts call beginDialogue, then for each line
+    // they offer: offer(id) and setVerbName("the line"); then showChoices,
+    // and wait while chosenLine is 0. A node may offer more lines than the
+    // interface shows (CHOICE_LINES): those from choiceOffset on show, and
+    // arrows scroll them a line at a time; a click on one sets chosenLine
+    // to -1, and the dialogue script offers its lines again.
+
+    script beginDialogue() {
+        showRightVerb(0);
+        showInterface(0);
+        libMode = MODE_DIALOGUE;
+        hoverObj = 0;
+        choiceOffset = 0;
+    }
+
+    script offer(int id) {
+        int slot;
+        slot = numChoices - choiceOffset;
+        numChoices++;
+        if(slot < 0 || slot >= CHOICE_LINES) {
+            setCurrentVerb(ChoiceAway);
+            return;
+        }
+        choiceIds[slot] = id;
+        setCurrentVerb(Choice0 + slot);
+    }
+
+    script showChoices() {
+        int i, last;
+        chosenLine = 0;
+        // Fewer lines than before (one said once, say): scroll back as far
+        // as the last ones fill the lines, and have them offered again.
+        last = numChoices - CHOICE_LINES;
+        if(last < 0) last = 0;
+        if(choiceOffset > last) {
+            choiceOffset = last;
+            chosenLine = -1;
+            return;
+        }
+        for(i = 0 ; i < CHOICE_LINES ; i++) {
+            setCurrentVerb(Choice0 + i);
+            if(i < numChoices - choiceOffset) setVerbOn();
+            else setVerbOff();
+            redrawVerb();
+        }
+        setCurrentVerb(ChoiceUp);
+        if(choiceOffset > 0) setVerbOn();
+        else setVerbOff();
+        redrawVerb();
+        setCurrentVerb(ChoiceDown);
+        if(choiceOffset < last) setVerbOn();
+        else setVerbOff();
+        redrawVerb();
+    }
+
+    // Put the offered lines away (after one was picked).
+    script hideChoices() {
+        int i;
+        for(i = 0 ; i < CHOICE_LINES ; i++) {
+            setCurrentVerb(Choice0 + i);
+            setVerbOff();
+            redrawVerb();
+        }
+        setCurrentVerb(ChoiceUp);
+        setVerbOff();
+        redrawVerb();
+        setCurrentVerb(ChoiceDown);
+        setVerbOff();
+        redrawVerb();
+        numChoices = 0;
+    }
+
+    // The dialogue script ends with input off: the script that started it
+    // (Story's talk code) turns it on when it goes on, the next frame or
+    // later, so no click slips in before what follows the dialogue.
+    script endDialogue() {
+        hideChoices();
+        libMode = MODE_PLAY;
+        resetSentence();
+        showInterface(1);
+        userPutOff();
+    }
+
+    // -- the camera ---------------------------------------------------------------
+    // Only rooms wider than the screen scroll: the camera's centre stays
+    // half a screen in from the room's edges. The room scrolls by single
+    // pixels (the engine, patched for ScummC games): following an actor, at
+    // their pace; panning, at the speed the story asks for.
+
+    // The camera on `act` at once, following them from there: rooms wider
+    // than the screen start so (their entry script calls this for the
+    // player).
+    script cameraOn(int act) {
+        if(getActorRoom(act) != VAR_ROOM) return;
+        setCameraAt(getObjectX(act));
+        cameraFollowActor(act);
+    }
+
+    // Scroll the camera to x (room coordinates), `speed` pixels a frame
+    // (1-8), and return once it stops (callers wait while this runs). It
+    // follows nobody from then on. The engine pans up to 8 pixels a frame;
+    // so the place it pans to moves on `speed` pixels a frame, and the
+    // camera keeps up with it.
+    script panTo(int x, int speed) {
+        int at, last;
+        if(x < VAR_CAMERA_MIN_X) x = VAR_CAMERA_MIN_X;
+        if(x > VAR_CAMERA_MAX_X) x = VAR_CAMERA_MAX_X;
+        at = VAR_CAMERA_POS_X;
+        while(speed < 8 && at != x) {
+            if(at < x) {
+                at += speed;
+                if(at > x) at = x;
+            } else {
+                at -= speed;
+                if(at < x) at = x;
+            }
+            panCameraTo(at);
+            breakScript();
+        }
+        panCameraTo(x);
+        do {
+            last = VAR_CAMERA_POS_X;
+            breakScript();
+        } while(VAR_CAMERA_POS_X != last);
+    }
+
+    // Scroll back to `act`, `speed` pixels a frame, then follow them
+    // (callers wait while this runs).
+    script follow(int act, int speed) {
+        if(getActorRoom(act) != VAR_ROOM) return;
+        panTo(getObjectX(act), speed);
+        do breakScript() while(isScriptRunning(panTo));
+        cameraFollowActor(act);
+    }
+
+    // Where panTo(x, ...) leaves the camera, at once: at x (within the
+    // room's edges), following nobody. For skipped cutscenes.
+    script cameraAt(int x) {
+        if(x < VAR_CAMERA_MIN_X) x = VAR_CAMERA_MIN_X;
+        if(x > VAR_CAMERA_MAX_X) x = VAR_CAMERA_MAX_X;
+        setCameraAt(x);
+        panCameraTo(x);
+    }
+
+    // -- skipped cutscenes ------------------------------------------------------------
+
+    // Put `act` where walking to the actor `target` leaves them: beside
+    // them, on the side `act` comes from, as far off as the engine walks
+    // (o6_walkActorToObj: one and a half times target's width, scaled).
+    script besideActor(int act, int target) {
+        int x, dist;
+        if(getActorRoom(act) != VAR_ROOM || getActorRoom(target) != VAR_ROOM) return;
+        dist = getActorXScale(target) * getActorWidth(target) / 255;
+        dist += dist / 2;
+        x = getObjectX(target);
+        if(x < getObjectX(act)) x += dist;
+        else x -= dist;
+        putActorAt(act, x, getObjectY(target), VAR_ROOM);
+    }
+
+    // -- fades ---------------------------------------------------------------------
+    // The screen's brightness, by channel: 255 is full, 0 black. Fades scale
+    // all 256 colours of the room's palette, so the interface and text fade
+    // with the room. The level belongs to the game, not to a room: entering a
+    // room brings its palette at full, so enterRoom applies the level again
+    // before the room is first shown.
+
+    // Show the palette at the level fadeR, fadeG, fadeB.
+    script applyFade() {
+        // The engine caps faded colours at 252 (SCUMM v6): at full, the
+        // room's own palette instead, exactly.
+        if(fadeR == 255 && fadeG == 255 && fadeB == 255)
+            setRoomPalette(0);
+        else
+            setRoomRGBIntensity(fadeR, fadeG, fadeB, 0, 255);
+    }
+
+    // Go from the level now to r, g, b in `frames` steps, one a frame (at
+    // once for 0; nothing to do when already there); callers wait while
+    // this runs.
+    script fade(int r, int g, int b, int frames) {
+        int r0, g0, b0, i;
+        if(fadeR == r && fadeG == g && fadeB == b) return;
+        r0 = fadeR;
+        g0 = fadeG;
+        b0 = fadeB;
+        for(i = 1 ; i < frames ; i++) {
+            fadeR = r0 + (r - r0) * i / frames;
+            fadeG = g0 + (g - g0) * i / frames;
+            fadeB = b0 + (b - b0) * i / frames;
+            applyFade();
+            breakScript();
+        }
+        fadeR = r;
+        fadeG = g;
+        fadeB = b;
+        applyFade();
+    }
+
+    // The engine's entry script, run on entering any room before the room's
+    // own: the level the game is at; and input back on for a player who left
+    // the room before through a transition that kept it on screen (the
+    // story's go_to took it away for the frame the room was drawn without
+    // them).
+    script enterRoom() {
+        if(leavingRoom) {
+            leavingRoom = 0;
+            userPutOn();
+        }
+        unless(fadeR == 255 && fadeG == 255 && fadeB == 255)
+            applyFade();
+    }
+
+    // -- the end ------------------------------------------------------------------
+
+    // The game is over: the interface goes away and clicks do nothing more
+    // (the game still counts as waiting for the player, who can only quit).
+    script endGame() {
+        showRightVerb(0);
+        theEnd = 1;
+        hideChoices();
+        showInterface(0);
+        libMode = MODE_OVER;
+    }
+}

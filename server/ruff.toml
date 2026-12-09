@@ -3,7 +3,7 @@
 # runs it. Lint only: formatting is left as written.
 line-length = 120
 target-version = "py313"
-extend-include = ["tests/fixtures/*/assets.py"]
+extend-include = ["tests/*/fixtures/*/assets.py"]
 
 [lint]
 # pyflakes (F), pycodestyle errors and warnings (E, W), import order (I),

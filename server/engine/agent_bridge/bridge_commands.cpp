@@ -252,24 +252,6 @@ void AgentBridge::cmdStep(const BridgeArgs &a) {
 	_pending = kPendingStep;
 }
 
-void AgentBridge::cmdIdleSource(const BridgeArgs &a) {
-	if (a.str(0) == "convention") {
-		_idleVar = -1;
-	} else {
-		if (!a.has(1)) {
-			replyError("idle_source: " + a.str(0) + " needs the variable's number N");
-			return;
-		}
-		const bool bit = a.str(0) == "bitvar";
-		if (!(bit ? checkBitVar(a.num(1)) : checkVar(a.num(1))))
-			return;
-		_idleVar = a.num(1);
-		_idleVarIsBit = bit;
-	}
-	JsonWriter w;
-	reply(w.beginObject().field("idle_source", idleSource()).endObject());
-}
-
 void AgentBridge::cmdWaitIdle(const BridgeArgs &a) {
 	_budget = MAX(a.num(0, 600), 0);
 	_idleStreak = 0;

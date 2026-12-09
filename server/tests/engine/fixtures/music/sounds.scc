@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The tunes, from the MIDI files assets.py writes.
+
+#include <scummVars6.s>
+#include "game.sch"
+
+room Sounds {
+    sound shed_theme = "shed_theme.soun";
+    sound garden_theme = "garden_theme.soun";
+}

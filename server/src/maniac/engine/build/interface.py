@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""The interface's configuration: game.sch, the header in which every game the
+engine builds declares itself to the interface (lib/maniac.sch and
+lib/maniac.scc; docs/engine.md, The interface).
+
+game.sch includes the interface's header, defines the constants the interface
+reads, then declares the game's own verbs, actors, variables and rooms. A
+constant a game leaves out keeps its default: a game with no buttons, no
+inventory and the whole screen for the room.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+FILE = "game.sch"
+
+# What the interface reads from game.sch, with its default.
+CONSTANTS = {
+    "LAST_ACTION": 1,       # the last action verb: the game's verbs are 2..LAST_ACTION (1 is Walk to)
+    "FIRST_BUTTON": 2,      # the first verb with a button (1 when Walk to has one)
+    "INV_SLOTS": 0,         # inventory slots shown (0: no inventory)
+    "INV_COLUMNS": 1,       # how many of them side by side
+    "CHOICE_LINES": 4,      # dialogue lines shown at once (at most 8)
+    "INV_VERB": 0,          # the verb a click on an item uses while none is picked (0: none)
+    "VIEW_HEIGHT": 200,     # the height of the room view; the interface is drawn below it
+    "VERB_COLOR": 7,        # a verb button's colour
+    "RIGHT_COLOR": 15,      # the colour of the verb a right click would use
+    "ITEMS_ROOM": 0,        # the room holding the items the player can carry (0: none)
+}
+
+
+class InterfaceError(ValueError):
+    pass
+
+
+def header(declarations: list[str] | str = "", comment: str = "", **constants: int | str) -> str:
+    """game.sch's text: the interface's constants (defaults for those not
+    given), then the game's `declarations` (ScummC)."""
+    unknown = sorted(set(constants) - set(CONSTANTS))
+    if unknown:
+        raise InterfaceError(f"the interface reads no {', '.join(unknown)} (it reads {', '.join(CONSTANTS)})")
+    if isinstance(declarations, str):
+        declarations = declarations.splitlines()
+    lines = ["// SPDX-License-Identifier: GPL-3.0-or-later"]
+    if comment:
+        lines += [f"// {c}" if c else "//" for c in comment.splitlines()]
+    lines += ["", '#include "maniac.sch"', ""]
+    lines += [f"#define {name} {constants.get(name, default)}" for name, default in CONSTANTS.items()]
+    return "\n".join(lines + [""] + list(declarations)) + "\n"
+
+
+def write_header(game_dir: str | Path, declarations: list[str] | str = "", comment: str = "",
+                 **constants: int | str) -> Path:
+    """Write game.sch into `game_dir` (see header)."""
+    path = Path(game_dir) / FILE
+    path.write_text(header(declarations, comment, **constants))
+    return path

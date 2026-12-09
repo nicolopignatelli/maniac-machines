@@ -36,7 +36,7 @@ die()  { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
 # --- Platform -------------------------------------------------------------------
 # deps.lock names the platform of inputs that are binaries (Python, wheels,
-# CMake); sources are for "any". tests/unit/test_repository.py checks that
+# CMake); sources are for "any". tests/repository/test_repository.py checks that
 # each binary input has an entry for every platform listed here.
 PLATFORMS=(macos-arm64 linux-x86_64 linux-aarch64)
 case "$(uname -s)-$(uname -m)" in
@@ -324,7 +324,7 @@ step_python() {
 	ln -sf ../opt/python/bin/ruff "$PREFIX/bin/ruff"
 }
 
-# Fonts games can render charsets from (see docs/making-games.md), each next
+# Fonts games can render charsets from (see docs/stash/making-games.md), each next
 # to its license. Installed as toolchain/share/maniac/fonts/NAME.ttf.
 FONTS=(press-start-2p)
 step_fonts() {

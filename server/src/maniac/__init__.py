@@ -1,39 +1,39 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""maniac: the Studio's server. The SDK games are written with, the build that
-compiles them, the runtime that drives the engine, and tools/maniac.
+"""maniac: the Studio's server.
 
-The package has layers, one subpackage each; a module imports only from its
-own layer and the layers it builds on (tests/unit/test_repository.py checks
-this):
+    engine/        builds games into SCUMM v6 data and runs them, game-agnostic:
+                   a game is ScummC on the interface every game runs on, plus
+                   resources (docs/engine.md)
+      resources/   SCUMM's own formats, and tools to make them from code
+      build/       a game's sources and resources to game data, on the
+                   interface (lib/); the files a build leaves beside the data
+      runtime/     sessions, the bridge client, names, the driver, `look`,
+                   saves, playtests
+    stash/         what describes or reasons about a game (the story, scenes,
+                   voices, the solver) and the compiler of a game directory into
+                   the engine's build input, kept working until the Studio's
+                   domains take it over
+    toolchain.py   where the vendored tools are: the engine's and the Studio's
+                   utilities (eSpeak NG)
+    __main__.py    the command line (tools/maniac)
 
-    __main__   the command line (tools/maniac)     uses any layer
-    check      replay                              compares a running game with the solver's model
-    runtime    session bridge game driver          runs and observes a game
-               playtest summary saves
-    build      pipeline storyc solve, lib/         compiles a game's sources, checks it can be finished
-    sdk        assets charset music scene sound    what games' assets.py and story.py import
-               story voice
-    base       toolchain symbols settings lines    paths; the formats a build leaves beside the data
-
-The SDK and the runtime don't know about each other or about building: an
-asset script never starts an engine, and a playtest never draws an asset.
-Only the check layer joins a running game to what the build knows.
-
-Games depend on four things only: `maniac.sdk.assets` (their assets.py
-imports nothing else from maniac), `maniac.sdk.story` (what their story.py
-imports), the playtest language (maniac.runtime.playtest) and the
-`tools/maniac` command line. Everything else is internal to the server.
+Each part imports only from itself and the parts USES gives it
+(tests/repository/test_repository.py checks this): the engine never imports the
+stash, and nothing in the engine runs eSpeak NG.
 """
 
-# Which layers each layer may import from; __main__ is the command line.
+# Which parts each part may import from.
 USES = {
-    "__main__": {"check", "runtime", "build", "sdk", "base"},
-    "check": {"check", "runtime", "build", "sdk", "base"},
-    "runtime": {"runtime", "base"},
-    "build": {"build", "sdk", "base"},
-    "sdk": {"sdk", "base"},
-    "base": {"base"},
+    "toolchain": {"toolchain"},
+    "engine.resources": {"engine.resources", "toolchain"},
+    "engine.build": {"engine.build", "engine.resources", "toolchain"},
+    "engine.runtime": {"engine.runtime", "engine.build", "toolchain"},
+    "stash": {"stash", "engine.resources", "engine.build", "engine.runtime", "toolchain"},
+    "__main__": {"__main__", "stash", "engine.resources", "engine.build", "engine.runtime", "toolchain"},
 }
-LAYERS = tuple(layer for layer in USES if layer != "__main__")
-# The only modules games import: asset scripts maniac.sdk.assets, stories maniac.sdk.story.
-GAME_API = ("maniac.sdk.assets", "maniac.sdk.story")
+# What games may import: the engine's resources, and what a build reads
+# beside a game's sources (the interface's header, the game's settings, its
+# voices' names); games written the stash's way also the story and scenes.
+ENGINE_GAME_API = ("maniac.engine.resources", "maniac.engine.build.interface", "maniac.engine.build.settings",
+                   "maniac.engine.build.lines")
+STASH_GAME_API = ENGINE_GAME_API + ("maniac.stash.story", "maniac.stash.scene")

@@ -1,0 +1,52 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Voices: lines spoken from recordings, named by lines.json, and the
+# speaker's mouth moving with the recording, frame by frame.
+# Run alone: tools/test voices
+
+wait_idle 300
+
+# The player's lines are spoken.
+click_verb LookAt
+click_object sign
+wait_until 100 voice line sign
+expect voice source recording
+expect voice actor_symbol hero
+wait_idle 1000
+expect said "Keep off the grass."
+expect voiced "Keep off the grass."
+
+# So are the gardener's. "Here." (assets.py) is two syllables of 0.3 s,
+# 0.2 s apart, so his mouth is open for ticks 0-18 and 30-48 (1/60 s; a
+# frame is 2 ticks). On frame N of the voice, the clock says 2 * (N - 1).
+click_verb TalkTo
+click_object gardener
+wait_until 300 voice line roses
+expect voice source recording
+expect voice actor_symbol gardener
+wait_until 300 voice line here
+expect voice source recording
+expect voice actor_symbol gardener
+expect voice frames 1
+expect actor gardener anim talkStart        # open as the line starts
+step 8
+expect voice frames 9
+expect actor gardener anim talkStart        # tick 16
+step 1
+expect actor gardener anim talkStop         # tick 18: closed between the syllables
+expect actor gardener drawn.visible > 0
+step 5
+expect actor gardener anim talkStop         # tick 28
+step 1
+expect actor gardener anim talkStart        # tick 30: the second syllable
+expect audio peak > 0
+step 8
+expect actor gardener anim talkStart        # tick 46
+wait_until 4 voice none                     # 0.8 s: the recording ends
+expect actor gardener anim talkStart        # the engine sees it on its next frame
+step 1
+expect actor gardener anim talkStop
+expect game flags.talking true              # its text stays a little longer
+wait_idle 1000
+expect voiced "Hello."
+expect voiced "Mind the roses!"
+expect voiced "Here."

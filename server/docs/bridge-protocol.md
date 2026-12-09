@@ -22,7 +22,7 @@ and writes `gfx_mode=surfacesdl` and `vsync=false` to the session's ScummVM conf
 * Engine answers each command with exactly one JSON line:
   `{"ok":true,"frame":N,...}` or `{"ok":false,"frame":N,"error":"..."}`.
 * Unsolicited notifications carry an `"event"` key:
-  * `{"event":"hello","protocol":9,"game":"scummc6","mode":"stepped","frame":0}` on connect.
+  * `{"event":"hello","protocol":10,"game":"scummc6","mode":"stepped","frame":0}` on connect.
     The server refuses an engine that speaks another protocol version.
   * `{"event":"fatal","frame":N,"error":"..."}` when the engine hits a
     script/engine error (the process then exits); a command that was waiting
@@ -76,7 +76,6 @@ arguments before running a command, and a reply's error says what was wrong.
 | `quit` |  | Ends the game. |
 | `mode stepped\|realtime` | `mode` | Stepped: the game only advances on step and wait_idle. Realtime: it runs at normal speed. |
 | `step [N]` |  | Runs N frames (default 1), replies after the last one. |
-| `idle_source convention\|var\|bitvar [N]` | `idle_source` | What says the game waits for the player: the convention, or game variable (or bit variable) N being nonzero. `tools/maniac` sets it when it connects (see [Idle](#idle)). |
 | `wait_idle [MAX]` | `idle` | Runs frames until the game waits for the player (see [Idle](#idle)) for 2 consecutive frames, or MAX frames pass (default 600; `idle:false`). |
 | `state` | `mode room ego screen camera mouse flags actors objects verbs inventory text sounds music_driver voice cycles transitions` | Full snapshot. |
 | `actors` | `actors` | Subset of `state`. |
@@ -157,19 +156,13 @@ arguments before running a command, and a reply's error says what was wrong.
 ### Idle
 
 `wait_idle`, the `idle` flag and playtests' `expect idle` ask whether the
-game waits for the player. The engine has no such notion, so by default the
-bridge goes by a convention of how games are scripted: no cutscene runs,
+game waits for the player. The engine has no such notion, so the bridge
+goes by how the interface every game runs on is scripted: no cutscene runs,
 input is enabled (`userPutOn()`), nobody talks, no sentence is pending and
-the player's actor stands still. A game that waits for the player in other
-ways (input left on during a dialogue, say) can say so itself: declare a
-variable or bit variable named `awaitingPlayer` and keep it nonzero exactly
-while the game waits for the player. When `tools/maniac` connects to a game
-that declares it, it tells the bridge (`idle_source`), and then only that
-variable counts. Either way, the game is not idle while injected input is
-still queued, nor while the camera moves (a frame moved it): clicks in room
-coordinates (`click_room`, `click_object`) become screen points when they
-are queued, so the room must hold still under them. `state` reports which
-applies as `flags.idle_source`.
+the player's actor stands still. Nor is the game idle while injected input
+is still queued, nor while the camera moves (a frame moved it): clicks in
+room coordinates (`click_room`, `click_object`) become screen points when
+they are queued, so the room must hold still under them.
 
 ### What is on screen
 
@@ -301,7 +294,7 @@ device), which `maniac start` does for stepped sessions. After each frame
 it mixes as many samples as the frame lasts in game time (`VAR_TIMER_NEXT`
 ticks of 1/60 s). `audio` and `record` need it; `sounds` and the events
 work in any session. What plays the music is the game's choice (`Game(..., music=)`, which
-the build writes into `game.json`, see `maniac.base.settings`), or the session's
+the build writes into `game.json`, see `maniac.engine.build.settings`), or the session's
 (`maniac start --music adlib|gm`); `maniac start` writes it into the
 session's configuration:
 
@@ -318,7 +311,7 @@ session's configuration:
 
 #### Voices
 
-A voiced line (see [making-games.md](making-games.md#voices)) carries a
+A voiced line (see [stash/making-games.md](stash/making-games.md#voices)) carries a
 voice in its text: where the voice starts in the game's SOU file, which the
 engine plays on its speech channel as it shows the text. Text and voice both
 show: sessions run with subtitles on, so `said` reads every line.
@@ -346,7 +339,7 @@ show: sessions run with subtitles on, so `said` reads every line.
 
 `tools/maniac` wraps the protocol: `do` sends commands, `look` summarises
 the state, `play` replays a playtest. Its commands and options are described
-in [making-games.md](making-games.md#3-the-loop) (and by `tools/maniac
+in [stash/making-games.md](stash/making-games.md#3-the-loop) (and by `tools/maniac
 --help`).
 
 `screenshot` without a path saves to `runs/current/shots/NNNN.png`, upscaled 3x
@@ -419,7 +412,7 @@ expect verb 16 name "Examine plant"   # ...of a verb: here, a sentence line
 expect object door drawn true # ...or of an object
 expect pixel 40 120 layer background  # what is on screen at a point (screen coordinates)
 expect text colors.1 15       # text in the room view (colours ascending: 0, the outline, first)
-expect game flags.idle_source convention   # any field of the whole state
+expect game flags.userput 1               # any field of the whole state
 expect region 0 0 320 144 brightness.max < 8   # many pixels at once (screen coordinates)
 expect region 580 88 120 28 room layers.actor 0   # room coordinates, wherever the camera is
 approach gardener             # walk toward something off screen in a wide room, until it is on screen
@@ -472,11 +465,11 @@ screenshot
 * `choose`, `offered` and `not_offered` compare a verb's text as drawn,
   ignoring case and surrounding spaces; hidden verbs never count (dialogue
   lines put away keep their text). When no line shows the text and the
-  standard library's dialogue arrows (`ChoiceUp`, `ChoiceDown`) do, `choose`
+  interface's dialogue arrows (`ChoiceUp`, `ChoiceDown`) do, `choose`
   clicks them as a player would, back to the first line and then on, until
   one does.
 * `click_object ITEM` on a carried item that no inventory slot shows
-  scrolls the inventory with the standard library's arrows (`InvUp`,
+  scrolls the inventory with the interface's arrows (`InvUp`,
   `InvDown`) as a player would, until one does.
 
 `maniac play` exits 0 if all expectations hold, 1 on failure, 2 if the engine

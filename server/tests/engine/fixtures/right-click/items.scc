@@ -1,0 +1,53 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// What the player can carry: the room the interface's inventory shows
+// (ITEMS_ROOM in game.sch).
+
+#include <scummVars6.s>
+#include "game.sch"
+
+room Items {
+    object nail {
+        x = 0; y = 0;
+        name = "the nail";
+        states = { { 0, 0, "icon_nail.bmp" } };
+        state = 1;
+        verb(int vrb, int objA, int objB) {
+        case LookAt:
+            egoSay("Bent.");
+            waitForMessage();
+            return;
+        }
+    }
+
+    object note {
+        x = 0; y = 0;
+        name = "the note";
+        states = { { 0, 0, "icon_note.bmp" } };
+        state = 1;
+        verb(int vrb, int objA, int objB) {
+        case LookAt:
+            egoSay("Fix the robot's hat.");
+            waitForMessage();
+            return;
+        }
+    }
+
+    object wrench {
+        x = 0; y = 0;
+        name = "the wrench";
+        states = { { 0, 0, "icon_wrench.bmp" } };
+        state = 1;
+        verb(int vrb, int objA, int objB) {
+        case LookAt:
+            egoSay("Adjustable.");
+            waitForMessage();
+            return;
+        case Use:
+            if(objB == robot) {
+                actorSay(robot, "Tighter.");
+                waitForMessage();
+            }
+            return;
+        }
+    }
+}

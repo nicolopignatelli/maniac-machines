@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Scaling: a path back to a pond, where the player gets smaller the further
+// back they go. The path's walkbox has a scale (assets.py); the lawn's
+// doesn't.
+
+#include <scummVars6.s>
+#include "game.sch"
+
+verb LookAt @ 2;
+actor hero;
+
+room Lawn {
+    image = "lawn.bmp";
+    boxd = "lawn.box";
+    trans = 0;
+    chset font @ 1 = "text.char";
+    cost heroCostume = "hero.cost";
+
+    object pond {
+        x = 200; y = 84; w = 64; h = 16;
+        hs_x = -10; hs_y = 4;           // its hotspot, (190, 88), is on the path
+        dir = EAST;
+        name = "the pond";
+        verb(int vrb, int objA, int objB) {
+        case LookAt:
+            egoSay("The water ripples.");
+            waitForMessage();
+            return;
+        }
+    }
+
+    // The interface's hook: a Look at button.
+    script setupInterface() {
+        setCurrentVerb(LookAt);
+        initVerb();
+        setVerbName("Look at");
+        setVerbXY(8, 157);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+    }
+
+    script main(int bootParam) {
+        VAR_TIMER_NEXT = 2;     // 30 frames a second
+        setScreen(0, VIEW_HEIGHT);
+        initCharset(font);
+        setCurrentActor(hero);
+        initActor();
+        setActorCostume(heroCostume);
+        setActorName("you");
+        setActorTalkColor(15);
+        setActorWalkSpeed(4, 2);
+        VAR_EGO = hero;
+        Lib::hook(HOOK_SETUP_INTERFACE, setupInterface);
+        Lib::start();
+        putActorAt(hero, 60, 124, Lawn);
+        startRoom(Lawn);
+    }
+}

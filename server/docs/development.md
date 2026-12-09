@@ -3,14 +3,14 @@
 How to work on the server: its commands, its rules, how the toolchain is
 built and tested. Run every command from `server/`. The rules for the whole
 repository are in the [root AGENTS.md](../../AGENTS.md); making games is
-[making-games.md](making-games.md).
+[stash/making-games.md](stash/making-games.md).
 
 ## Commands
 
 ```sh
 tools/bootstrap                     # build toolchain/ from deps.lock (idempotent)
 tools/bootstrap --rebuild scummvm   # after editing engine/agent_bridge/
-tools/test [lint|unit|FIXTURE...]   # Ruff, unit tests, build and replay tests/fixtures/*
+tools/test [lint|unit|FIXTURE...]   # Ruff, unit tests, build and replay tests/{engine,stash}/fixtures/*
 tools/test --asan [FIXTURE...]      # fixtures on the engine built with AddressSanitizer
                                     # (tools/bootstrap --rebuild scummvm_asan first)
 tools/maniac build PATH             # compile a game (assets.py, story.py, char, cost, scc, sld)
@@ -49,42 +49,48 @@ tools/linux tools/bootstrap|tools/test   # the same on Linux, in Docker (own too
   listening to a recording, that is a gap: extend the bridge. Screenshots
   and recordings remain for judging the art.
 * **Game assets are generated from code** (`assets.py` using
-  `maniac.sdk.assets`) or shipped as files in the game directory; nothing is
+  `maniac.engine.resources.assets`) or shipped as files in the game directory; nothing is
   borrowed from example or test fixtures.
 * **Changes come with tests** ([tests/README.md](../tests/README.md#what-goes-where)):
   unit tests for logic and file formats, a fixture playtest for behaviour
   across the whole pipeline, in a small fixture of the feature's own rather
   than in Knock Knock or Greenhouse.
 
-## The package's layers
+## The package's parts
 
-`src/maniac/` is one package with a subpackage per layer, listed in its
-`__init__.py`: `base` (paths, the symbol table format), `sdk` (`assets`,
-`charset`, `scene`: what games' asset scripts use; `story`: what their
-story.py uses), `build` (`pipeline`, `storyc`, the story compiler, and
-`solve`), `runtime` (sessions, the bridge client, names, the driver,
-playtests, the `look` summary), `check` (the solver's model against the
-engine) and the command line, `__main__`. A module imports only from its own
-layer and the ones it builds on; the SDK and the runtime never import each
-other. Games depend only on `maniac.sdk.assets`, `maniac.sdk.story`, the
-playtest language and the `tools/maniac` command line, so everything else
-can change without breaking them. `tests/unit/test_repository.py` checks
-both; a new module goes into one of the layers' subpackages.
+`src/maniac/` has parts, listed in its `__init__.py` with what each may
+import:
 
-The story layer has three parts with one direction between them: the model
-(`sdk/story.py`, plain data; it knows nothing of ScummC beyond the names things
-compile to), the compiler (`build/storyc.py`, which reads the model and the
-scenes and writes ScummC) and the standard library (`build/lib/maniac.scc`, ScummC
-that runs in the game). The library never knows a game: what differs per
-game reaches it through `story.sch` constants and the `Story` room's hooks
-declared in `build/lib/maniac.sch`, which the compiler writes. Behaviour belongs
-in the library when every game shares it, in the compiler when it follows
-from the story.
+* `engine/`, game-agnostic ([engine.md](engine.md)): `resources/` (SCUMM's
+  formats), `build/` (a game's ScummC and resources to game data, on the
+  interface in `build/lib/`; the files a build leaves beside the data) and
+  `runtime/` (sessions, the bridge client, names, the driver, playtests,
+  the `look` summary). It never imports the stash, and it never runs eSpeak
+  NG, which is a Studio utility.
+* `stash/`: what describes or reasons about a game, kept working until the
+  Studio's domains take it over ([stash/making-games.md](stash/making-games.md)):
+  the story model and its compiler, scenes, voices, the solver and its
+  engine check, and `compile_game`, which turns a game directory into the
+  engine's build input.
+* `toolchain.py`: where the vendored tools are, for both.
+* `__main__.py`: the command line.
+
+`tests/repository/test_repository.py` checks that each part imports only
+what it may, and that games import only their API (`maniac.ENGINE_GAME_API`
+for the engine's test games, `maniac.STASH_GAME_API` for the stash's); a new
+module goes into one of the parts.
+
+The interface is the engine's: what every game shares belongs there, in
+ScummC (`engine/build/lib/maniac.scc`), configured per game through
+`game.sch` and the hooks a game gives it. The stash's story compiler
+(`stash/storyc.py`) writes a game's ScummC on it from the story model
+(`stash/story.py`, plain data). Behaviour belongs in the interface when
+every game shares it, in the compiler when it follows from a story.
 
 Checks follow the same split: checks on compiled data belong in ScummC (a
-patch, like the z-plane size check), checks on asset conventions in the
-SDK (`maniac.sdk.assets.check_costume`), which `maniac build` reports
-as warnings.
+patch, like the z-plane size check), checks on resource conventions in the
+engine (`maniac.engine.resources.assets.check_costume`), which a build
+reports as warnings.
 
 ## Host requirements
 
@@ -165,7 +171,7 @@ machine whose tree predates the patch.
 | `sdl3` | ScummVM's backend | CMake, shared library; on Linux with the host's display and audio systems |
 | `freetype` | TTF fonts for ScummC's `char` | autotools, static |
 | `fluidlite` | the General MIDI synthesizer behind ScummVM's `fluidsynth` music driver (games with `music="gm"`) | CMake, static, SF3 through its bundled stb_vorbis |
-| `espeak-ng` | eSpeak NG, the speech synthesizer that voices lines without a recording (`maniac.sdk.voice`), with its voices and dictionaries in `share/espeak-ng-data` | CMake, static; no audio output, MBROLA or sonic (a patch keeps it from downloading sonic) |
+| `espeak-ng` | eSpeak NG, the speech synthesizer that voices lines without a recording (`maniac.stash.voice`), with its voices and dictionaries in `share/espeak-ng-data` | CMake, static; no audio output, MBROLA or sonic (a patch keeps it from downloading sonic) |
 | `python` | the server's runtime + Pillow, Ruff | python-build-standalone, wheels from PyPI |
 | `fonts` | fonts games render charsets from, with their licenses | files from google/fonts at a pinned commit |
 | `soundfonts` | the General MIDI SoundFont FluidLite plays (MuseScore General, MIT), with its license | files from MuseScore's download mirror |
@@ -208,7 +214,7 @@ are recorded in `.maniac-configure` in the source tree).
 `deps.lock` has a row per input: name, version, platform, sha256 and URL.
 Sources are for platform `any`; binaries (Python, the wheels, CMake) have
 one row per platform (`macos-arm64`, `linux-x86_64`, `linux-aarch64`), all
-at the same version, which `tests/unit/test_repository.py` checks.
+at the same version, which `tests/repository/test_repository.py` checks.
 
 1. Edit the entries in `deps.lock`: version, URLs, and set sha256 to `-`.
 2. `tools/bootstrap --print-hashes` (it downloads every platform's files),
@@ -292,12 +298,12 @@ To add a command:
    `replyError()`; input must go through `queueAction()` so it is released
    one action per frame).
 3. Add its row to the command table in `docs/bridge-protocol.md`;
-   `tests/unit/test_protocol.py` fails until the two agree. An argument of
+   `tests/engine/unit/test_protocol.py` fails until the two agree. An argument of
    kind `object`, `verb`, `var` or `bitvar` takes names in `tools/maniac`
    with no change to the Python.
 4. Changing what a client must understand? Bump `kBridgeProtocol` and
-   `maniac.runtime.bridge.PROTOCOL` together.
-5. Cover it in a fixture playtest under `tests/fixtures/` (see `tests/README.md`).
+   `maniac.engine.runtime.bridge.PROTOCOL` together.
+5. Cover it in a fixture playtest under `tests/engine/fixtures/` (see `tests/README.md`).
 
 ## Testing
 
@@ -328,10 +334,11 @@ Ruff (pinned in `deps.lock`, installed into the toolchain's Python) lints
 every Python file with the rules in `ruff.toml`; `toolchain/bin/ruff check
 --fix .` applies its safe fixes. Repository conventions no tool checks by
 itself, such as the SPDX header on every source file, are unit tests in
-`tests/unit/test_repository.py`.
+`tests/repository/test_repository.py`.
 
-Unit tests (`tests/unit/`) cover logic and file formats, checking our writers
-against ScummC's own tools and data. Fixture games (`tests/fixtures/`) are
+Unit tests (`tests/engine/unit/`, `tests/stash/unit/`) cover logic and file
+formats, checking our writers against ScummC's own tools and data. Fixture
+games (`tests/engine/fixtures/`, `tests/stash/fixtures/`) are
 built, started headless and replayed through their `playtest.txt`, exercising
 the whole pipeline. `tests/README.md` explains how to add either.
 

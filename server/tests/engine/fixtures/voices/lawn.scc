@@ -1,0 +1,93 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Voices: lines spoken aloud from recordings (assets.py hums them), the
+// speaker's mouth moving with what they say: voices.sch has each voice's
+// mouth times, lines.json their names for the server.
+
+#include <scummVars6.s>
+#include "game.sch"
+#include "voices.sch"
+
+verb LookAt @ 2, TalkTo @ 3;
+actor hero, gardener;
+
+room Lawn {
+    image = "lawn.bmp";
+    boxd = "lawn.box";
+    trans = 0;
+    chset font @ 1 = "text.char";
+    cost heroCostume = "hero.cost";
+    cost gardenerCostume = "gardener.cost";
+    voice voice_sign = { "sign.voc", SIGN_TIMES };
+    voice voice_hello = { "hello.voc", HELLO_TIMES };
+    voice voice_roses = { "roses.voc", ROSES_TIMES };
+    voice voice_here = { "here.voc", HERE_TIMES };
+
+    object sign {
+        x = 60; y = 60; w = 40; h = 40;
+        hs_x = 20; hs_y = 50;
+        dir = NORTH;
+        name = "the sign";
+        verb(int vrb, int objA, int objB) {
+        case LookAt:
+            egoSay("%V{voice_sign}Keep off the grass.");
+            waitForMessage();
+            return;
+        }
+    }
+
+    local script entry() {
+        putActorAt(gardener, 240, 124, Lawn);
+    }
+
+    // The interface's hooks: two buttons, and talking to the gardener.
+    script setupInterface() {
+        setCurrentVerb(LookAt);
+        initVerb();
+        setVerbName("Look at");
+        setVerbXY(8, 157);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+        setCurrentVerb(TalkTo);
+        initVerb();
+        setVerbName("Talk to");
+        setVerbXY(80, 157);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+    }
+
+    script actorHandles(int vrb, int act) {
+        libResult = act == gardener && vrb == TalkTo;
+    }
+
+    script actorVerb(int vrb, int act, int objB) {
+        egoSay("%V{voice_hello}Hello.");
+        waitForMessage();
+        actorSay(gardener, "%V{voice_roses}Mind the roses!");
+        waitForMessage();
+        actorSay(gardener, "%V{voice_here}Here.");
+        waitForMessage();
+    }
+
+    script main(int bootParam) {
+        VAR_TIMER_NEXT = 2;     // 30 frames a second
+        setScreen(0, VIEW_HEIGHT);
+        initCharset(font);
+        setCurrentActor(hero);
+        initActor();
+        setActorCostume(heroCostume);
+        setActorName("you");
+        setActorTalkColor(15);
+        setCurrentActor(gardener);
+        initActor();
+        setActorCostume(gardenerCostume);
+        setActorName("the gardener");
+        setActorTalkColor(10);
+        VAR_EGO = hero;
+        Lib::hook(HOOK_SETUP_INTERFACE, setupInterface);
+        Lib::hook(HOOK_ACTOR_HANDLES, actorHandles);
+        Lib::hook(HOOK_ACTOR_VERB, actorVerb);
+        Lib::start();
+        putActorAt(hero, 120, 124, Lawn);
+        startRoom(Lawn);
+    }
+}

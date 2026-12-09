@@ -1,0 +1,33 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The garden, with a tune of its own.
+
+#include <scummVars6.s>
+#include "game.sch"
+#include "music.sch"
+
+room Garden {
+    image = "garden.bmp";
+    boxd = "garden.box";
+    trans = 0;
+
+    object shed_door {
+        x = 8; y = 52; w = 32; h = 48;
+        hs_x = 20; hs_y = 56;
+        dir = WEST;
+        name = "the shed";
+        verb(int vrb, int objA, int objB) {
+        case WalkTo:
+            putActorAt(VAR_EGO, 268, 110, Shed);
+            startRoom(Shed);
+            return;
+        }
+    }
+
+    local script entry() {
+        unless(isSoundRunning(Sounds::garden_theme)) {
+            stopSound(Sounds::shed_theme);
+            startSound(Sounds::garden_theme);
+            soundKludge([ IMUSE_SET_LOOP, Sounds::garden_theme, LOOPS, 1, 0, GARDEN_LOOP_BEAT, GARDEN_LOOP_TICK ]);
+        }
+    }
+}
