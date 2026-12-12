@@ -1,39 +1,25 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The bridge protocol's documentation and clients agree with the bridge."""
+"""The bridge describes its commands, and its client speaks its protocol."""
 
 import re
 import unittest
 
-from protocol_spec import ROOT, commands, usage
+from protocol_spec import ROOT, commands
 
 from maniac.engine.runtime import bridge
 
-DOC = ROOT / "docs" / "bridge-protocol.md"
 HEADER = ROOT / "engine" / "agent_bridge" / "agent_bridge.h"
 
 
-def documented() -> dict[str, tuple[str, str]]:
-    """Command name -> (usage, reply fields) from the docs' command table."""
-    out = {}
-    text = DOC.read_text()
-    table = text[text.index("| Command | Reply fields | Notes |"):]
-    for line in table.splitlines()[2:]:
-        if not line.startswith("|"):
-            break
-        cells = [c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]]
-        use = cells[0].strip("`").replace("\\|", "|")
-        out[use.split()[0]] = (use, cells[1].strip("`"))
-    return out
-
-
-class ProtocolDocTest(unittest.TestCase):
-    def test_every_command_is_documented_as_declared(self):
-        docs = documented()
+class ProtocolTest(unittest.TestCase):
+    def test_every_command_says_what_it_does(self):
+        # `help` is the command reference (docs/bridge-protocol.md points to it).
+        names = [c["name"] for c in commands()]
+        self.assertTrue(names)
+        self.assertEqual(len(names), len(set(names)), "a command is declared twice")
         for cmd in commands():
             with self.subTest(cmd["name"]):
-                self.assertIn(cmd["name"], docs, "missing from the table in docs/bridge-protocol.md")
-                self.assertEqual(docs[cmd["name"]], (usage(cmd), " ".join(cmd["reply"])))
-        self.assertEqual(set(docs) - {c["name"] for c in commands()}, set(), "documented but not declared")
+                self.assertTrue(cmd["about"].strip(), "no description in agent_bridge_commands.h")
 
     def test_client_and_bridge_speak_the_same_version(self):
         m = re.search(r"kBridgeProtocol = (\d+)", HEADER.read_text())

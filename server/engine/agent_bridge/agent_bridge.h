@@ -23,9 +23,15 @@
  * socket: step the engine frame by frame, inject input, read game state,
  * what is on screen and what is heard, take screenshots and collect events.
  *
- * Enabled only when the SCUMM_AGENT_SOCKET environment variable is set.
+ * Configured by the environment (maniac start sets it):
+ *   SCUMM_AGENT_SOCKET   the Unix socket to listen on (at most 103 bytes);
+ *                        the bridge is enabled only when it is set
+ *   SCUMM_AGENT_START    stepped (the default) or realtime
+ *   SCUMM_AGENT_MIXER    manual: the backend opens no audio device and the
+ *                        bridge mixes each frame's sound (bridge_sound.cpp)
  * Protocol: one text command per line in, one JSON object per line out.
- * See docs/bridge-protocol.md in the Maniac Machines repository.
+ * See docs/bridge-protocol.md in the Maniac Machines repository; the
+ * commands are in agent_bridge_commands.h.
  *
  * The engine sees it as an EngineObserver (engines/scumm/observer.h). Its
  * code is split by job:

@@ -20,7 +20,11 @@ room Lib {
         hooks[which] = scr;
     }
 
-    // Called by the game's main script once the actors exist.
+    // Called by the game's main script once the actors exist, after its
+    // hooks and before its first startRoom. Takes over the engine's input,
+    // sentence, inventory, cutscene and room-entry scripts, makes the
+    // interface's own verbs, runs the game's HOOK_SETUP_INTERFACE, and
+    // turns input on.
     script start() {
         unless(hooks) dimInt(hooks, NUM_HOOKS);
         VAR_VERB_SCRIPT = inputHandler;
@@ -97,6 +101,7 @@ room Lib {
         initVerb();
     }
 
+    // Show (1) or hide (0) the verbs, the sentence line and the inventory.
     script showInterface(int show) {
         int vrb;
         for(vrb = FIRST_BUTTON ; vrb <= LAST_ACTION ; vrb++) {

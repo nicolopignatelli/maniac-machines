@@ -36,49 +36,31 @@ headless).
 ```
 
 * **Toolchain** – `tools/bootstrap` builds everything from pinned, checksummed
-  sources (`deps.lock`) into `toolchain/`, with `PATH` reset so nothing leaks in
-  from the host (no Homebrew, no system Python). ScummC is patched to build
-  on macOS and Linux, to reject room z-planes whose size doesn't match the room, to
-  write a symbol table so the server can use the names of a game's sources,
-  and to fix game data it got wrong for small games (object and verb counts,
-  scale slots, empty scripts, colour cycles, failing on a bad index instead
-  of writing one).
-* **Engine** – ScummVM with only the SCUMM engine, plus small patches
-  (`patches/`): ScummC games get their own `scummc6` game id, the engine lets
-  an observer watch it run (our bridge, `engine/agent_bridge/`), and it
-  records what each actor, object and text draw puts on screen, so the bridge can
-  report the picture as data.
+  sources (`deps.lock`) into `toolchain/`, with nothing taken from the host
+  but its compiler and SDK. ScummC is patched where it fails small games
+  (`patches/`, each patch says why).
+* **ScummVM** – only the SCUMM engine, patched (`patches/`) so an observer,
+  our agent bridge (`engine/agent_bridge/`), can drive it and report what it
+  draws and plays as data.
 * **Engine** (`maniac.engine`, [docs/engine.md](docs/engine.md)) – builds
-  any game written as ScummC and resources, on an interface written once
-  (`src/maniac/engine/build/lib/`): verbs and the sentence line, two-object
-  sentences, inventory, dialogue lines, cutscenes, the camera, fades. It is
-  game-agnostic.
-* **Stash** (`maniac.stash`) – a game described in Python (`maniac.stash.story`):
-  rooms, objects, items, actors, dialogues and what each verb does, checked
-  (every mistake with its line) and compiled to readable ScummC on the
-  interface, with a solver that proves it can be finished. Kept working
-  until the Studio's domains take it over.
-* **Resources** – `maniac.engine.resources` writes what ScummC reads (indexed
-  images, costume frames, walkboxes, z-planes, charsets rendered from TrueType
-  fonts, palettes for translucent light and shadow), so a game's art can be
-  produced by a script instead of GTK editors. A `Scene` names a room's
-  areas, points and lights; the story refers to them by name and never holds
-  a coordinate.
+  any game written as ScummC and resources, on an interface written once.
+  It is game-agnostic. Its resources (`maniac.engine.resources`) are made
+  from code, so a game's art is produced by a script instead of GTK editors.
+* **Stash** (`maniac.stash`, [docs/stash/making-games.md](docs/stash/making-games.md))
+  – a game described in Python, checked and compiled to ScummC on the
+  interface, with a solver that proves it can be finished. Kept working until
+  the Studio's domains take it over.
 * **Runtime** – `tools/maniac` builds games, starts sessions (headless or in a
-  window) and sends bridge commands, naming things as the game's sources do;
-  playtest scripts assert on rooms, object states, inventory, variables,
-  dialogue and on what is drawn: which actors are visible or behind scenery,
-  their poses, text, any pixel.
+  window), sends bridge commands and replays playtests that assert on the
+  game's state and on what is drawn and heard
+  ([docs/bridge-protocol.md](docs/bridge-protocol.md)).
 
 ## Requirements
 
-* macOS on Apple Silicon with the Xcode Command Line Tools
-  (`xcode-select --install`), or Linux (glibc, x86_64 or aarch64) with a
-  C/C++ compiler and the development files of its display and audio systems
-  ([the list](docs/development.md#host-requirements))
-* ~2.2 GB of disk for downloads, sources and the built toolchain
-
-Everything else is downloaded and built by `tools/bootstrap`.
+macOS on Apple Silicon, or Linux (glibc, x86_64 or aarch64), with a C/C++
+compiler and the operating system's SDK
+([docs/development.md](docs/development.md#host-requirements)), and about
+2.2 GB of disk. Everything else is downloaded and built by `tools/bootstrap`.
 
 ## Quick start
 
@@ -101,71 +83,17 @@ tools/maniac play tests/stash/fixtures/knock-knock/playtest.txt   # the scripted
 tools/maniac stop
 ```
 
-`look` prints a compact summary, using the names of the game's sources and
-reporting what is drawn as well as the game state. For example, once Knock
-Knock's intro is over:
-
-```
-frame 106  room 3 Street  ego #2 at (120,154)  idle=True (convention) userput=1 cutscene=0 talking=False
-screen 320x200, room view starts at y=0 height 176, scroll_x=0
-objects in room (id symbol "name" state screen[x,y,w,h]):
-    18 lamp "the street lamp"    st=0 [88, 32, 16, 136]
-    19 door "the door"           st=0 [208, 80, 32, 56]
-actors in room:
-     1 light                     at (96,175) screen (96,175) moving=0
-       drawn [64, 46, 65, 127]: 4885/4885 px visible, 0 behind scenery, 0 off screen; pose 15:0 (translucent)
-     2 hero "you"                at (120,154) screen (120,154) moving=0
-       drawn [115, 121, 11, 34]: 300/300 px visible, 0 behind scenery, 0 off screen; pose 15:0
-     3 host                      at (224,126) screen (224,126) moving=0
-       not drawn
-verbs (id symbol "text" screen[x,y,w,h]):
-     1 WalkTo "Walk to" [24, 189, 57, 9]
-     2 LookAt "Look at" [128, 189, 56, 9]
-     3 Use "Use" [240, 189, 25, 9]
-inventory: (empty)
-events since last check:
-  [47] you: This is the place.
-```
-
 To make your own game, start with [docs/stash/making-games.md](docs/stash/making-games.md).
-
-## Repository layout
-
-| Path | Contents |
-|---|---|
-| `deps.lock` | Every third-party input, pinned by version, URL and sha256. |
-| `tools/bootstrap` | Builds the toolchain into `toolchain/`. |
-| `tools/linux` | Runs a command on Linux, in a Docker container (`tools/linux.Dockerfile`). |
-| `tools/maniac` | The command line (`build`, `describe`, `solve`, `start`, `do`, `look`, `play`, `log`, `stop`, `projects`, `serve`). |
-| `home/` | What the Studio links into its home for agents: `AGENTS.md`, the guide to working in the Studio. |
-| `tools/test` | Test suite entry point. |
-| `tools/export-patches` | Regenerates `patches/` after changing upstream code. |
-| `patches/` | Our changes to ScummVM and ScummC, as `git format-patch` files. |
-| `engine/agent_bridge/` | The bridge, compiled into ScummVM's SCUMM engine. |
-| `src/maniac/` | The Python package (see [docs/development.md](docs/development.md#the-packages-parts)): `engine/` (resources, the build with the interface in `build/lib/`, the runtime: sessions, the bridge client, playtests), `stash/` (the story, its compiler, scenes, voices, the solver), `projects/` (the games made in the Studio), `studio/` (the Studio's home and its server: API, live updates), `toolchain.py`. |
-| `tests/` | Test suite: unit tests and fixture games with playtests, a small one per feature (`knock-knock` and `greenhouse` are also the reference examples). |
-| `docs/` | Game-making guide, protocol reference and development guide. |
-
-Generated and git-ignored: `.cache/` (downloads), `build/` (sources, logs),
-`toolchain/` (installed tools), `runs/` (game sessions: logs, screenshots,
-saves). Your own games live outside the repository, or in the git-ignored
-`games/` at its root.
 
 ## Documentation
 
-* [docs/studio.md](docs/studio.md) – the Studio: its home, where projects
-  live and agents work, and its server, with live updates for the app.
-* [docs/engine.md](docs/engine.md) – what a game is for the engine: its
-  sources and resources, the interface it runs on, building and running.
-* [docs/bridge-protocol.md](docs/bridge-protocol.md) – bridge commands, timing
-  and input model, coordinates, playtest script syntax.
-* [docs/stash/making-games.md](docs/stash/making-games.md) – making a game the
-  stash's way: the story, generated assets (scenes, palettes, images,
-  costumes, walkboxes, fonts, light), ScummC below the story, playtests and
-  pitfalls.
-* [docs/development.md](docs/development.md) – the commands and rules for
-  working on the server, how the bootstrap works, bumping dependencies,
-  changing ScummVM/ScummC, adding bridge commands.
+* [docs/studio.md](docs/studio.md) – the Studio: its home and its server.
+* [docs/engine.md](docs/engine.md) – what a game is for the engine.
+* [docs/bridge-protocol.md](docs/bridge-protocol.md) – the agent bridge and
+  playtests.
+* [docs/stash/making-games.md](docs/stash/making-games.md) – making a game
+  the stash's way.
+* [docs/development.md](docs/development.md) – working on the server.
 
 ## Credits
 

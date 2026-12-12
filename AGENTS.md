@@ -26,6 +26,10 @@ commands (run them from `server/`) and the server's own rules.
   feature) rather than working around it.
 * Changes come with tests, in the suite of the piece they change.
 * Every source file carries a GPL-3.0-or-later SPDX header.
+* Docs point, never repeat: what the code, a lockfile or the tree already
+  says (formats, APIs, events, file lists, dependencies) is pointed to, not
+  copied. Docs hold only what a reader needs and can't find there: what a
+  piece is, how to run it, the decisions and their reasons.
 * Games are user data and live outside the repository (`games/` in the
   checkout is git-ignored); test games live in the pieces' test suites.
 * Games made with the Studio must be original: no recreations of existing

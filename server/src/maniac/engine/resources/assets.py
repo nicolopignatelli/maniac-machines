@@ -634,7 +634,7 @@ def layout_floor(area: tuple[int, int, int, int], props: list[Prop]) -> Floor:
 # -- checks ---------------------------------------------------------------------
 
 # Room colour 13: the classic costume renderer draws costume pixels of that
-# colour through the shadow table (see docs/making-games.md, Pitfalls).
+# colour through the shadow table (see docs/stash/making-games.md, Pitfalls).
 SHADOW_COLOR = 13
 
 

@@ -1,10 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Playtest scripts: walkthroughs with expectations, replayed by `maniac play`.
 
-One bridge command per line, `#` comments, and `expect` lines that check the
-game's state; see docs/bridge-protocol.md#playtest-scripts. Things are named
-by number, by their symbol in the sources or by the name the player sees (see
-maniac.engine.runtime.game).
+One command per line, `#` comments (see strip_comment), and `expect` lines
+that check the game's state; see docs/bridge-protocol.md#playtest-scripts.
+A command is a bridge command or one the server adds (`choose`, `approach`,
+`save NAME`, `load NAME`: see maniac.engine.runtime.driver, Driver.run).
+Things are named by number, by their symbol in the sources or by the name the
+player sees (see maniac.engine.runtime.game).
+
+The plain checks: `expect room ROOM`, `expect var N V` and `expect bitvar N
+V` (equality), `expect has ITEM` / `lacks ITEM` (the player's inventory),
+`expect state OBJECT STATE` (a number, or a story's state name), `expect
+offered TEXT` / `not_offered TEXT` (a visible verb shows TEXT, as `choose`
+compares it) and `expect idle` (the game waits for the player).
 
 Field checks (`expect actor|verb|object REF ...`, `expect pixel X Y ...`,
 `expect region X Y W H ...`, `expect text ...`, `expect game ...` for the
@@ -23,7 +31,9 @@ is, as long as it is all on screen.
 
 `expect said TEXT` holds once a line containing TEXT was said since the
 playtest began (`not_said`: none was); `printed` likewise for text printed
-on screen.
+on screen. These and `played`, `ended`, `stopped` and `voiced` below look at
+everything since the playtest began, so an earlier line can satisfy a later
+expectation: check soon after the step that causes it.
 
 `approach THING` walks the player toward an object or actor off screen in a
 room wider than the screen, until it is on screen (maniac.engine.runtime.driver).

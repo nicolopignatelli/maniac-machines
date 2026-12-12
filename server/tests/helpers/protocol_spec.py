@@ -28,11 +28,3 @@ def commands() -> list[dict]:
     return [{"name": m[0], "args": [_arg(w) for w in m[2].split()], "reply": m[3].split(), "about": m[4]}
             for m in _ENTRY.findall(TABLE.read_text())]
 
-
-def usage(cmd: dict) -> str:
-    """How the documentation writes a command: `click_object ID [right]`."""
-    parts = [cmd["name"]]
-    for a in cmd["args"]:
-        word = "|".join(a["values"]) if a["kind"] == "choice" else a["name"]
-        parts.append(f"[{word}]" if a["optional"] else word)
-    return " ".join(parts)

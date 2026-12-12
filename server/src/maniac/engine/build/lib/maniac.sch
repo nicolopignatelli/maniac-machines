@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The interface every game the engine builds runs on (maniac.scc): what it
-// and a game share. A game's own header, game.sch, includes this first and
-// then declares the game's verbs, actors, flags and layout: the constants
-// below that the interface reads (see docs/engine.md, The interface).
+// and a game share. A game's own header, game.sch, includes this first,
+// then defines the constants the interface reads (each with its default in
+// maniac/engine/build/interface.py) and declares the game's own verbs,
+// actors, variables and rooms (see docs/engine.md, The interface).
 
 // Actors are numbered 1..LIB_ACTORS; objects come after them.
 #define LIB_ACTORS 16
@@ -47,7 +48,12 @@ int chosenLine;     // the id of the line picked, 0 while waiting
 int* choiceIds;     // the id of each dialogue line offered
 bit theEnd;         // the game is over
 int fadeR, fadeG, fadeB;  // the screen's brightness by channel, 255 full (Lib::fade)
-bit leavingRoom;    // the player is on their way out of the room shown (go_to)
+// The player is on their way out of the room shown. Leaving for a room that
+// comes in with a screen effect needs the old room on screen for one more
+// frame: set this, call userPutOff() and breakScript(), then startRoom (the
+// interface turns input on again on entering the room; see
+// tests/engine/fixtures/transitions).
+bit leavingRoom;
 int cutStep;        // the action a cutscene is at: where a skip (Esc) takes over (game code)
 
 room Lib {

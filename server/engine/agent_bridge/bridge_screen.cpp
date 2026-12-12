@@ -475,24 +475,28 @@ void AgentBridge::writeCycles(JsonWriter &w) const {
 
 // Screen effects (fadeOut and fadeIn): what a script asks for with
 // screenEffect (a room change), fadeOut or fadeIn (kernel functions 5, 6).
+// The names the bridge reports for them (`transitions`, transition events).
 static const char *const kPhaseNames[] = {"leave", "enter"};
 
 static const char *screenEffectName(int effect) {
 	switch (effect) {
-	case 0: return "none";
+	case 0: return "none";             // the room stays on screen until the next is drawn over it
 	case 1: return "iris";
 	case 2: return "box_from_top_left";
 	case 3: return "box_from_bottom_right";
 	case 4: return "box_to_top_left";
+	// 5 and 6 were made for other games' room heights: they leave parts of
+	// a 144-row room view untouched.
 	case 5: return "inverse_iris";     // made for the rooms of SCUMM v1-v2
 	case 6: return "horizontal_wipe";  // made for Maniac Mansion on the NES
 	case 128: return "dissolve_blocks";
 	case 129: return "cut";
+	// 130-133 only enter: the new room pushes what was shown out.
 	case 130: return "scroll_right";
 	case 131: return "scroll_left";
 	case 132: return "scroll_down";
 	case 133: return "scroll_up";
-	case 134: return "dissolve";
+	case 134: return "dissolve";       // pixel by pixel
 	case 135: return "dissolve_columns";
 	default: return "unknown";
 	}

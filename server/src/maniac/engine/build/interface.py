@@ -7,6 +7,9 @@ game.sch includes the interface's header, defines the constants the interface
 reads, then declares the game's own verbs, actors, variables and rooms. A
 constant a game leaves out keeps its default: a game with no buttons, no
 inventory and the whole screen for the room.
+
+ScummC's preprocessor knows #include and #define only, and a #define takes the
+rest of its line: comments in game.sch go on lines of their own.
 """
 
 from __future__ import annotations

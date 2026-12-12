@@ -6,6 +6,8 @@
 # they must be complete, which the bootstrap checks with `pip check`.
 # To bump a dependency: change version+url, set sha256 to "-", run
 # `tools/bootstrap --print-hashes`, paste the new hash here.
+# ScummVM and ScummC are GitHub archives of a commit: their version column is
+# only informational.
 #
 # name                version     platform        sha256                                                            url
 m4                    1.4.21      any             f25c6ab51548a73a75558742fb031e0625d6485fe5f9155949d6486a2408ab66  https://ftp.gnu.org/gnu/m4/m4-1.4.21.tar.xz

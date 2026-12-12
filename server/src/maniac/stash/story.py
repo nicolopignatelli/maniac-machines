@@ -197,7 +197,8 @@ class Interface:
 @dataclass
 class VerbRow(Interface):
     """One row of verbs under the sentence line, and the inventory in a row
-    below them when the game has items: compact, for few verbs."""
+    below them when the game has items: compact, for few verbs. With the
+    defaults the room view is 176 rows high, 144 when the game has items."""
     verbs: list[Verb]
     x: list[int] | None = None            # each verb's left edge; spread evenly by default
     line_height: int = 11
@@ -228,7 +229,8 @@ class VerbRow(Interface):
 @dataclass
 class VerbGrid(Interface):
     """The classic layout: the sentence line, a grid of verbs on the left
-    and the inventory on the right, with arrows to scroll it."""
+    and the inventory on the right, with arrows to scroll it. With the
+    defaults the room view is 144 rows high."""
     verbs: list[Verb] = field(default_factory=lambda: list(CLASSIC_VERBS))
     columns: int = 3
     column_width: int = 72
@@ -1042,7 +1044,7 @@ def go_to(room: Room, at: str, transition: Transition | None = None) -> Action:
 
 def cutscene(*actions) -> Action:
     """Run `actions` with the player's input off. Esc skips the rest: what
-    is left happens at once (see docs/making-games.md#cutscenes)."""
+    is left happens at once (see docs/stash/making-games.md#cutscenes)."""
     a = _made(Cutscene([]))
     a.actions = _actions(actions, a.where)
     return a
