@@ -21,7 +21,8 @@ The Studio's home holds the projects: the one given with --home, or the one
 whose link runs the command (each home has a `maniac` link to this command),
 or $MANIAC_HOME, or ~/Maniac Machines.
 
-Bridge commands are documented in docs/bridge-protocol.md (or: maniac do help).
+Bridge commands describe themselves: maniac do help (docs/bridge-protocol.md
+explains the protocol).
 
 The command line keeps one session at a time, the current one: `start` stops
 it and starts the next in runs/, which runs/current points to, and the other
@@ -135,12 +136,14 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("stop", help="end the session")
 
     home_help = "the Studio's home, where projects live (see above)"
-    sp = sub.add_parser("projects", help="list or create the projects in the Studio's home")
+    sp = sub.add_parser("projects", help="list or create the projects in the Studio's home",
+                        description="Each command prints JSON with \"ok\"; when ok is false, \"error\" says why.")
     sp.add_argument("--home", type=Path, help=home_help)
     projects_sub = sp.add_subparsers(dest="projects_cmd", required=True)
-    projects_sub.add_parser("list", help="the projects, by name")
-    pp = projects_sub.add_parser("create", help="a new, empty project")
-    pp.add_argument("name")
+    projects_sub.add_parser("list", help="the projects, by name: each with its id and name, or a problem "
+                                         "when its files are broken")
+    pp = projects_sub.add_parser("create", help="a new, empty project; prints its id and name")
+    pp.add_argument("name", help="the game's working title, as the user calls it: unique, ignoring case")
 
     sp = sub.add_parser("serve", help="run the Studio's server, for the app (until interrupted)")
     sp.add_argument("--home", type=Path, help=home_help)

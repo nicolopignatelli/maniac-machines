@@ -3,7 +3,8 @@
 (127.0.0.1):
 
     /api/...                the domains' APIs (maniac.projects.routes, ...)
-    /api/events/SCOPE       live updates of a scope, as Server-Sent Events (live.py)
+    /api/events/SCOPE       live updates of a scope ("projects", "projects/ID", ...),
+                            as Server-Sent Events (live.py)
     /                       the app's files (app/src/ in the repository)
 
 Agents don't use it: they work on the files in the Studio's home (home.py),
@@ -27,8 +28,8 @@ from starlette.responses import JSONResponse
 from starlette.routing import BaseRoute, Mount, Route
 from starlette.staticfiles import StaticFiles
 
+from ..projects import events as projects_events
 from ..projects import routes as projects_routes
-from ..projects.events import ProjectsScope
 from ..projects.files import ProjectFiles
 from ..toolchain import ROOT
 from . import home as studio_home
@@ -45,7 +46,7 @@ LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 def create_app(home: Path, app_dir: Path = APP) -> Starlette:
     home.mkdir(parents=True, exist_ok=True)
     files = ProjectFiles(home)
-    live = Live({"projects": ProjectsScope(files)})
+    live = Live(lambda name: projects_events.scope(files, name))
 
     async def events(request: Request):
         scope = request.path_params["scope"]
@@ -53,10 +54,13 @@ def create_app(home: Path, app_dir: Path = APP) -> Starlette:
             return JSONResponse({"error": f"no scope {scope!r}"}, status_code=404)
 
         async def stream():
-            async with live.subscribe(scope) as queue:
-                while True:
-                    name, data = await queue.get()
-                    yield {"event": name, "data": json.dumps(data, ensure_ascii=False)}
+            try:
+                async with live.subscribe(scope) as queue:
+                    while True:
+                        name, data = await queue.get()
+                        yield {"event": name, "data": json.dumps(data, ensure_ascii=False)}
+            except LookupError:
+                return   # gone since it was found: the client finds out when it reconnects
 
         return EventSourceResponse(stream())
 
@@ -69,7 +73,7 @@ def create_app(home: Path, app_dir: Path = APP) -> Starlette:
 
     routes: list[BaseRoute] = [
         *projects_routes.routes(files),
-        Route("/api/events/{scope}", events),
+        Route("/api/events/{scope:path}", events),
         Mount("/", StaticFiles(directory=app_dir, html=True)),
     ]
     return Starlette(routes=routes, lifespan=lifespan,

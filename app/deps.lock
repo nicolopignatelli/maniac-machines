@@ -1,0 +1,10 @@
+# Pinned third-party inputs for the Maniac Machines app.
+# tools/bootstrap downloads each package, verifies its sha256, and puts its
+# file `entry` (a path inside the package) into src/vendor/NAME.mjs, the
+# package's license beside it as src/vendor/NAME.LICENSE. Each entry must be a
+# single JavaScript module with no imports, so the page loads it as it is.
+# To bump a dependency: change version+url, set sha256 to "-", run
+# `tools/bootstrap --print-hashes`, paste the new hash here.
+#
+# name          version   sha256                                                            url                                                                 entry
+markdown-it     15.0.3    98a7453983ab0e268c17dbd5260bf7190ba46b4cca912327fc1c1a2578e4b56d  https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.3.tgz     dist/browser/markdown-it.esm.min.mjs

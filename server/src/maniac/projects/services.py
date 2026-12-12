@@ -4,12 +4,17 @@
 from __future__ import annotations
 
 from .files import ProjectFiles
-from .model import Listed, Project, check_unique, clean_name, new_id
+from .model import Details, Listed, Project, check_unique, clean_name, new_id
 
 
 def list_projects(files: ProjectFiles) -> list[Listed]:
     """Every project, by name; broken ones last."""
     return files.all()
+
+
+def open_project(files: ProjectFiles, id: str) -> Details | None:
+    """The project `id` with what is in it, or None if there is none."""
+    return files.details(id)
 
 
 def create_project(files: ProjectFiles, name: str) -> Project:

@@ -1,0 +1,4 @@
+# Downloads and the vendored modules are reproducible from deps.lock via
+# tools/bootstrap.
+/.cache/
+/src/vendor/

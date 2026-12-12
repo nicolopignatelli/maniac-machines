@@ -5,6 +5,7 @@ answers, and changes made directly to the files show like the agent's."""
 
 import http.client
 import json
+import os
 import queue
 import shutil
 import socket
@@ -17,11 +18,19 @@ from pathlib import Path
 
 import uvicorn
 
-from maniac.projects.files import MANIFEST
+from maniac.projects.files import CONCEPT, MANIFEST
 from maniac.studio.app import create_app
 from maniac.toolchain import ROOT
 
 WAIT = 10   # seconds an event may take, at most
+
+
+def write(path: Path, text: str) -> None:
+    """`path` replaced whole, as editors and agents commonly save: so the
+    watcher never reads it half written."""
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
 
 
 def free_port() -> int:
@@ -155,8 +164,43 @@ class StudioServerTest(unittest.TestCase):
         added = ("project.added", {"project": {"id": "twice", "name": "Twice"}})
         self.assertEqual((first.next(), second.next()), (added, added))
 
+    def test_the_app_follows_an_open_project_and_its_concept(self):
+        self.create("The Lost Lighthouse")
+        page = self.subscribe("projects/the-lost-lighthouse")
+        project = {"id": "the-lost-lighthouse", "name": "The Lost Lighthouse"}
+        self.assertEqual(page.next(), ("project", {"project": project, "concept": None}))
+        folder = self.home / "the-lost-lighthouse"
+        write(folder / CONCEPT, "# The Lost Lighthouse\n\nA keeper who can't remember.\n")
+        concept = {"text": "# The Lost Lighthouse\n\nA keeper who can't remember.\n"}
+        self.assertEqual(page.next(), ("concept.changed", {"concept": concept}))
+        status, body = self.get("/api/projects/the-lost-lighthouse")
+        self.assertEqual((status, json.loads(body)), (200, {"project": project, "concept": concept}))
+        write(folder / MANIFEST, json.dumps({"name": "The Found Lighthouse"}))
+        self.assertEqual(page.next(), ("project.changed", {"project": {
+            "id": "the-lost-lighthouse", "name": "The Found Lighthouse"}}))
+        (folder / CONCEPT).unlink()
+        self.assertEqual(page.next(), ("concept.changed", {"concept": None}))
+        shutil.rmtree(folder)
+        self.assertEqual(page.next(), ("project.removed", {"id": "the-lost-lighthouse"}))
+        self.create("The Lost Lighthouse")
+        self.assertEqual(page.next(), ("project", {"project": project, "concept": None}))
+
+    def test_a_project_is_found_by_its_id_as_it_is(self):
+        folder = self.home / "By Hand"
+        folder.mkdir(parents=True)
+        write(folder / MANIFEST, json.dumps({"name": "By Hand"}))
+        expected = {"project": {"id": "By Hand", "name": "By Hand"}, "concept": None}
+        self.assertEqual(json.loads(self.get("/api/projects/By%20Hand")[1]), expected)
+        self.assertEqual(self.subscribe("projects/By%20Hand").next(), ("project", expected))
+        self.assertEqual(self.get("/api/projects/by-hand")[0], 404)
+
     def test_an_unknown_scope_is_not_found(self):
-        self.assertEqual(self.get("/api/events/nothing")[0], 404)
+        self.create("Night Shift")
+        for scope in ("nothing", "projects/day-shift", "projects/..", "projects/night-shift/more",
+                      "projects/%2E%2E", "projects/.lock"):
+            self.assertEqual(self.get(f"/api/events/{scope}")[0], 404, scope)
+        for id in ("day-shift", "..", "%2E%2E", ".lock", "AGENTS.md"):
+            self.assertEqual(self.get(f"/api/projects/{id}")[0], 404, id)
 
     def test_the_app_is_served(self):
         self.assertEqual(self.get("/"), (200, b"<!DOCTYPE html><title>Studio</title>"))

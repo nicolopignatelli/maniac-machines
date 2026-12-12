@@ -11,13 +11,31 @@
 </head>
 <body>
   <header>
-    <h1>Maniac Machines Studio</h1>
+    <h1><a href="#/">Maniac Machines Studio</a></h1>
     <p id="status" data-state="connecting">Connecting…</p>
   </header>
-  <main>
+  <main id="view"></main>
+
+  <template id="projects-page">
     <h2>Projects</h2>
-    <ul id="projects"></ul>
-    <p id="empty" hidden>No projects yet. Ask your agent to create one.</p>
-  </main>
+    <ul class="projects"></ul>
+    <p class="empty" hidden>No projects yet. Ask your agent to create one.</p>
+  </template>
+
+  <template id="project-page">
+    <nav><a href="#/">← Projects</a></nav>
+    <div class="title">
+      <h2 class="name"></h2>
+      <p class="problem" hidden></p>
+    </div>
+    <p class="notice" hidden></p>
+    <section class="part" hidden>
+      <h3>Concept</h3>
+      <p class="problem concept-problem" hidden></p>
+      <article class="concept" hidden></article>
+      <p class="empty concept-empty" hidden>No concept yet. Your agent writes it with you in
+        <code>concept.md</code>, if you want to start from there.</p>
+    </section>
+  </template>
 </body>
 </html>

@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The projects' HTTP API.
 
-    GET /api/projects    every project: [{"id", "name"} | {"id", "problem"}, ...]
+    GET /api/projects        every project: [PROJECT, ...]
+    GET /api/projects/ID     one project with what is in it:
+                             {"project": PROJECT, "concept": CONCEPT}; 404 if none
 
-The app keeps its list fresh through the "projects" scope of /api/events
-(events.py), which starts with the same list.
+PROJECT and CONCEPT are as in events.py. The app keeps them fresh through the
+scopes of /api/events "projects" and "projects/ID", which start with the same.
 """
 
 from __future__ import annotations
@@ -21,4 +23,12 @@ def routes(files: ProjectFiles) -> list[Route]:
     async def list_projects(request: Request) -> JSONResponse:
         return JSONResponse([p.to_json() for p in services.list_projects(files)])
 
-    return [Route("/api/projects", list_projects, methods=["GET"])]
+    async def open_project(request: Request) -> JSONResponse:
+        id = request.path_params["id"]
+        details = services.open_project(files, id)
+        if details is None:
+            return JSONResponse({"error": f"no project {id!r}"}, status_code=404)
+        return JSONResponse(details.to_json())
+
+    return [Route("/api/projects", list_projects, methods=["GET"]),
+            Route("/api/projects/{id}", open_project, methods=["GET"])]

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Projects: names and ids, their files, listing and creating them, and how
-the list's changes are told."""
+"""Projects: names and ids, their files, listing, opening and creating them,
+and how their changes are told."""
 
 import json
 import os
@@ -8,12 +8,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from maniac.projects import services
-from maniac.projects.events import ProjectsScope
-from maniac.projects.files import MANIFEST, ProjectFiles
+from maniac.projects import events, services
+from maniac.projects.events import ProjectScope, ProjectsScope
+from maniac.projects.files import CONCEPT, MANIFEST, ProjectFiles
 from maniac.projects.model import (
     MAX_NAME,
+    BrokenConcept,
     BrokenProject,
+    Concept,
+    Details,
     InvalidName,
     NameTaken,
     Project,
@@ -122,6 +125,32 @@ class FilesTest(unittest.TestCase):
             self.files.create(Project("taken", "Taken"))
         self.assertEqual(sorted(os.listdir(self.home)), ["taken"])
 
+    def test_an_id_finds_only_a_project_folder(self):
+        folder = self.project("night-shift", None)
+        self.project(".git", None)
+        (self.home / "notes").write_text("")
+        self.assertEqual(self.files.folder("night-shift"), folder)
+        for id in ("Night-Shift", ".git", "notes", "", ".", "..", "night-shift/..", "missing"):
+            self.assertIsNone(self.files.folder(id), id)
+
+    def test_a_project_opens_with_its_concept_or_none(self):
+        folder = self.project("p", json.dumps({"name": "P"}))
+        self.assertEqual(self.files.details("p"), Details(Project("p", "P"), None))
+        (folder / CONCEPT).write_text("# P\n\nA lighthouse keeper.\n")
+        self.assertEqual(self.files.details("p"), Details(Project("p", "P"), Concept("# P\n\nA lighthouse keeper.\n")))
+        self.assertIsNone(self.files.details("q"))
+
+    def test_a_concept_that_cant_be_read_is_broken(self):
+        folder = self.project("p", None)
+        (folder / CONCEPT).write_bytes(b"\xff\xfe not UTF-8")
+        details = self.files.details("p")
+        self.assertEqual(details.project, BrokenProject("p", "project.json is missing"))
+        self.assertIsInstance(details.concept, BrokenConcept)
+        self.assertTrue(details.concept.problem.startswith("concept.md can't be read"))
+        (folder / CONCEPT).unlink()
+        (folder / CONCEPT).mkdir()
+        self.assertIsInstance(self.files.details("p").concept, BrokenConcept)
+
     def test_taken_names_ignore_case(self):
         self.project("My-Game", None)
         (self.home / "notes").write_text("")
@@ -150,6 +179,12 @@ class ServicesTest(unittest.TestCase):
         first = services.create_project(self.files, "Night Shift")
         second = services.create_project(self.files, "Night Shift!")
         self.assertEqual((first.id, second.id), ("night-shift", "night-shift-2"))
+
+    def test_a_created_project_opens_without_a_concept(self):
+        services.create_project(self.files, "Night Shift")
+        self.assertEqual(services.open_project(self.files, "night-shift").to_json(),
+                         {"project": {"id": "night-shift", "name": "Night Shift"}, "concept": None})
+        self.assertIsNone(services.open_project(self.files, "day-shift"))
 
     def test_an_invalid_name_creates_nothing(self):
         with self.assertRaises(InvalidName):
@@ -180,6 +215,54 @@ class ChangesTest(unittest.TestCase):
             self.assertEqual(scope.snapshot(scope.state()), ("projects", {"projects": [
                 {"id": "aardvark", "name": "Aardvark"}, {"id": "zebra", "name": "zebra"}]}))
             self.assertEqual(scope.watched(), [Path(tmp), Path(tmp) / "aardvark", Path(tmp) / "zebra"])
+
+
+class ProjectScopeTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        self.files = ProjectFiles(self.home)
+        services.create_project(self.files, "Night Shift")
+        self.scope = ProjectScope(self.files, "night-shift")
+        self.project = Project("night-shift", "Night Shift")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_scopes_are_found_by_name(self):
+        self.assertIsInstance(events.scope(self.files, "projects"), ProjectsScope)
+        found = events.scope(self.files, "projects/night-shift")
+        self.assertIsInstance(found, ProjectScope)
+        self.assertEqual(found.id, "night-shift")
+        for name in ("projects/day-shift", "projects/", "projects/..", "projects/night-shift/x", "nothing"):
+            self.assertIsNone(events.scope(self.files, name), name)
+
+    def test_it_starts_with_the_whole_project(self):
+        self.assertEqual(self.scope.snapshot(self.scope.state()), ("project", {
+            "project": {"id": "night-shift", "name": "Night Shift"}, "concept": None}))
+        self.assertEqual(self.scope.watched(), [self.home, self.home / "night-shift"])
+
+    def test_each_part_that_changes_has_its_event(self):
+        before = Details(self.project, None)
+        concept = Details(self.project, Concept("A night guard."))
+        renamed = Details(Project("night-shift", "Graveyard Shift"), Concept("A night guard."))
+        self.assertEqual(self.scope.changes(before, before), [])
+        self.assertEqual(self.scope.changes(before, concept),
+                         [("concept.changed", {"concept": {"text": "A night guard."}})])
+        self.assertEqual(self.scope.changes(concept, renamed),
+                         [("project.changed", {"project": {"id": "night-shift", "name": "Graveyard Shift"}})])
+        self.assertEqual(self.scope.changes(before, Details(renamed.project, None)),
+                         [("project.changed", {"project": {"id": "night-shift", "name": "Graveyard Shift"}})])
+
+    def test_a_project_removed_and_back(self):
+        state = self.scope.state()
+        (self.home / "night-shift").rename(self.home / ".night-shift.away")
+        self.assertIsNone(self.scope.state())
+        self.assertEqual(self.scope.watched(), [self.home])
+        self.assertEqual(self.scope.changes(state, None), [("project.removed", {"id": "night-shift"})])
+        self.assertEqual(self.scope.snapshot(None), ("project.removed", {"id": "night-shift"}))
+        self.assertEqual(self.scope.changes(None, None), [])
+        self.assertEqual(self.scope.changes(None, state), [("project", state.to_json())])
 
 
 if __name__ == "__main__":

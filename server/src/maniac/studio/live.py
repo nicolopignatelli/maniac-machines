@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Live updates: what a client shows stays fresh while the agent works.
 
-A client subscribes to a scope, such as "projects", the list of projects. It
-gets the scope's whole state first, then an event for each change. The files
-are the truth: a scope's state is read from them, and while anyone subscribes
-to it the folders the scope names are watched, so a change shows however it is
-made (through the Studio's tools, by an agent or a person editing files
-directly, by git). A scope is watched only while it has subscribers, and when
-the folders it names change (a project added, say) the watch starts again on
-the new ones.
+A client subscribes to a scope by name, such as "projects", the list of
+projects, or "projects/ID", one project. It gets the scope's whole state
+first, then an event for each change. A scope is found by its name when the
+first client subscribes to it (the domains say which names there are), and
+dropped when the last one leaves. The files are the truth: a scope's state is
+read from them, and while anyone subscribes to it the folders the scope names
+are watched, so a change shows however it is made (through the Studio's
+tools, by an agent or a person editing files directly, by git). When the
+folders it names change (a project added, say) the watch starts again on the
+new ones.
 
 The state is read again on each batch of changes, and also every CHECK
 seconds without any: so once a watch is up the state is read at least once,
@@ -31,7 +33,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import logging
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -52,25 +54,35 @@ class Scope(Protocol):
 
 
 class Live:
-    def __init__(self, scopes: dict[str, Scope]):
-        self._scopes = {name: _Watched(name, scope) for name, scope in scopes.items()}
+    def __init__(self, find: Callable[[str], Scope | None]):
+        """`find` gives the scope called a name, or None if there is none."""
+        self._find = find
+        self._watched: dict[str, _Watched] = {}
 
     def __contains__(self, scope: str) -> bool:
-        return scope in self._scopes
+        return scope in self._watched or self._find(scope) is not None
 
     @contextlib.asynccontextmanager
     async def subscribe(self, scope: str) -> AsyncGenerator[asyncio.Queue[Event]]:
         """A queue with the scope's snapshot, then its events, for as long
-        as the context lasts."""
-        watched, queue = self._scopes[scope], asyncio.Queue[Event]()
+        as the context lasts. LookupError if there is no such scope."""
+        watched = self._watched.get(scope)
+        if watched is None:
+            found = self._find(scope)
+            if found is None:
+                raise LookupError(f"no scope {scope!r}")
+            watched = self._watched[scope] = _Watched(scope, found)
+        queue = asyncio.Queue[Event]()
         watched.add(queue)
         try:
             yield queue
         finally:
             watched.remove(queue)
+            if not watched.subscribers:
+                del self._watched[scope]
 
     async def close(self) -> None:
-        for watched in self._scopes.values():
+        for watched in list(self._watched.values()):
             await watched.stop()
 
 

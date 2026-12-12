@@ -4,6 +4,8 @@ with a manifest, project.json:
 
     {"name": "The Lost Lighthouse"}
 
+and, when it has one, its concept: concept.md, in Markdown.
+
 Every folder in the home is a project, except hidden ones (".git", ...); files
 there are ignored (the links the Studio puts there for agents, its lock).
 The files are the truth: the user, an agent or git may change them directly,
@@ -20,9 +22,10 @@ import secrets
 import shutil
 from pathlib import Path
 
-from .model import BrokenProject, Listed, Project, sort_key
+from .model import BrokenConcept, BrokenProject, Concept, Details, Listed, Project, sort_key
 
 MANIFEST = "project.json"
+CONCEPT = "concept.md"
 LOCK = ".lock"   # held while projects are created, by every process (the server, the CLI)
 
 
@@ -48,6 +51,25 @@ class ProjectFiles:
         if not isinstance(name, str) or not name.strip():
             return BrokenProject(folder.name, f"{MANIFEST} has no name")
         return Project(folder.name, name)
+
+    def folder(self, id: str) -> Path | None:
+        """The folder of the project `id`, or None if there is none: an id
+        finds only a project's folder (never a hidden folder, a file or a
+        path elsewhere)."""
+        return next((f for f in self.folders() if f.name == id), None)
+
+    def concept(self, folder: Path) -> Concept | BrokenConcept | None:
+        try:
+            return Concept((folder / CONCEPT).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return None
+        except (OSError, UnicodeDecodeError) as e:
+            return BrokenConcept(f"{CONCEPT} can't be read: {e}")
+
+    def details(self, id: str) -> Details | None:
+        """The project `id` with what is in it, or None if there is none."""
+        folder = self.folder(id)
+        return None if folder is None else Details(self.read(folder), self.concept(folder))
 
     def taken(self) -> set[str]:
         """The names a new project's folder can't have: everything in the home,

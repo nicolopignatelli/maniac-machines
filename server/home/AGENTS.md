@@ -8,28 +8,36 @@ once.
 ## What is here
 
 * One folder per project, named after its id, with a `project.json` that
-  holds its name: `{"name": "The Lost Lighthouse"}`.
+  holds its name: `{"name": "The Lost Lighthouse"}`, and what is in the
+  project (see below).
 * `maniac`, the Studio's command line, which you run from here.
 * This guide.
 
 A folder whose `project.json` is missing or unreadable shows to the user as a
 broken project.
 
+## What is in a project
+
+A project has known places for its parts, each optional: the user sees each
+one in the app as soon as it is there. So far there is one:
+
+| Place | What it holds |
+|---|---|
+| `concept.md` | The concept: what the game is meant to be (premise, setting, characters, tone, anything that helps), in Markdown. Write it directly, with the user. |
+
+The user decides where the work starts. With a new project, find out what
+they bring (a story, a place, a character, a puzzle, a look) and start
+there. If they bring nothing yet, offer to start from the concept.
+
 ## The command line
 
-Run it as `./maniac`. Each command prints JSON with `"ok"`; when `ok` is
-false, `error` says why.
-
-| Command | What it does |
-|---|---|
-| `./maniac projects list` | The projects, by name: each with its `id` and `name`, or a `problem` when its files are broken. |
-| `./maniac projects create NAME` | A new, empty project named `NAME`: the game's working title, as the user calls it. Prints its `id` and `name`. |
+`./maniac projects --help` says what it does with projects. Run it from
+here.
 
 ## Rules
 
 * Create projects with `./maniac projects create`, never by making a folder
-  yourself: names must be unique (ignoring case), and the id is derived from
-  the name in a way the Studio relies on.
+  yourself: the Studio relies on the rules it applies.
 * A project's id never changes; its name may.
 * Games must be original: no recreations of existing games, their characters,
   art or music.

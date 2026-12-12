@@ -8,6 +8,10 @@ it. Renaming a project changes only its name.
 
 A folder in the Studio's home whose manifest is missing or can't be read is a
 broken project: it is listed, with what is wrong, rather than left out.
+
+What is in a project has known places, each optional, so that a project can
+be incomplete at any time and the work can start anywhere. So far there is
+one: the concept, what the game is meant to be.
 """
 
 from __future__ import annotations
@@ -39,6 +43,35 @@ class BrokenProject:
 
 
 type Listed = Project | BrokenProject
+
+
+@dataclass(frozen=True)
+class Concept:
+    """What the game is meant to be, in Markdown: written by the agent with
+    the user, read by the user in the app."""
+    text: str
+
+    def to_json(self) -> dict:
+        return {"text": self.text}
+
+
+@dataclass(frozen=True)
+class BrokenConcept:
+    problem: str
+
+    def to_json(self) -> dict:
+        return {"problem": self.problem}
+
+
+@dataclass(frozen=True)
+class Details:
+    """A project with what is in it: its concept, or None without one."""
+    project: Listed
+    concept: Concept | BrokenConcept | None
+
+    def to_json(self) -> dict:
+        return {"project": self.project.to_json(),
+                "concept": None if self.concept is None else self.concept.to_json()}
 
 
 class ProjectError(Exception):
