@@ -13,6 +13,10 @@
                    voices, the solver) and the compiler of a game directory into
                    the engine's build input, kept working until the Studio's
                    domains take it over
+    projects/      the games made in the Studio, each a folder in its home
+    studio/        the Studio's home (where projects live, with what agents
+                   need linked in) and its server, the app's backend: the
+                   HTTP API, live updates and the app's files
     toolchain.py   where the vendored tools are: the engine's and the Studio's
                    utilities (eSpeak NG)
     __main__.py    the command line (tools/maniac)
@@ -29,7 +33,10 @@ USES = {
     "engine.build": {"engine.build", "engine.resources", "toolchain"},
     "engine.runtime": {"engine.runtime", "engine.build", "toolchain"},
     "stash": {"stash", "engine.resources", "engine.build", "engine.runtime", "toolchain"},
-    "__main__": {"__main__", "stash", "engine.resources", "engine.build", "engine.runtime", "toolchain"},
+    "projects": {"projects"},
+    "studio": {"studio", "projects", "toolchain"},
+    "__main__": {"__main__", "studio", "projects", "stash", "engine.resources", "engine.build", "engine.runtime",
+                 "toolchain"},
 }
 # What games may import: the engine's resources, and what a build reads
 # beside a game's sources (the interface's header, the game's settings, its

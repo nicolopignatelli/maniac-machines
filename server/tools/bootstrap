@@ -303,23 +303,29 @@ step_freetype() {
 		--with-zlib=no --with-bzip2=no --with-png=no --with-harfbuzz=no --with-brotli=no
 }
 
-# Python packages installed into the toolchain's Python, each a pinned wheel:
-# Pillow for the asset pipeline, Ruff to lint the server's Python (tools/test).
-PY_WHEELS=(pillow ruff)
+# The Python packages installed into the toolchain's Python: every wheel in
+# deps.lock (a .whl URL) for this platform: Pillow for the asset pipeline,
+# Ruff to lint the server's Python (tools/test), Starlette, uvicorn and
+# sse-starlette for the Studio's server, watchfiles for its live updates, and
+# what those need, which `pip check` confirms is all of it.
+py_wheels() {
+	awk -v p="$PLATFORM" '!/^#/ && $5 ~ /\.whl$/ && ($3=="any" || $3==p) {print $1}' "$ROOT/deps.lock"
+}
 step_python() {
 	local tarball name wheels=(); tarball="$(fetch python)"
-	say "installing python $(version_of python) + ${PY_WHEELS[*]}"
+	say "installing python $(version_of python) + $(py_wheels | wc -l | tr -d ' ') wheels"
 	rm -rf "$PREFIX/opt/python"; mkdir -p "$PREFIX/opt/python"
 	tar -xf "$tarball" -C "$PREFIX/opt/python" --strip-components=1
 	# pip insists on the canonical wheel filename.
-	local whl_dir="$ROOT/build/wheels"; mkdir -p "$whl_dir"
-	for name in "${PY_WHEELS[@]}"; do
+	local whl_dir="$ROOT/build/wheels"; rm -rf "$whl_dir"; mkdir -p "$whl_dir"
+	for name in $(py_wheels); do
 		cp "$(fetch "$name")" "$whl_dir/$(basename "$(lock_field "$name" 5)")"
 		wheels+=("$whl_dir/$(basename "$(lock_field "$name" 5)")")
 	done
 	: > "$LOGS/python.log"
 	run_logged python "$PREFIX/opt/python/bin/python3" -m pip install --no-index --no-deps --disable-pip-version-check \
 		"${wheels[@]}"
+	run_logged python "$PREFIX/opt/python/bin/python3" -m pip check --disable-pip-version-check
 	ln -sf ../opt/python/bin/python3 "$PREFIX/bin/python3"
 	ln -sf ../opt/python/bin/ruff "$PREFIX/bin/ruff"
 }

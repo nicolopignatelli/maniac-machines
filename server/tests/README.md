@@ -26,6 +26,8 @@ stash.
 | `engine/fixtures/NAME/` | The engine's test games: ScummC on the interface and resources, built by the engine alone. |
 | `stash/unit/` | `unittest` modules for the story model, its compiler, scenes, voices and the solver. |
 | `stash/fixtures/NAME/` | Games written as a `story.py`, built by the stash's compiler (`maniac.stash.compile`). |
+| `projects/unit/` | Projects: names and ids, their files, listing and creating them (also with `maniac projects`, from several processes), the changes the live updates tell. |
+| `studio/unit/` | The Studio: the home's links and which home a command acts on, and the server end to end, on a port of its own: the command line creates, a subscriber to the live updates sees it, the API lists it, and changes made to the files directly show too. |
 | `repository/test_repository.py` | Repository conventions: the SPDX header on every source file, what each part of the package may import, and what games may import (see `src/maniac/__init__.py`). |
 | `helpers/` | What unit tests share: stand-ins for a running game (`fakes.py`: a symbol table, a fake bridge), the bridge's command table as `help` reports it (`protocol_spec.py`), independent decoders for charset, walkbox, indexed BMP and index files to compare our output with ScummC's (`scumm_formats.py`). |
 

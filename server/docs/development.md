@@ -18,6 +18,8 @@ tools/maniac describe PATH          # a game's story.py at a glance
 tools/maniac solve PATH [--check]   # can it be finished? walkthrough, dead ends; --check plays it in the session
 tools/maniac voices PATH            # a story's lines: how each is voiced, its recording's name
 tools/maniac start|do|look|play|log|stop   # start --music adlib|gm overrides the game's music
+tools/maniac projects list|create NAME   # the projects in the Studio's home (docs/studio.md)
+tools/maniac serve [--home DIR]     # the Studio's server, for the app; links the home for agents
 tools/export-patches scummvm|scummc|espeak-ng # after committing changes in build/src/<name>-<ver>/
 tools/linux tools/bootstrap|tools/test   # the same on Linux, in Docker (own toolchain volume)
 ```
@@ -72,7 +74,14 @@ import:
   the story model and its compiler, scenes, voices, the solver and its
   engine check, and `compile_game`, which turns a game directory into the
   engine's build input.
-* `toolchain.py`: where the vendored tools are, for both.
+* `projects/`: the games made in the Studio, a domain in the Studio's
+  shape ([studio.md](studio.md)): its model, its files, the use cases
+  (`services.py`, which the command line uses too) and what the server
+  serves of it (`routes.py`, `events.py`).
+* `studio/`: the Studio ([studio.md](studio.md)): its home, with the links
+  agents need, and its server, putting the domains together for the app:
+  the HTTP app, live updates.
+* `toolchain.py`: where the vendored tools are, for the engine and the stash.
 * `__main__.py`: the command line.
 
 `tests/repository/test_repository.py` checks that each part imports only
@@ -172,7 +181,7 @@ machine whose tree predates the patch.
 | `freetype` | TTF fonts for ScummC's `char` | autotools, static |
 | `fluidlite` | the General MIDI synthesizer behind ScummVM's `fluidsynth` music driver (games with `music="gm"`) | CMake, static, SF3 through its bundled stb_vorbis |
 | `espeak-ng` | eSpeak NG, the speech synthesizer that voices lines without a recording (`maniac.stash.voice`), with its voices and dictionaries in `share/espeak-ng-data` | CMake, static; no audio output, MBROLA or sonic (a patch keeps it from downloading sonic) |
-| `python` | the server's runtime + Pillow, Ruff | python-build-standalone, wheels from PyPI |
+| `python` | the server's runtime + every wheel in `deps.lock`: Pillow, Ruff, Starlette, uvicorn, sse-starlette, watchfiles and what they need | python-build-standalone, wheels from PyPI, then `pip check` |
 | `fonts` | fonts games render charsets from, with their licenses | files from google/fonts at a pinned commit |
 | `soundfonts` | the General MIDI SoundFont FluidLite plays (MuseScore General, MIT), with its license | files from MuseScore's download mirror |
 | `scummc` | `scc sld cost char soun midi` + headers | ScummC's configure/make |
@@ -310,7 +319,7 @@ To add a command:
 ```sh
 tools/test                 # everything
 tools/test lint            # Ruff on all Python
-tools/test unit            # unit tests only (well under a second)
+tools/test unit            # unit tests only (seconds)
 tools/test knock-knock     # one fixture game
 ```
 
@@ -336,8 +345,11 @@ every Python file with the rules in `ruff.toml`; `toolchain/bin/ruff check
 itself, such as the SPDX header on every source file, are unit tests in
 `tests/repository/test_repository.py`.
 
-Unit tests (`tests/engine/unit/`, `tests/stash/unit/`) cover logic and file
-formats, checking our writers against ScummC's own tools and data. Fixture
+Unit tests (`tests/engine/unit/`, `tests/stash/unit/`, `tests/projects/unit/`,
+`tests/studio/unit/`) cover logic and file formats, checking our writers
+against ScummC's own tools and data; the Studio's run the command line as
+agents do and the server on a port of its own, with a subscriber to its live
+updates. Fixture
 games (`tests/engine/fixtures/`, `tests/stash/fixtures/`) are
 built, started headless and replayed through their `playtest.txt`, exercising
 the whole pipeline. `tests/README.md` explains how to add either.

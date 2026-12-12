@@ -21,9 +21,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
-# The engine's tests, the stash's, and the repository's conventions; helpers/
-# holds what unit tests share.
-UNITS = [TESTS / "engine" / "unit", TESTS / "stash" / "unit", TESTS / "repository"]
+# The parts' tests (the engine's, the stash's, the projects', the Studio
+# server's) and the repository's conventions; helpers/ holds what unit tests
+# share.
+UNITS = [TESTS / "engine" / "unit", TESTS / "stash" / "unit", TESTS / "projects" / "unit", TESTS / "studio" / "unit",
+         TESTS / "repository"]
 FIXTURES = [TESTS / "engine" / "fixtures", TESTS / "stash" / "fixtures"]
 OUT = ROOT / "build" / "tests"
 RUFF = str(ROOT / "toolchain" / "bin" / "ruff")

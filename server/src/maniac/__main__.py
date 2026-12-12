@@ -13,6 +13,13 @@
   maniac saves [GAME_DIR]                         the saves of a built game (default: the session's)
   maniac log [-n N]                               tail the engine log
   maniac stop                                     end the session
+  maniac projects list                            the projects in the Studio's home
+  maniac projects create NAME                     a new, empty project
+  maniac serve [--port N]                         run the Studio's server, for the app
+
+The Studio's home holds the projects: the one given with --home, or the one
+whose link runs the command (each home has a `maniac` link to this command),
+or $MANIAC_HOME, or ~/Maniac Machines.
 
 Bridge commands are documented in docs/bridge-protocol.md (or: maniac do help).
 
@@ -36,8 +43,12 @@ from .engine.runtime.driver import SHOT_SCALE, drive
 from .engine.runtime.playtest import play
 from .engine.runtime.session import Session, has_game_data, start, stop, tail_log
 from .engine.runtime.summary import summarize
+from .projects import services as project_services
+from .projects.files import ProjectFiles
+from .projects.model import ProjectError
 from .stash import replay, solve, story
 from .stash.compile import compile_game
+from .studio.home import command_home
 from .toolchain import ROOT
 
 RUNS = ROOT / "runs"                 # the command line's sessions
@@ -123,6 +134,18 @@ def main(argv: list[str] | None = None) -> int:
 
     sub.add_parser("stop", help="end the session")
 
+    home_help = "the Studio's home, where projects live (see above)"
+    sp = sub.add_parser("projects", help="list or create the projects in the Studio's home")
+    sp.add_argument("--home", type=Path, help=home_help)
+    projects_sub = sp.add_subparsers(dest="projects_cmd", required=True)
+    projects_sub.add_parser("list", help="the projects, by name")
+    pp = projects_sub.add_parser("create", help="a new, empty project")
+    pp.add_argument("name")
+
+    sp = sub.add_parser("serve", help="run the Studio's server, for the app (until interrupted)")
+    sp.add_argument("--home", type=Path, help=home_help)
+    sp.add_argument("--port", type=int, help="the port on 127.0.0.1 (default: 8641)")
+
     a = p.parse_args(argv)
     try:
         if a.cmd == "build":
@@ -171,6 +194,23 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if a.cmd == "stop":
             stop_current()
+            return 0
+        if a.cmd == "projects":
+            files = ProjectFiles(command_home(a.home))
+            if a.projects_cmd == "list":
+                print(json.dumps({"ok": True, "projects": [p.to_json() for p in project_services.list_projects(files)]},
+                                 ensure_ascii=False))
+                return 0
+            try:
+                project = project_services.create_project(files, a.name)
+            except ProjectError as e:
+                print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
+                return 1
+            print(json.dumps({"ok": True, "project": project.to_json()}, ensure_ascii=False))
+            return 0
+        if a.cmd == "serve":
+            from .studio import app  # the server's dependencies, only when serving
+            app.serve(command_home(a.home), a.port or app.PORT)
             return 0
         if a.cmd == "saves":
             game_dir = (a.game_dir or Path(current().game_dir)).resolve()

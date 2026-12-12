@@ -1,7 +1,21 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The server's command line (src/maniac/__main__.py), on the vendored Python.
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# It may be run through a link, as the Studio's home has one: the repository
+# is found from where the link leads, and the command acts on that home.
+SELF="${BASH_SOURCE[0]}"
+if [ -L "$SELF" ]; then
+	export MANIAC_LINKED_FROM="$(cd "$(dirname "$SELF")" && pwd)"
+	while [ -L "$SELF" ]; do
+		TARGET="$(readlink "$SELF")"
+		case "$TARGET" in
+			/*) SELF="$TARGET" ;;
+			*) SELF="$(dirname "$SELF")/$TARGET" ;;
+		esac
+	done
+fi
+ROOT="$(cd "$(dirname "$SELF")/.." && pwd)"
 PY="$ROOT/toolchain/bin/python3"
-[ -x "$PY" ] || { echo "toolchain missing: run tools/bootstrap" >&2; exit 1; }
-PYTHONPATH="$ROOT/src" exec "$PY" -s -m maniac "$@"
+[ -x "$PY" ] || { echo "toolchain missing: run tools/bootstrap in $ROOT" >&2; exit 1; }
+# -P: the current folder (a home, a project) is not where modules come from.
+PYTHONPATH="$ROOT/src" exec "$PY" -s -P -m maniac "$@"

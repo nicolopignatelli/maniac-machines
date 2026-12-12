@@ -4,9 +4,11 @@ This repository is the Maniac Machines Studio, for making original SCUMM v6
 adventure games together with a coding agent. It has two pieces, each with
 its own stack, dependencies, tools and tests:
 
-* `server/` – the headless Studio: the toolchain, the SDK games are written
-  with, the build, the solver and the runtime that plays games through the
-  engine's agent bridge.
+* `server/` – the headless Studio: its home (where projects live and agents
+  work, with a command line), its server (the app's backend), the toolchain,
+  the SDK games are written with, the build, the solver and the runtime that
+  plays games through the engine's agent bridge. `server/home/AGENTS.md` is
+  not for you here: it is the guide the Studio gives agents in its home.
 * `app/` – the GUI. It talks to the server only through the server's API,
   never its internals.
 

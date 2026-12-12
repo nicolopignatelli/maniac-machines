@@ -52,7 +52,7 @@ def part_of(module: tuple[str, ...]) -> str | None:
         return None
     if module[0] == "engine":
         return f"engine.{module[1]}" if len(module) > 1 and module[1] in ("resources", "build", "runtime") else None
-    return module[0] if module[0] in ("stash", "toolchain", "__main__") else None
+    return module[0] if module[0] in maniac.USES else None
 
 
 def imported_parts(path: Path, package: Path) -> set[str]:

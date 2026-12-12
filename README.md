@@ -12,13 +12,15 @@ think of it.
 > **Status: early and experimental.** The server works end to end: games
 > described in Python, with art, walkboxes, fonts, sound and music generated
 > from code, compiled to SCUMM v6, played and verified headless through our
-> own ScummVM. The app does not exist yet.
+> own ScummVM. The Studio's home, server and app have just begun: an agent
+> creates projects with the Studio's command line, and the app lists them,
+> live.
 
 ## The pieces
 
 | Path | What it is |
 |---|---|
-| [`server/`](server/README.md) | The headless Studio: the toolchain (ScummC, ScummVM with an agent bridge, eSpeak NG), the SDK games are written with, the build, the solver and the runtime that plays games. |
+| [`server/`](server/README.md) | The headless Studio: its home (where projects live and agents work, with a command line), its server (the app's backend), the toolchain (ScummC, ScummVM with an agent bridge, eSpeak NG), the SDK games are written with, the build, the solver and the runtime that plays games. |
 | [`app/`](app/README.md) | The Studio's GUI, where you see the game in progress and give feedback. It talks to the server only through the server's API. |
 
 Each piece has its own stack, dependencies, tools and tests, and its own

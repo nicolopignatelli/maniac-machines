@@ -136,12 +136,13 @@ To make your own game, start with [docs/stash/making-games.md](docs/stash/making
 | `deps.lock` | Every third-party input, pinned by version, URL and sha256. |
 | `tools/bootstrap` | Builds the toolchain into `toolchain/`. |
 | `tools/linux` | Runs a command on Linux, in a Docker container (`tools/linux.Dockerfile`). |
-| `tools/maniac` | The command line (`build`, `describe`, `solve`, `start`, `do`, `look`, `play`, `log`, `stop`). |
+| `tools/maniac` | The command line (`build`, `describe`, `solve`, `start`, `do`, `look`, `play`, `log`, `stop`, `projects`, `serve`). |
+| `home/` | What the Studio links into its home for agents: `AGENTS.md`, the guide to working in the Studio. |
 | `tools/test` | Test suite entry point. |
 | `tools/export-patches` | Regenerates `patches/` after changing upstream code. |
 | `patches/` | Our changes to ScummVM and ScummC, as `git format-patch` files. |
 | `engine/agent_bridge/` | The bridge, compiled into ScummVM's SCUMM engine. |
-| `src/maniac/` | The Python package (see [docs/development.md](docs/development.md#the-packages-parts)): `engine/` (resources, the build with the interface in `build/lib/`, the runtime: sessions, the bridge client, playtests), `stash/` (the story, its compiler, scenes, voices, the solver), `toolchain.py`. |
+| `src/maniac/` | The Python package (see [docs/development.md](docs/development.md#the-packages-parts)): `engine/` (resources, the build with the interface in `build/lib/`, the runtime: sessions, the bridge client, playtests), `stash/` (the story, its compiler, scenes, voices, the solver), `projects/` (the games made in the Studio), `studio/` (the Studio's home and its server: API, live updates), `toolchain.py`. |
 | `tests/` | Test suite: unit tests and fixture games with playtests, a small one per feature (`knock-knock` and `greenhouse` are also the reference examples). |
 | `docs/` | Game-making guide, protocol reference and development guide. |
 
@@ -152,6 +153,8 @@ saves). Your own games live outside the repository, or in the git-ignored
 
 ## Documentation
 
+* [docs/studio.md](docs/studio.md) – the Studio: its home, where projects
+  live and agents work, and its server, with live updates for the app.
 * [docs/engine.md](docs/engine.md) – what a game is for the engine: its
   sources and resources, the interface it runs on, building and running.
 * [docs/bridge-protocol.md](docs/bridge-protocol.md) – bridge commands, timing
@@ -179,6 +182,10 @@ saves). Your own games live outside the repository, or in the git-ignored
 * [SDL](https://libsdl.org/), [FreeType](https://freetype.org/),
   [python-build-standalone](https://github.com/astral-sh/python-build-standalone),
   [Pillow](https://python-pillow.org/), [Ruff](https://docs.astral.sh/ruff/), GNU m4 and Bison, pkgconf, CMake, zlib.
+* [Starlette](https://www.starlette.io/), [uvicorn](https://www.uvicorn.org/),
+  [sse-starlette](https://github.com/sysid/sse-starlette),
+  [watchfiles](https://github.com/samuelcolvin/watchfiles) and the packages they
+  need (`deps.lock`) – the Studio's server.
 * [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by
   CodeMan38 – the default game font (SIL Open Font License 1.1), downloaded from
   [google/fonts](https://github.com/google/fonts) at build time.
