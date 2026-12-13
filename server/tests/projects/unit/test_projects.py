@@ -85,17 +85,17 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(self.files.details("p"), Details(Project("p"), {}))
         (folder / CORE.pattern).write_text(json.dumps({"title": "P", "premise": "A lighthouse keeper *who forgot*."}))
         (folder / STORY.pattern).write_text(json.dumps({"goal": "Leave the rock."}))
-        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "the-wreck", "advances": {"arc": "ada"}}]))
+        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "the-wreck", "arc": "ada"}]))
         (folder / "characters").mkdir()
         (folder / "characters" / "ada.json").write_text(json.dumps({"name": "Ada", "description": "The cook."}))
         self.assertEqual(self.files.details("p"), Details(Project("p", "P"), {
             "core.json": Entry("core", Document({"title": "P", "premise": "A lighthouse keeper *who forgot*."})),
             "story.json": Entry("story", Document({"goal": "Leave the rock."})),
-            "chapters.json": Entry("chapters", Document([{"id": "the-wreck", "advances": {"arc": "ada"}}])),
+            "chapters.json": Entry("chapters", Document([{"id": "the-wreck", "arc": "ada"}])),
             "characters/ada.json": Entry("character", Document({"name": "Ada", "description": "The cook."})),
         }))
         self.assertEqual(self.files.details("p").to_json()["files"]["chapters.json"],
-                         {"place": "chapters", "data": [{"id": "the-wreck", "advances": {"arc": "ada"}}]})
+                         {"place": "chapters", "data": [{"id": "the-wreck", "arc": "ada"}]})
         self.assertIsNone(self.files.details("q"))
 
     def test_a_file_that_cant_be_read_is_broken(self):
@@ -140,7 +140,7 @@ class FilesTest(unittest.TestCase):
 
     def test_chapters_are_broken_by_what_isnt_there(self):
         folder = self.project("p")
-        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "the-wreck", "advances": {"arc": "ada"}}]))
+        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "the-wreck", "arc": "ada"}]))
         self.assertEqual(self.files.details("p").files["chapters.json"].document, BrokenDocument(
             "chapters.json: chapter 'the-wreck' advances the arc of 'ada', who isn't one of the characters "
             "(characters/ada.json)"))
@@ -153,8 +153,8 @@ class ChaptersTest(unittest.TestCase):
     def test_chapters_are_fine_by_default(self):
         self.assertIsNone(chapters_problem("chapters.json", [], set()))
         self.assertIsNone(chapters_problem("chapters.json", [
-            {"id": "the-wreck", "advances": {"stage": "inciting_event"}},
-            {"id": "ada-alone", "advances": {"arc": "ada"}},
+            {"id": "the-wreck", "stage": "inciting_event"},
+            {"id": "ada-alone", "arc": "ada"},
             {"id": "the-end"},
         ], {"ada"}))
 
@@ -163,7 +163,7 @@ class ChaptersTest(unittest.TestCase):
                          "chapters.json: two chapters are called 'a'")
 
     def test_an_arc_is_a_characters(self):
-        self.assertEqual(chapters_problem("chapters.json", [{"id": "a", "advances": {"arc": "bo"}}], {"ada"}),
+        self.assertEqual(chapters_problem("chapters.json", [{"id": "a", "arc": "bo"}], {"ada"}),
                          "chapters.json: chapter 'a' advances the arc of 'bo', who isn't one of the characters "
                          "(characters/bo.json)")
 
@@ -286,7 +286,7 @@ class ProjectScopeTest(unittest.TestCase):
 
     def test_chapters_change_with_the_characters_they_name(self):
         folder = self.home / "night-shift"
-        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "a", "advances": {"arc": "ada"}}]))
+        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "a", "arc": "ada"}]))
         (folder / "characters").mkdir()
         (folder / "characters" / "ada.json").write_text(json.dumps({"name": "Ada"}))
         before = self.scope.state()

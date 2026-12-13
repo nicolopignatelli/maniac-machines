@@ -151,13 +151,11 @@ const STAGES = {
   denouement: "Denouement",
 };
 
-// What a chapter advances: a stage, or a character's arc (linked).
-function advances(chapter, files, href) {
-  const { stage, arc } = chapter.advances ?? {};
-  if (stage) return element("span", STAGES[stage]);
-  if (!arc) return null;
-  const name = data(files, `characters/${arc}.json`).name ?? arc;
-  return link(href("characters", arc), `${name}'s arc`);
+// The arc a chapter advances, if it does: its character's, linked to them.
+function arc(chapter, files, href) {
+  if (!chapter.arc) return null;
+  const name = data(files, `characters/${chapter.arc}.json`).name ?? chapter.arc;
+  return link(href("characters", chapter.arc), `${name}'s arc`);
 }
 
 // A domain's tabs: [[id, name, badge?]], the one at `on` picked; the first
@@ -213,14 +211,14 @@ function chaptersTab(chapters, picked, files, href) {
   for (const chapter of chapters) {
     const on = chapter === picked;
     const li = element("li", null, on ? "selected" : null);
-    li.append(link(href("story", "chapters", on ? null : chapter.id),
+    const head = element("div", null, "chapter-head");
+    head.append(link(href("story", "chapters", on ? null : chapter.id),
       element("strong", chapter.title ?? chapter.id, chapter.title ? null : "untitled")));
-    const what = advances(chapter, files, href);
-    if (what) {
-      const span = element("span", null, "advances");
-      span.append(what);
-      li.append(span);
-    }
+    const where = element("span", null, "where");   // its stage, and the arc it advances
+    const parts = [chapter.stage && STAGES[chapter.stage], arc(chapter, files, href)].filter(Boolean);
+    parts.forEach((part, i) => where.append(...(i ? [" · ", part] : [part])));
+    if (parts.length) head.append(where);
+    li.append(head, text(chapter.synopsis) ?? element("p", "No synopsis yet.", "none"));
     list.append(li);
   }
   return [shows("chapters.json", panel(null, null,
@@ -255,7 +253,8 @@ const story = {
       field("Start", text(picked.start), "No start yet."),
       field("Goal", text(picked.goal), "No goal yet."),
       field("End", text(picked.end), "No end yet."),
-      field("Advances", advances(picked, files, href), "Nothing yet."),
+      field("Stage", picked.stage ? element("p", STAGES[picked.stage]) : null, "No stage yet."),
+      field("Arc", arc(picked, files, href), "No arc."),
     );
     return { workspace, inspector, crumbs: [...crumbs, [picked.title ?? picked.id]] };
   },
@@ -282,7 +281,8 @@ function chapterChanges(before, after, href) {
   for (const [id, chapter] of now) {
     const at = href("story", "chapters", id);
     const detail = old.has(id) ? changed(old.get(id), chapter,
-      { title: "title", start: "start", goal: "goal", end: "end", advances: "what it advances" }) : "added";
+      { title: "title", synopsis: "synopsis", start: "start", goal: "goal", end: "end", stage: "stage", arc: "arc" })
+      : "added";
     if (detail) entries.push({ ...name(chapter), detail, href: at });
   }
   for (const [id, chapter] of old) {

@@ -488,7 +488,8 @@ footer.status {
 }
 
 .text > :first-child,
-.field p {
+.field p,
+.panel > p {
   margin-top: 0;
 }
 
@@ -499,7 +500,7 @@ footer.status {
 }
 
 .text a,
-.advances a,
+.where a,
 .inspector .field a {
   color: var(--accent);
 }
@@ -750,24 +751,36 @@ footer.status {
 }
 
 .chapters li {
-  display: flex;
-  align-items: baseline;
-  gap: 12px;
-  padding: 8px 12px;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 8px;
+  padding: 16px 12px;
   border: 1px solid transparent;
-  border-radius: 4px;
   counter-increment: chapter;
 }
 
 .chapters li::before {
   content: counter(chapter);
-  min-width: 1.5em;
+  grid-row: 1;
   font-family: var(--mono);
   color: var(--faint);
 }
 
+.chapters li > :not(.chapter-head) {
+  grid-column: 2;
+  margin: 0;
+  line-height: 1.5;
+}
+
 .chapters li + li {
-  margin-top: 4px;
+  border-top-color: var(--hairline);
+}
+
+.chapter-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
 }
 
 .chapters li:hover {
@@ -776,6 +789,7 @@ footer.status {
 
 .chapters li.selected {
   border-color: var(--accent);
+  border-radius: 4px;
 }
 
 .chapters strong {
@@ -788,7 +802,7 @@ footer.status {
   color: var(--muted);
 }
 
-.advances {
+.where {
   margin-left: auto;
   font-size: 12px;
   color: var(--muted);

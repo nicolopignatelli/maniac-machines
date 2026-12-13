@@ -126,9 +126,20 @@ export function showProject(view, id, domain, at) {
   const ticking = setInterval(renderFeed, 30000);   // how long ago each change was
   const stop = follow(`projects/${encodeURIComponent(id)}`, {
     project: (data) => {
+      // The whole project, at first and again after a reconnection: what
+      // changed while the page wasn't following goes to the feed too.
+      const before = files;
       notice = null;
       project = data.project;
       files = data.files;
+      if (before) {
+        const time = Date.now();
+        const missed = [...new Set([...Object.keys(before), ...Object.keys(files)])].sort()
+          .filter((path) => JSON.stringify(before[path]) !== JSON.stringify(files[path]))
+          .flatMap((path) => told(path, before[path], files[path]));
+        entries = [...missed.map((e) => ({ ...e, time, fresh: true })), ...entries].slice(0, 100);
+        renderFeed();
+      }
       render();
     },
     "project.changed": (data) => {

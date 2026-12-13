@@ -92,12 +92,21 @@ A chapter is a slice of the story with a clear start and a clear end: how
 things stand when it begins, and how they stand when it ends. If nothing
 has changed between the two, it isn't a chapter.
 
+* The synopsis is the chapter told: what happens, in order, who does what
+  and why, and what each event leads to, from its start to its end. It is
+  where the story is written, not summed up: read one after the other, the
+  synopses are the story, with its turns, its reversals and its moments.
+  A few paragraphs, not a line. The start, the goal and the end frame it;
+  they don't replace it.
 * Each chapter has its own goal, what the protagonists set out to do in
   it, so that the player always knows what they are after now.
-* Each chapter moves one thing forward: a stage of the outline, or a
-  character's arc. A stage often takes several chapters; a chapter for an
-  arc moves a character rather than the plot, and still has its start, its
-  goal and its end.
+* Each chapter tells a stretch of one stage of the outline. A stage often
+  takes several chapters: in order, they cover all of it, each taking it
+  from where the one before left it, so that their starts and ends say
+  which part of the stage each one tells.
+* A chapter may also advance a character's arc. It still sits in a stage,
+  and still has its start, its goal and its end: an arc moves through the
+  plot, not beside it.
 * Chapters are told in the story's terms: what happens, to whom, and what
   changes. Never rooms, puzzles or game states: the game's design builds on
   the chapters later, marking where each starts and ends in play.

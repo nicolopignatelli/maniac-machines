@@ -99,9 +99,11 @@ class ChaptersSchemaTest(unittest.TestCase):
     def test_chapters_in_order_each_with_an_id(self):
         self.assertIsNone(self.problem([]))
         self.assertIsNone(self.problem([
-            {"id": "the-wreck", "title": "The Wreck", "start": "Fog.", "goal": "Reach the ship.",
-             "end": "The crew is ashore.", "advances": {"stage": "inciting_event"}},
-            {"id": "ada-alone", "advances": {"arc": "ada"}},
+            {"id": "the-wreck", "title": "The Wreck", "synopsis": "Ada rows out. The crew won't come ashore.",
+             "start": "Fog.", "goal": "Reach the ship.",
+             "end": "The crew is ashore.", "stage": "inciting_event"},
+            {"id": "ada-alone", "stage": "rising_action", "arc": "ada"},
+            {"id": "ada-again", "arc": "ada"},
             {"id": "part-3"},
         ]))
         self.assertEqual(self.problem({}), "chapters.json must be array")
@@ -111,18 +113,17 @@ class ChaptersSchemaTest(unittest.TestCase):
         for id in ("The-Wreck", "the wreck", "the--wreck", "", "the_wreck"):
             self.assertIsNotNone(self.problem([{"id": id}]), id)
 
-    def test_a_chapter_advances_one_stage_or_one_arc(self):
-        for advances in ({}, {"stage": "rising_action", "arc": "ada"}, {"stage": "epilogue"}, {"arc": ""},
-                         {"theme": "loss"}):
-            self.assertIsNotNone(self.problem([{"id": "a", "advances": advances}]), advances)
+    def test_a_chapter_is_in_a_stage_and_may_advance_an_arc(self):
+        for chapter in ({"stage": "epilogue"}, {"arc": ""}, {"advances": {"stage": "climax"}}, {"theme": "loss"}):
+            self.assertIsNotNone(self.problem([{"id": "a", **chapter}]), chapter)
         for stage in ("exposition", "inciting_event", "rising_action", "dilemma", "climax", "denouement"):
-            self.assertIsNone(self.problem([{"id": "a", "advances": {"stage": stage}}]), stage)
+            self.assertIsNone(self.problem([{"id": "a", "stage": stage}]), stage)
 
     def test_the_stages_are_the_outlines(self):
         story = json.loads((schemas.SCHEMAS / "story.schema.json").read_text())
         chapters = json.loads((schemas.SCHEMAS / "chapters.schema.json").read_text())
         self.assertEqual(list(story["properties"]["outline"]["properties"]),
-                         chapters["items"]["properties"]["advances"]["properties"]["stage"]["enum"])
+                         chapters["items"]["properties"]["stage"]["enum"])
 
 
 class CharacterSchemaTest(unittest.TestCase):

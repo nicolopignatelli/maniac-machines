@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "chapters.schema.json",
   "title": "Chapters",
-  "description": "The game's chapters, in the story's order: slices of the story built on its foundation (story.schema.json), each with a clear start and end, and each moving forward either the plot or a character's arc. Their file is the project's chapters.json. Every field but a chapter's id is optional; text is Markdown.",
+  "description": "The game's chapters, in the story's order: slices of the story built on its foundation (story.schema.json), each told in its synopsis, with a clear start and end, each telling a stretch of a stage of the plot, and some advancing a character's arc too. Their file is the project's chapters.json. Every field but a chapter's id is optional; text is Markdown.",
   "type": "array",
   "items": {
     "type": "object",
@@ -21,6 +21,10 @@
         "type": "string",
         "minLength": 1
       },
+      "synopsis": {
+        "description": "The chapter told: what happens in it, in order, who does what and why, from how things stand at its start to how they stand at its end. Read one after the other, the chapters' synopses tell the story.",
+        "type": "string"
+      },
       "start": {
         "description": "How things stand when the chapter begins.",
         "type": "string"
@@ -33,28 +37,21 @@
         "description": "How things stand when it ends.",
         "type": "string"
       },
-      "advances": {
-        "description": "What the chapter moves forward, one of: the plot, by the stage of the story's outline it belongs to (stage), or a character's arc, by the character's id, the name of their file in characters/ (arc).",
-        "type": "object",
-        "additionalProperties": false,
-        "minProperties": 1,
-        "maxProperties": 1,
-        "properties": {
-          "stage": {
-            "enum": [
-              "exposition",
-              "inciting_event",
-              "rising_action",
-              "dilemma",
-              "climax",
-              "denouement"
-            ]
-          },
-          "arc": {
-            "type": "string",
-            "minLength": 1
-          }
-        }
+      "stage": {
+        "description": "The stage of the story's outline the chapter tells a stretch of: its start and its end say which.",
+        "enum": [
+          "exposition",
+          "inciting_event",
+          "rising_action",
+          "dilemma",
+          "climax",
+          "denouement"
+        ]
+      },
+      "arc": {
+        "description": "The character whose arc the chapter advances, if it does: their id, the name of their file in characters/.",
+        "type": "string",
+        "minLength": 1
       }
     }
   }
