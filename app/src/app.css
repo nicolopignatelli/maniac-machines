@@ -3,7 +3,8 @@
 /* The theme: what dresses the Studio. Change these, and only these, to
    dress it differently. */
 :root {
-  --accent: #f0b84a;
+  --accent: #f0b84a;      /* what acts: links, the current place */
+  --tint: #6cc3d9;        /* what names: headings and labels */
   --display: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -28,9 +29,9 @@
 
    Type, one role each:
      heading   a region's name (Projects, Project, Feed, the domain), never
-               inside a container: 11px, bold, uppercase, spaced, muted
-     label     a field's name, only inside a container: 10px, bold,
-               uppercase, spaced, faint
+               inside a container: 13px, bold, uppercase, spaced, tint
+     label     a field's name, only inside a container: 12px, semibold,
+               uppercase, spaced, tint
      title     a container's, a group's or a thing's name (a panel, a
                group of cards, a card, a screen's thing): bright, from 13px
                (a panel, a group) to 24px (the thing a screen is about)
@@ -117,19 +118,19 @@ code,
 .studio h2,
 .rail h2,
 .domain-header {
-  font-size: 11px;
+  font-size: 13px;
   font-weight: 700;
   letter-spacing: 1.4px;
   text-transform: uppercase;
-  color: var(--muted);
+  color: var(--tint);
 }
 
 .field h4 {
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 1.2px;
   text-transform: uppercase;
-  color: var(--faint);
+  color: var(--tint);
 }
 
 .panel h3,
