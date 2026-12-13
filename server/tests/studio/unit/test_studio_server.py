@@ -9,7 +9,6 @@ import os
 import queue
 import shutil
 import socket
-import subprocess
 import tempfile
 import threading
 import time
@@ -18,9 +17,7 @@ from pathlib import Path
 
 import uvicorn
 
-from maniac.projects.files import CONCEPT, MANIFEST
 from maniac.studio.app import create_app
-from maniac.toolchain import ROOT
 
 WAIT = 10   # seconds an event may take, at most
 
@@ -121,38 +118,35 @@ class StudioServerTest(unittest.TestCase):
         finally:
             conn.close()
 
-    def create(self, name: str) -> dict:
-        """A project, created as an agent does: with the command line."""
-        proc = subprocess.run([ROOT / "tools" / "maniac", "projects", "--home", self.home, "create", name],
-                              capture_output=True, text=True, timeout=WAIT)
-        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
-        return json.loads(proc.stdout)["project"]
+    def create(self, codename: str) -> Path:
+        """A project, made as an agent makes it: its folder, in the home."""
+        folder = self.home / codename
+        folder.mkdir()
+        return folder
 
-    def test_a_project_the_agent_creates_shows_in_the_app(self):
+    def test_a_project_the_agent_makes_shows_in_the_app(self):
         app = self.subscribe()
         self.assertEqual(app.next(), ("projects", {"projects": []}))
-        project = self.create("The Lost Lighthouse")
-        self.assertEqual(project, {"id": "the-lost-lighthouse", "name": "The Lost Lighthouse"})
+        self.create("the-lost-lighthouse")
+        project = {"id": "the-lost-lighthouse", "title": None}
         self.assertEqual(app.next(), ("project.added", {"project": project}))
         status, body = self.get("/api/projects")
         self.assertEqual((status, json.loads(body)), (200, [project]))
 
     def test_a_new_subscriber_starts_from_the_whole_list(self):
-        self.create("Night Shift")
+        self.create("night-shift")
         self.assertEqual(self.subscribe().next(),
-                         ("projects", {"projects": [{"id": "night-shift", "name": "Night Shift"}]}))
+                         ("projects", {"projects": [{"id": "night-shift", "title": None}]}))
 
-    def test_changes_made_to_the_files_directly_show_too(self):
+    def test_a_projects_title_shows_as_its_core_gets_one(self):
         app = self.subscribe()
         app.next()
-        folder = self.home / "by-hand"
-        folder.mkdir()
-        self.assertEqual(app.next(), ("project.added",
-                                      {"project": {"id": "by-hand", "problem": "project.json is missing"}}))
-        (folder / MANIFEST).write_text(json.dumps({"name": "By Hand"}))
-        self.assertEqual(app.next(), ("project.changed", {"project": {"id": "by-hand", "name": "By Hand"}}))
-        (folder / MANIFEST).write_text(json.dumps({"name": "Renamed"}))
-        self.assertEqual(app.next(), ("project.changed", {"project": {"id": "by-hand", "name": "Renamed"}}))
+        folder = self.create("by-hand")
+        self.assertEqual(app.next(), ("project.added", {"project": {"id": "by-hand", "title": None}}))
+        write(folder / "core.json", json.dumps({"title": "By Hand"}))
+        self.assertEqual(app.next(), ("project.changed", {"project": {"id": "by-hand", "title": "By Hand"}}))
+        write(folder / "core.json", json.dumps({"title": "Renamed"}))
+        self.assertEqual(app.next(), ("project.changed", {"project": {"id": "by-hand", "title": "Renamed"}}))
         shutil.rmtree(folder)
         self.assertEqual(app.next(), ("project.removed", {"id": "by-hand"}))
 
@@ -160,46 +154,57 @@ class StudioServerTest(unittest.TestCase):
         first, second = self.subscribe(), self.subscribe()
         first.next()
         second.next()
-        self.create("Twice")
-        added = ("project.added", {"project": {"id": "twice", "name": "Twice"}})
+        self.create("twice")
+        added = ("project.added", {"project": {"id": "twice", "title": None}})
         self.assertEqual((first.next(), second.next()), (added, added))
 
-    def test_the_app_follows_an_open_project_and_its_concept(self):
-        self.create("The Lost Lighthouse")
+    def test_the_app_follows_an_open_project_and_its_files(self):
+        folder = self.create("the-lost-lighthouse")
         page = self.subscribe("projects/the-lost-lighthouse")
-        project = {"id": "the-lost-lighthouse", "name": "The Lost Lighthouse"}
-        self.assertEqual(page.next(), ("project", {"project": project, "concept": None}))
-        folder = self.home / "the-lost-lighthouse"
-        write(folder / CONCEPT, "# The Lost Lighthouse\n\nA keeper who can't remember.\n")
-        concept = {"text": "# The Lost Lighthouse\n\nA keeper who can't remember.\n"}
-        self.assertEqual(page.next(), ("concept.changed", {"concept": concept}))
+        project = {"id": "the-lost-lighthouse", "title": None}
+        self.assertEqual(page.next(), ("project", {"project": project, "files": {}}))
+        write(folder / "core.json", json.dumps({"premise": "A keeper who can't remember."}))
+        core = {"place": "core", "data": {"premise": "A keeper who can't remember."}}
+        self.assertEqual(page.next(), ("file.changed", {"path": "core.json", "file": core}))
+        (folder / "characters").mkdir()
+        write(folder / "characters" / "ada.json", json.dumps({"name": "Ada"}))
+        self.assertEqual(page.next(), ("file.changed", {"path": "characters/ada.json", "file": {
+            "place": "character", "data": {"name": "Ada"}}}))
+        write(folder / "characters" / "ada.json", json.dumps({"name": ""}))
+        broken = {"place": "character",
+                  "problem": "characters/ada.json: name must be longer than or equal to 1 characters"}
+        self.assertEqual(page.next(), ("file.changed", {"path": "characters/ada.json", "file": broken}))
         status, body = self.get("/api/projects/the-lost-lighthouse")
-        self.assertEqual((status, json.loads(body)), (200, {"project": project, "concept": concept}))
-        write(folder / MANIFEST, json.dumps({"name": "The Found Lighthouse"}))
+        self.assertEqual((status, json.loads(body)), (200, {"project": project, "files": {
+            "core.json": core, "characters/ada.json": broken}}))
+        titled = {"title": "The Found Lighthouse", **core["data"]}
+        write(folder / "core.json", json.dumps(titled))
         self.assertEqual(page.next(), ("project.changed", {"project": {
-            "id": "the-lost-lighthouse", "name": "The Found Lighthouse"}}))
-        (folder / CONCEPT).unlink()
-        self.assertEqual(page.next(), ("concept.changed", {"concept": None}))
+            "id": "the-lost-lighthouse", "title": "The Found Lighthouse"}}))
+        self.assertEqual(page.next(), ("file.changed", {"path": "core.json", "file": {
+            "place": "core", "data": titled}}))
+        (folder / "core.json").unlink()
+        self.assertEqual(page.next(), ("project.changed", {"project": project}))
+        self.assertEqual(page.next(), ("file.changed", {"path": "core.json", "file": None}))
         shutil.rmtree(folder)
         self.assertEqual(page.next(), ("project.removed", {"id": "the-lost-lighthouse"}))
-        self.create("The Lost Lighthouse")
-        self.assertEqual(page.next(), ("project", {"project": project, "concept": None}))
+        self.create("the-lost-lighthouse")
+        self.assertEqual(page.next(), ("project", {"project": project, "files": {}}))
 
     def test_a_project_is_found_by_its_id_as_it_is(self):
-        folder = self.home / "By Hand"
-        folder.mkdir(parents=True)
-        write(folder / MANIFEST, json.dumps({"name": "By Hand"}))
-        expected = {"project": {"id": "By Hand", "name": "By Hand"}, "concept": None}
+        self.create("By Hand")
+        expected = {"project": {"id": "By Hand", "title": None}, "files": {}}
         self.assertEqual(json.loads(self.get("/api/projects/By%20Hand")[1]), expected)
         self.assertEqual(self.subscribe("projects/By%20Hand").next(), ("project", expected))
         self.assertEqual(self.get("/api/projects/by-hand")[0], 404)
 
     def test_an_unknown_scope_is_not_found(self):
-        self.create("Night Shift")
+        self.create("night-shift")
+        (self.home / ".git").mkdir()
         for scope in ("nothing", "projects/day-shift", "projects/..", "projects/night-shift/more",
-                      "projects/%2E%2E", "projects/.lock"):
+                      "projects/%2E%2E", "projects/.git"):
             self.assertEqual(self.get(f"/api/events/{scope}")[0], 404, scope)
-        for id in ("day-shift", "..", "%2E%2E", ".lock", "AGENTS.md"):
+        for id in ("day-shift", "..", "%2E%2E", ".git", "AGENTS.md"):
             self.assertEqual(self.get(f"/api/projects/{id}")[0], 404, id)
 
     def test_the_app_is_served(self):

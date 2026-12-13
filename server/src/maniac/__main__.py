@@ -13,9 +13,9 @@
   maniac saves [GAME_DIR]                         the saves of a built game (default: the session's)
   maniac log [-n N]                               tail the engine log
   maniac stop                                     end the session
-  maniac projects list                            the projects in the Studio's home
-  maniac projects create NAME                     a new, empty project
+  maniac check [--project DIR]                    what is wrong with a project's files (default: the current folder)
   maniac serve [--port N]                         run the Studio's server, for the app
+  maniac skills AGENT                             link the Studio's skills where AGENT looks for them
 
 The Studio's home holds the projects: the one given with --home, or the one
 whose link runs the command (each home has a `maniac` link to this command),
@@ -46,10 +46,10 @@ from .engine.runtime.session import Session, has_game_data, start, stop, tail_lo
 from .engine.runtime.summary import summarize
 from .projects import services as project_services
 from .projects.files import ProjectFiles
-from .projects.model import ProjectError
 from .stash import replay, solve, story
 from .stash.compile import compile_game
-from .studio.home import command_home
+from .studio import home as studio_home
+from .studio.home import command_home, is_home
 from .toolchain import ROOT
 
 RUNS = ROOT / "runs"                 # the command line's sessions
@@ -136,14 +136,21 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("stop", help="end the session")
 
     home_help = "the Studio's home, where projects live (see above)"
-    sp = sub.add_parser("projects", help="list or create the projects in the Studio's home",
-                        description="Each command prints JSON with \"ok\"; when ok is false, \"error\" says why.")
+
+    sp = sub.add_parser("check", help="what is wrong with a project's files",
+                        description="Checks a project: its folder's name, which is its codename (lowercase "
+                                    "letters, digits and hyphens: night-shift), and the files of its known places "
+                                    "against their schemas (the home's schemas/). Prints JSON with \"ok\" and the "
+                                    "\"problems\", each naming its file, or an \"error\".")
+    sp.add_argument("--project", type=Path, default=Path("."), metavar="DIR",
+                    help="the project's folder (default: the current folder)")
+
+    sp = sub.add_parser("skills", help="link the Studio's skills where an agent looks for them",
+                        description="The Studio's skills are in the home's .agents/skills, where agents look "
+                                    "by the Agent Skills standard. For an agent that looks elsewhere, this links "
+                                    "its folder there. Prints JSON with \"ok\" and \"linked\".")
+    sp.add_argument("agent", choices=sorted(studio_home.AGENTS), help="the agent")
     sp.add_argument("--home", type=Path, help=home_help)
-    projects_sub = sp.add_subparsers(dest="projects_cmd", required=True)
-    projects_sub.add_parser("list", help="the projects, by name: each with its id and name, or a problem "
-                                         "when its files are broken")
-    pp = projects_sub.add_parser("create", help="a new, empty project; prints its id and name")
-    pp.add_argument("name", help="the game's working title, as the user calls it: unique, ignoring case")
 
     sp = sub.add_parser("serve", help="run the Studio's server, for the app (until interrupted)")
     sp.add_argument("--home", type=Path, help=home_help)
@@ -198,18 +205,19 @@ def main(argv: list[str] | None = None) -> int:
         if a.cmd == "stop":
             stop_current()
             return 0
-        if a.cmd == "projects":
-            files = ProjectFiles(command_home(a.home))
-            if a.projects_cmd == "list":
-                print(json.dumps({"ok": True, "projects": [p.to_json() for p in project_services.list_projects(files)]},
-                                 ensure_ascii=False))
-                return 0
-            try:
-                project = project_services.create_project(files, a.name)
-            except ProjectError as e:
-                print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False))
+        if a.cmd == "check":
+            folder = a.project.resolve()   # a project is a folder of a Studio home
+            problems = (project_services.check_project(ProjectFiles(folder.parent), folder.name)
+                        if is_home(folder.parent) else None)
+            if problems is None:
+                print(json.dumps({"ok": False, "error": f"{folder} is not a project's folder: run the check in "
+                                                        "one, or give it with --project"}, ensure_ascii=False))
                 return 1
-            print(json.dumps({"ok": True, "project": project.to_json()}, ensure_ascii=False))
+            print(json.dumps({"ok": not problems, "problems": problems}, ensure_ascii=False))
+            return 1 if problems else 0
+        if a.cmd == "skills":
+            linked, problems = studio_home.link_skills_for(command_home(a.home), a.agent)
+            print(json.dumps({"ok": True, "linked": linked, "warnings": problems}, ensure_ascii=False))
             return 0
         if a.cmd == "serve":
             from .studio import app  # the server's dependencies, only when serving

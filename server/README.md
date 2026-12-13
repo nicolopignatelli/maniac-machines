@@ -113,7 +113,8 @@ To make your own game, start with [docs/stash/making-games.md](docs/stash/making
 * [Starlette](https://www.starlette.io/), [uvicorn](https://www.uvicorn.org/),
   [sse-starlette](https://github.com/sysid/sse-starlette),
   [watchfiles](https://github.com/samuelcolvin/watchfiles) and the packages they
-  need (`deps.lock`) – the Studio's server.
+  need (`deps.lock`) – the Studio's server;
+  [fastjsonschema](https://github.com/horejsek/python-fastjsonschema) – checking projects.
 * [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P) by
   CodeMan38 – the default game font (SIL Open Font License 1.1), downloaded from
   [google/fonts](https://github.com/google/fonts) at build time.

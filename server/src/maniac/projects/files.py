@@ -1,32 +1,22 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Projects on disk: each a folder of the Studio's home, named after its id,
-with a manifest, project.json:
+"""Projects on disk: each a folder of the Studio's home, named after its
+codename, holding the files of its known places (model.PLACES), each checked
+against its place's schema (schemas.py).
 
-    {"name": "The Lost Lighthouse"}
-
-and, when it has one, its concept: concept.md, in Markdown.
-
-Every folder in the home is a project, except hidden ones (".git", ...); files
-there are ignored (the links the Studio puts there for agents, its lock).
+Every folder in the home is a project, except hidden ones (".git", ...) and
+links (the Studio's, for agents); files there are ignored (more of the
+Studio's links).
 The files are the truth: the user, an agent or git may change them directly,
 and the Studio follows (see events.py).
 """
 
 from __future__ import annotations
 
-import contextlib
-import fcntl
 import json
-import os
-import secrets
-import shutil
 from pathlib import Path
 
-from .model import BrokenConcept, BrokenProject, Concept, Details, Listed, Project, sort_key
-
-MANIFEST = "project.json"
-CONCEPT = "concept.md"
-LOCK = ".lock"   # held while projects are created, by every process (the server, the CLI)
+from . import schemas
+from .model import CORE, PLACES, BrokenDocument, Details, Document, Entry, Place, Project, sort_key
 
 
 class ProjectFiles:
@@ -38,19 +28,14 @@ class ProjectFiles:
     def folders(self) -> list[Path]:
         if not self.home.is_dir():
             return []
-        return sorted(p for p in self.home.iterdir() if p.is_dir() and not p.name.startswith("."))
+        return sorted(p for p in self.home.iterdir()
+                      if p.is_dir() and not p.is_symlink() and not p.name.startswith("."))
 
-    def read(self, folder: Path) -> Listed:
-        try:
-            data = json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return BrokenProject(folder.name, f"{MANIFEST} is missing")
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
-            return BrokenProject(folder.name, f"{MANIFEST} can't be read: {e}")
-        name = data.get("name") if isinstance(data, dict) else None
-        if not isinstance(name, str) or not name.strip():
-            return BrokenProject(folder.name, f"{MANIFEST} has no name")
-        return Project(folder.name, name)
+    def read(self, folder: Path) -> Project:
+        """The project in `folder`, with its title if its core has one."""
+        core = self.documents(folder, CORE).get(CORE.pattern)
+        title = core.data.get("title") if isinstance(core, Document) else None
+        return Project(folder.name, title or None)
 
     def folder(self, id: str) -> Path | None:
         """The folder of the project `id`, or None if there is none: an id
@@ -58,70 +43,43 @@ class ProjectFiles:
         path elsewhere)."""
         return next((f for f in self.folders() if f.name == id), None)
 
-    def concept(self, folder: Path) -> Concept | BrokenConcept | None:
-        try:
-            return Concept((folder / CONCEPT).read_text(encoding="utf-8"))
-        except FileNotFoundError:
-            return None
-        except (OSError, UnicodeDecodeError) as e:
-            return BrokenConcept(f"{CONCEPT} can't be read: {e}")
+    def documents(self, folder: Path, place: Place) -> dict[str, Document | BrokenDocument]:
+        """The files of `place` in a project's folder, by their path from
+        it, each broken if it isn't as the place's schema has it. Hidden
+        files (an editor's, say) aren't the place's."""
+        found = {}
+        for path in sorted(folder.glob(place.pattern)):
+            name = path.relative_to(folder).as_posix()
+            if any(part.startswith(".") for part in name.split("/")):
+                continue
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError, json.JSONDecodeError) as e:
+                found[name] = BrokenDocument(f"{name} can't be read: {e}")
+                continue
+            problem = schemas.problem(place.name, name, data)
+            found[name] = Document(data) if problem is None else BrokenDocument(problem)
+        return found
 
     def details(self, id: str) -> Details | None:
         """The project `id` with what is in it, or None if there is none."""
         folder = self.folder(id)
-        return None if folder is None else Details(self.read(folder), self.concept(folder))
+        if folder is None:
+            return None
+        return Details(self.read(folder), {path: Entry(place.name, document) for place in PLACES
+                                           for path, document in self.documents(folder, place).items()})
 
-    def taken(self) -> set[str]:
-        """The names a new project's folder can't have: everything in the home,
-        lowercase (ids are), as file systems may ignore case."""
-        return {p.name.casefold() for p in self.home.iterdir()} if self.home.is_dir() else set()
+    def place_folders(self, folder: Path) -> list[Path]:
+        """The folders in a project's folder where its places keep files
+        (characters/, say), those there are."""
+        names = {place.pattern.rpartition("/")[0] for place in PLACES} - {""}
+        return [folder / name for name in sorted(names) if (folder / name).is_dir()]
 
-    def all(self) -> list[Listed]:
+    def all(self) -> list[Project]:
         return sorted((self.read(f) for f in self.folders()), key=sort_key)
-
-    def create(self, project: Project) -> None:
-        """The project's folder, with its manifest. FileExistsError if the
-        folder exists. It appears whole: made under a hidden name, then
-        renamed, so nobody watching sees a folder without its manifest."""
-        self.home.mkdir(parents=True, exist_ok=True)
-        folder = self.home / project.id
-        if folder.exists():
-            raise FileExistsError(folder)
-        making = self.home / f".{project.id}.{secrets.token_hex(4)}.new"
-        making.mkdir()
-        try:
-            write_json(making / MANIFEST, {"name": project.name})
-            os.rename(making, folder)
-        except BaseException:
-            shutil.rmtree(making, ignore_errors=True)
-            raise
-
-    @contextlib.contextmanager
-    def lock(self):
-        """The home to oneself, among every process and thread that takes
-        it: for changes whose rules depend on the other projects."""
-        self.home.mkdir(parents=True, exist_ok=True)
-        with open(self.home / LOCK, "a") as f:
-            fcntl.flock(f, fcntl.LOCK_EX)
-            try:
-                yield
-            finally:
-                fcntl.flock(f, fcntl.LOCK_UN)
 
     def watched(self) -> list[Path]:
         """Where the list's changes show: the home (projects added and
-        removed) and each project's folder (its manifest)."""
+        removed) and each project's folder (its core, with its title)."""
         return [self.home, *self.folders()]
 
-
-def write_json(path: Path, data: dict) -> None:
-    """`path` replaced whole: written aside under a hidden name, then renamed."""
-    tmp = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
-    try:
-        with open(tmp, "x", encoding="utf-8") as f:
-            json.dump(data, f, ensure_ascii=False, indent=2)
-            f.write("\n")
-        os.replace(tmp, path)
-    except BaseException:
-        tmp.unlink(missing_ok=True)
-        raise

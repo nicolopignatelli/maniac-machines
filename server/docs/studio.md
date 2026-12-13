@@ -12,23 +12,26 @@ was made (the command line, an editor, git).
 ## The home
 
 One folder holds every project (which one: `tools/maniac --help`). The user
-starts their agent there. The server links the Studio's guide for agents and
-its command line into it (`src/maniac/studio/home.py`), so any agent learns
-the Studio and reaches its commands from where it starts. The guide is
-written for agents: read [server/home/AGENTS.md](../home/AGENTS.md) as the
-agent does.
+starts their agent there. The server links into it what agents need from
+the Studio (`src/maniac/studio/home.py`): its guide, its command line, the
+schemas of what a project holds and its skills, the workflows that lead the
+user through making a game. So any agent finds them where it starts. The
+guide is written for agents: read [server/home/AGENTS.md](../home/AGENTS.md)
+as the agent does.
 
 ## Projects
 
-A project is one game, a folder of the home. Its rules (names, ids, broken
-projects) are in `src/maniac/projects/model.py`, its files in `files.py`,
-its use cases in `services.py`: the command line and the API are thin layers
-over them.
+A project is one game, a folder of the home named after its codename, not
+its title (`src/maniac/projects/model.py` says why). Agents make a project by
+making its folder; its files are read in `files.py`, its use cases are in
+`services.py`, and the command line and the API are thin layers over them.
 
 What is in a project has known places, each optional: a project can be
 incomplete at any time, and the work can start anywhere, from whatever the
 user brings. The Studio enforces the shape of what is there, not the order
-it is made in. The places are listed in the guide for agents.
+it is made in. Each place has a schema (`home/schemas/`), which agents read
+and `maniac check` checks against. The places are listed in the
+guide for agents.
 
 ## The server
 

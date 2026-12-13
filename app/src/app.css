@@ -123,12 +123,20 @@ h3 {
   font-size: 16px;
 }
 
-.broken .name {
+.codename {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
   color: var(--muted);
 }
 
-.problem {
+.problems {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.problem,
+.problems li {
   font-size: 14px;
   color: var(--broken);
 }
@@ -165,7 +173,7 @@ nav a {
   color: var(--ink);
 }
 
-.title .problem {
+.title .codename {
   margin: 0;
 }
 
@@ -174,7 +182,7 @@ nav a {
   border-radius: 8px;
 }
 
-.concept {
+.contents {
   padding: 20px 24px;
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -183,62 +191,106 @@ nav a {
   line-height: 1.6;
 }
 
-.concept > :first-child {
+.contents > :first-child {
   margin-top: 0;
 }
 
-.concept > :last-child {
+.contents > :last-child {
   margin-bottom: 0;
 }
 
-.concept.plain {
+.contents section + section {
+  margin-top: 20px;
+}
+
+.contents h4,
+.contents dt,
+.contents .label {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+}
+
+.contents dd {
+  margin: 0 0 12px;
+}
+
+.contents .cast {
+  padding-left: 0;
+  list-style: none;
+}
+
+.contents .cast li + li {
+  margin-top: 12px;
+}
+
+.contents .label {
+  margin-top: 4px;
+}
+
+.contents p,
+.contents ol,
+.contents ul {
+  margin: 0 0 8px;
+}
+
+.contents .path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.contents .plain {
   white-space: pre-wrap;
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 14px;
 }
 
-.concept h1,
-.concept h2,
-.concept h3 {
+.contents h1,
+.contents h2,
+.contents h3 {
   line-height: 1.3;
   text-transform: none;
   letter-spacing: 0;
   color: var(--ink);
 }
 
-.concept h1 { font-size: 24px; }
-.concept h2 { font-size: 20px; }
-.concept h3 { font-size: 17px; }
+.contents h1 { font-size: 24px; }
+.contents h2 { font-size: 20px; }
+.contents h3 { font-size: 17px; }
 
-.concept code {
+.contents code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.9em;
 }
 
-.concept pre {
+.contents pre {
   overflow-x: auto;
   padding: 12px;
   border-radius: 6px;
   background: var(--canvas);
 }
 
-.concept blockquote {
+.contents blockquote {
   margin-left: 0;
   padding-left: 16px;
   border-left: 3px solid var(--line);
   color: var(--muted);
 }
 
-.concept table {
+.contents table {
   border-collapse: collapse;
 }
 
-.concept th,
-.concept td {
+.contents th,
+.contents td {
   padding: 4px 10px;
   border: 1px solid var(--line);
 }
 
-.concept img {
+.contents img {
   max-width: 100%;
 }

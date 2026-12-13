@@ -1,0 +1,47 @@
+---
+name: writing-studio-skills
+description: Use when writing or changing a skill the Maniac Machines Studio gives client agents (server/home/skills/).
+---
+
+# Writing the Studio's skills
+
+## Who they are for
+
+The Studio's user makes point-and-click adventure games with a coding agent
+of their own choosing, started in the Studio's home, the folder that holds
+their projects. That agent is the *client agent*; the user is the game's
+*director*, who decides what the game is. The client agent reads the home's
+guide (`server/home/AGENTS.md`) first, and the Studio's skills when the work
+calls for them.
+
+Each skill is a folder in `server/home/skills/` with its `SKILL.md`;
+`src/maniac/studio/home.py` links every skill into the home, where client
+agents look for skills.
+
+## What a skill says, and where it comes from
+
+What a skill says is either about the Studio or from outside it:
+
+* **About the Studio** (its files, its commands, its rules): the Studio
+  itself is the source. The guide, the schemas (`server/home/schemas/`) and
+  the command line's help already say it, so the skill points to them
+  ("see the Studio's guide", a schema's path, a command's `--help`) and
+  never restates them, so they can't drift apart.
+* **From outside** (how a craft is practised, what a tool can do, any
+  knowledge the Studio doesn't define): it comes from sources found for that
+  skill, not from what seems plausible. Prefer primary ones; say so when
+  only secondary ones exist. Add nothing they don't say, and when they
+  disagree, the skill says they disagree rather than choosing.
+
+A skill that brings outside knowledge keeps its sources in `references/`,
+distilled in your own words (pages are copyrighted, so never copied), each
+with its link, standing on its own for an agent without web access. Its
+`SKILL.md` states the knowledge plainly, without citing where it comes from,
+and tells the agent to keep the references for itself and pass the
+knowledge on in its own words.
+
+## Every skill
+
+* **Its description** (the front matter) says when to use it, so client
+  agents pick it up at the right moment.
+* **The director decides.** A skill helps them; it doesn't decide for them.

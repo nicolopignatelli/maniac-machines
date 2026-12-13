@@ -33,7 +33,7 @@ USES = {
     "engine.build": {"engine.build", "engine.resources", "toolchain"},
     "engine.runtime": {"engine.runtime", "engine.build", "toolchain"},
     "stash": {"stash", "engine.resources", "engine.build", "engine.runtime", "toolchain"},
-    "projects": {"projects"},
+    "projects": {"projects", "toolchain"},
     "studio": {"studio", "projects", "toolchain"},
     "__main__": {"__main__", "studio", "projects", "stash", "engine.resources", "engine.build", "engine.runtime",
                  "toolchain"},

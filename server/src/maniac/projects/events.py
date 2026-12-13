@@ -6,23 +6,24 @@ subscriber first gets the whole list, then the list's changes:
 
     projects          {"projects": [PROJECT, ...]}
     project.added     {"project": PROJECT}
-    project.changed   {"project": PROJECT}       renamed, broken or mended
+    project.changed   {"project": PROJECT}       its title changed
     project.removed   {"id": ID}
 
 "projects/ID", one project with what is in it, kept fresh while a client
-shows it. A subscriber first gets the whole project, then a change event for
-each of its parts that changed:
+shows it. A subscriber first gets the whole project, then an event for each
+change:
 
-    project           {"project": PROJECT, "concept": CONCEPT}
-    project.changed   {"project": PROJECT}       renamed, broken or mended
-    concept.changed   {"concept": CONCEPT}
+    project           {"project": PROJECT, "files": {PATH: FILE, ...}}
+    project.changed   {"project": PROJECT}       its title changed
+    file.changed      {"path": PATH, "file": FILE or null}   added, changed or removed
     project.removed   {"id": ID}                 its folder is gone
 
 and "project" again if the project comes back (a git checkout, say).
 
-PROJECT is {"id", "name"}, or {"id", "problem"} for a broken project.
-CONCEPT is {"text"} (Markdown), {"problem"} if concept.md can't be read, or
-null without one.
+PROJECT is {"id", "title"}: its codename, and its title or null. PATH is a
+file of one of the project's places (model.PLACES), from its folder; FILE is
+{"place", "data"}, its place and content (home/schemas/PLACE.schema.json), or
+{"place", "problem"} if it isn't as its schema has it.
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .files import ProjectFiles
-from .model import Details, Listed, changes, sort_key
+from .model import Details, Project, changes, sort_key
 
 type Event = tuple[str, dict]
 LIST = "projects"
@@ -54,13 +55,13 @@ class ProjectsScope:
     def watched(self) -> list[Path]:
         return self.files.watched()
 
-    def state(self) -> dict[str, Listed]:
+    def state(self) -> dict[str, Project]:
         return {p.id: p for p in self.files.all()}
 
-    def snapshot(self, state: dict[str, Listed]) -> Event:
+    def snapshot(self, state: dict[str, Project]) -> Event:
         return "projects", {"projects": [p.to_json() for p in sorted(state.values(), key=sort_key)]}
 
-    def changes(self, before: dict[str, Listed], after: dict[str, Listed]) -> list[Event]:
+    def changes(self, before: dict[str, Project], after: dict[str, Project]) -> list[Event]:
         return [(c.event, c.to_json()) for c in changes(before, after)]
 
 
@@ -70,9 +71,11 @@ class ProjectScope:
 
     def watched(self) -> list[Path]:
         """The home, where the project's folder may go and come back, and
-        the folder while it is there."""
+        while it is there the folder and its places' folders."""
         folder = self.files.folder(self.id)
-        return [self.files.home] if folder is None else [self.files.home, folder]
+        if folder is None:
+            return [self.files.home]
+        return [self.files.home, folder, *self.files.place_folders(folder)]
 
     def state(self) -> Details | None:
         return self.files.details(self.id)
@@ -88,6 +91,8 @@ class ProjectScope:
         events = []
         if before.project != after.project:
             events.append(("project.changed", {"project": after.project.to_json()}))
-        if before.concept != after.concept:
-            events.append(("concept.changed", {"concept": after.to_json()["concept"]}))
+        for path in sorted(before.files.keys() | after.files.keys()):
+            old, new = before.files.get(path), after.files.get(path)
+            if old != new:
+                events.append(("file.changed", {"path": path, "file": None if new is None else new.to_json()}))
         return events

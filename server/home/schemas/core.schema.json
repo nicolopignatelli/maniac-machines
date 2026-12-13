@@ -1,0 +1,19 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "core.schema.json",
+  "title": "Core",
+  "description": "What the game is, in a nutshell. Its file is the project's core.json. Every field is optional; text is Markdown.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "title": {
+      "description": "The game's title, once there is one; a working title is fine. Until then the Studio shows the project's codename.",
+      "type": "string",
+      "minLength": 1
+    },
+    "premise": {
+      "description": "The game in a line or two.",
+      "type": "string"
+    }
+  }
+}

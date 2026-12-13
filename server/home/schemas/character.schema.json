@@ -1,0 +1,23 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "character.schema.json",
+  "title": "Character",
+  "description": "One of the game's characters. Its file is characters/ID.json in the project, ID naming the character in the Studio. Text is Markdown.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "description": "The character's name, as the game calls them.",
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "description": "The character in one line.",
+      "type": "string",
+      "pattern": "^[^\\n]*$"
+    }
+  }
+}

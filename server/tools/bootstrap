@@ -306,7 +306,8 @@ step_freetype() {
 # The Python packages installed into the toolchain's Python: every wheel in
 # deps.lock (a .whl URL) for this platform: Pillow for the asset pipeline,
 # Ruff to lint the server's Python (tools/test), Starlette, uvicorn and
-# sse-starlette for the Studio's server, watchfiles for its live updates, and
+# sse-starlette for the Studio's server, watchfiles for its live updates,
+# fastjsonschema to check projects against their schemas (home/schemas/), and
 # what those need, which `pip check` confirms is all of it.
 py_wheels() {
 	awk -v p="$PLATFORM" '!/^#/ && $5 ~ /\.whl$/ && ($3=="any" || $3==p) {print $1}' "$ROOT/deps.lock"

@@ -3,9 +3,9 @@
 
     GET /api/projects        every project: [PROJECT, ...]
     GET /api/projects/ID     one project with what is in it:
-                             {"project": PROJECT, "concept": CONCEPT}; 404 if none
+                             {"project": PROJECT, "files": {PATH: FILE, ...}}; 404 if none
 
-PROJECT and CONCEPT are as in events.py. The app keeps them fresh through the
+PROJECT, PATH and FILE are as in events.py. The app keeps them fresh through the
 scopes of /api/events "projects" and "projects/ID", which start with the same.
 """
 

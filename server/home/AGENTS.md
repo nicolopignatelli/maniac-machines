@@ -1,43 +1,38 @@
 # Working in the Maniac Machines Studio
 
-This folder is the Studio's home: here the user makes original point-and-click
-adventure games with you, one project per game. The user follows your work in
-the Studio app, open in their browser: whatever changes here shows there at
-once.
+This folder is the Studio's home: here the user makes point-and-click
+adventure games with you, one project per game. The user is the game's
+director: they decide what the game is. They follow your work in the Studio
+app, open in their browser: whatever changes here shows there at once.
 
 ## What is here
 
-* One folder per project, named after its id, with a `project.json` that
-  holds its name: `{"name": "The Lost Lighthouse"}`, and what is in the
+* One folder per project, named after its codename, with what is in the
   project (see below).
 * `maniac`, the Studio's command line, which you run from here.
+* `schemas/`, what each file of a project holds.
+* The Studio's skills, in `.agents/skills/`. If you look for skills
+  elsewhere, `./maniac skills --help` says how to link them there.
 * This guide.
-
-A folder whose `project.json` is missing or unreadable shows to the user as a
-broken project.
 
 ## What is in a project
 
 A project has known places for its parts, each optional: the user sees each
-one in the app as soon as it is there. So far there is one:
+one in the app as soon as it is there. Each place has a schema in `schemas/`,
+which says what it holds and which files of a project are its.
 
-| Place | What it holds |
-|---|---|
-| `concept.md` | The concept: what the game is meant to be (premise, setting, characters, tone, anything that helps), in Markdown. Write it directly, with the user. |
+After changing a project's files, check them and fix what the check
+reports, until it reports nothing: `../maniac check` in the project's folder,
+or `./maniac check --project FOLDER` from here. The check is for you: don't
+report it to the user.
 
-The user decides where the work starts. With a new project, find out what
-they bring (a story, a place, a character, a puzzle, a look) and start
-there. If they bring nothing yet, offer to start from the concept.
+To make a new project, use the `new-project` skill; with a project whose
+user doesn't know where to start, the `start-a-game` skill.
 
 ## The command line
 
-`./maniac projects --help` says what it does with projects. Run it from
-here.
+`./maniac check --help` says how it checks a project. Run it from here.
 
 ## Rules
 
-* Create projects with `./maniac projects create`, never by making a folder
-  yourself: the Studio relies on the rules it applies.
-* A project's id never changes; its name may.
-* Games must be original: no recreations of existing games, their characters,
-  art or music.
+* A project's folder is named after its codename, which never changes.

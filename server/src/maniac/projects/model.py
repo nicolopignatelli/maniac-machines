@@ -1,62 +1,63 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A project: a game made in the Studio.
 
-A project has a name, which is unique among the projects (ignoring case), and
-an id taken from the name when the project is created, which never changes:
-it names the project's folder and is how the API and the command line refer to
-it. Renaming a project changes only its name.
+A project is a folder of the Studio's home, named after its codename: chosen
+when the project is made, it never changes, and it is how the API and the
+command line refer to the project (its id). Like a studio's codename, it is
+not the game's title: the title is a creative decision, part of its core,
+and may change, or not be there yet.
 
-A folder in the Studio's home whose manifest is missing or can't be read is a
-broken project: it is listed, with what is wrong, rather than left out.
-
-What is in a project has known places, each optional, so that a project can
-be incomplete at any time and the work can start anywhere. So far there is
-one: the concept, what the game is meant to be.
+What is in a project has known places (PLACES), each optional, so that a
+project can be incomplete at any time and the work can start anywhere: the
+files of a place are JSON documents, each checked against the place's schema
+(maniac.projects.schemas).
 """
 
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass
 
-MAX_NAME = 80
-FALLBACK_ID = "project"   # the id of a name with no letter or digit in a-z, 0-9
+CODENAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 
 @dataclass(frozen=True)
 class Project:
+    """A project as listed: its id (codename) and its title, if its core
+    has one."""
     id: str
+    title: str | None = None
+
+    def to_json(self) -> dict:
+        return {"id": self.id, "title": self.title}
+
+
+@dataclass(frozen=True)
+class Place:
+    """A known place in a project: the files in its folder matching
+    `pattern`, each checked against the schema called `name`."""
     name: str
-
-    def to_json(self) -> dict:
-        return {"id": self.id, "name": self.name}
+    pattern: str
 
 
-@dataclass(frozen=True)
-class BrokenProject:
-    id: str
-    problem: str
-
-    def to_json(self) -> dict:
-        return {"id": self.id, "problem": self.problem}
-
-
-type Listed = Project | BrokenProject
+CORE = Place("core", "core.json")                   # what the game is, in a nutshell: title, premise
+NARRATIVE = Place("narrative", "narrative.json")    # its story: the world, the player's goal
+CHARACTERS = Place("character", "characters/*.json")   # one file per character
+PLACES = (CORE, NARRATIVE, CHARACTERS)
 
 
 @dataclass(frozen=True)
-class Concept:
-    """What the game is meant to be, in Markdown: written by the agent with
-    the user, read by the user in the app."""
-    text: str
+class Document:
+    """A file of a place, as its schema has it."""
+    data: dict
 
     def to_json(self) -> dict:
-        return {"text": self.text}
+        return {"data": dict(self.data)}
 
 
 @dataclass(frozen=True)
-class BrokenConcept:
+class BrokenDocument:
+    """A file of a place that can't be read or isn't as its schema has it."""
     problem: str
 
     def to_json(self) -> dict:
@@ -64,73 +65,39 @@ class BrokenConcept:
 
 
 @dataclass(frozen=True)
-class Details:
-    """A project with what is in it: its concept, or None without one."""
-    project: Listed
-    concept: Concept | BrokenConcept | None
+class Entry:
+    """A file of a project, with the place it is in."""
+    place: str
+    document: Document | BrokenDocument
 
     def to_json(self) -> dict:
-        return {"project": self.project.to_json(),
-                "concept": None if self.concept is None else self.concept.to_json()}
+        return {"place": self.place, **self.document.to_json()}
 
 
-class ProjectError(Exception):
-    """A request the projects can't fulfil; its message says why, for the user."""
+@dataclass(frozen=True)
+class Details:
+    """A project with what is in it: the files of its places, by their path
+    in its folder."""
+    project: Project
+    files: dict[str, Entry]
+
+    def to_json(self) -> dict:
+        return {"project": self.project.to_json(), "files": {path: e.to_json() for path, e in self.files.items()}}
 
 
-class InvalidName(ProjectError):
-    pass
+def codename_problem(codename: str) -> str | None:
+    """What is wrong with `codename`, or None: a codename is lowercase ASCII
+    letters and digits, in words joined by "-", safe as a folder's name on
+    any file system and in an address."""
+    if CODENAME.fullmatch(codename):
+        return None
+    return (f"the folder's name {codename!r} won't do as a codename: use lowercase letters a-z, digits "
+            "and single hyphens between them (night-shift)")
 
 
-class NameTaken(ProjectError):
-    pass
-
-
-def clean_name(name: str) -> str:
-    """The name as a project keeps it: spaces trimmed and runs of whitespace
-    made one space. InvalidName if nothing is left, it is too long or it has
-    control characters."""
-    if any(unicodedata.category(c) == "Cc" and not c.isspace() for c in name):
-        raise InvalidName("a project's name can't contain control characters")
-    name = " ".join(name.split())
-    if not name:
-        raise InvalidName("a project needs a name")
-    if len(name) > MAX_NAME:
-        raise InvalidName(f"a project's name has at most {MAX_NAME} characters")
-    return name
-
-
-def same_name(a: str, b: str) -> bool:
-    return a.casefold() == b.casefold()
-
-
-def check_unique(name: str, projects: list[Listed]) -> None:
-    for p in projects:
-        if isinstance(p, Project) and same_name(p.name, name):
-            raise NameTaken(f"there is already a project named {p.name!r}")
-
-
-def slug(name: str) -> str:
-    """Lowercase ASCII letters and digits in words joined by "-": accents
-    dropped, everything else a separator."""
-    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
-    return "-".join(re.findall(r"[a-z0-9]+", ascii_name.lower())) or FALLBACK_ID
-
-
-def new_id(name: str, taken: set[str]) -> str:
-    """The id of a new project named `name`: its slug, numbered when another
-    project has it already ("my-game-2")."""
-    base = slug(name)
-    candidate, n = base, 1
-    while candidate in taken:
-        n += 1
-        candidate = f"{base}-{n}"
-    return candidate
-
-
-def sort_key(p: Listed) -> tuple:
-    """Projects by name, then broken ones by id."""
-    return (0, p.name.casefold(), p.id) if isinstance(p, Project) else (1, p.id)
+def sort_key(p: Project) -> tuple:
+    """Projects by title, or by codename until they have one."""
+    return ((p.title or p.id).casefold(), p.id)
 
 
 @dataclass(frozen=True)
@@ -138,7 +105,7 @@ class Change:
     """How one project in the list changed: "added", "changed" or "removed"."""
     kind: str
     id: str
-    project: Listed | None   # None when removed
+    project: Project | None   # None when removed
 
     @property
     def event(self) -> str:
@@ -148,9 +115,9 @@ class Change:
         return {"id": self.id} if self.project is None else {"project": self.project.to_json()}
 
 
-def changes(before: dict[str, Listed], after: dict[str, Listed]) -> list[Change]:
+def changes(before: dict[str, Project], after: dict[str, Project]) -> list[Change]:
     """What changed between two states of the list, each keyed by id: projects
-    added, changed (renamed, broken or mended) and removed, in id order."""
+    added, changed (their title) and removed, in id order."""
     out = []
     for pid in sorted(before.keys() | after.keys()):
         old, new = before.get(pid), after.get(pid)

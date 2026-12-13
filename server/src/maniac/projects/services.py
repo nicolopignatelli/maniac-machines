@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The projects' use cases, shared by the HTTP API and the command line."""
+"""The projects' use cases, shared by the HTTP API and the command line.
+Agents make a project by making its folder: the check tells them what is
+wrong with it."""
 
 from __future__ import annotations
 
 from .files import ProjectFiles
-from .model import Details, Listed, Project, check_unique, clean_name, new_id
+from .model import PLACES, BrokenDocument, Details, Project, codename_problem
 
 
-def list_projects(files: ProjectFiles) -> list[Listed]:
-    """Every project, by name; broken ones last."""
+def list_projects(files: ProjectFiles) -> list[Project]:
+    """Every project, by title, or by codename until it has one."""
     return files.all()
 
 
@@ -17,14 +19,13 @@ def open_project(files: ProjectFiles, id: str) -> Details | None:
     return files.details(id)
 
 
-def create_project(files: ProjectFiles, name: str) -> Project:
-    """A new, empty project. InvalidName or NameTaken if the name won't do."""
-    name = clean_name(name)
-    # Creating checks the names and ids there are, then claims one: one
-    # creation at a time, so two can't both pass the check.
-    with files.lock():
-        projects = files.all()
-        check_unique(name, projects)
-        project = Project(new_id(name, files.taken()), name)
-        files.create(project)
-    return project
+def check_project(files: ProjectFiles, id: str) -> list[str] | None:
+    """What is wrong with the project `id`: its folder's name as a codename,
+    and the files of every known place, each problem naming its file. None
+    if there is no such project."""
+    folder = files.folder(id)
+    if folder is None:
+        return None
+    problems = [p for p in [codename_problem(folder.name)] if p]
+    return problems + [d.problem for place in PLACES for d in files.documents(folder, place).values()
+                       if isinstance(d, BrokenDocument)]
