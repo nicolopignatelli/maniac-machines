@@ -26,6 +26,11 @@ its hero. And they can be set by the works the game plays on: one began as
 a parody of two television series. Ask the director which games, films or
 shows the game should feel like.
 
+## Cover
+
+The cover is artwork: how to find what it shows with the director, and how
+to make it, is the visuals skill's.
+
 ## In the Studio
 
 * The core is the project's `core.json`. After changing it, check the

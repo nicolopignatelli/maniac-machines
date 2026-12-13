@@ -164,7 +164,10 @@ class VisualsSchemaTest(unittest.TestCase):
                 {"name": "Early 20th-century etching", "takes": "hatching for shade"},
                 {"name": "Woodcut"},
             ],
+            "artwork": {"rendering": "Ink and grey wash on rough paper.",
+                        "detail": "Faces finished, the rest sketched."},
         }))
+        self.assertIsNone(self.problem({"artwork": {}}))
 
     def test_what_isnt_in_the_schema_is_refused(self):
         self.assertEqual(self.problem({"rendering": "Painted."}),
@@ -173,6 +176,9 @@ class VisualsSchemaTest(unittest.TestCase):
         self.assertIsNotNone(self.problem({"palette": {"mood": "grey"}}))
         self.assertEqual(self.problem({"influences": [{"takes": "hatching"}]}),
                          "visuals.json: influences[0] must contain ['name'] properties")
+        self.assertEqual(self.problem({"artwork": {"palette": "Greys."}}),
+                         "visuals.json: artwork must not contain {'palette'} properties")
+        self.assertIsNotNone(self.problem({"artwork": "Ink."}))
 
     def test_a_key_colour_has_a_name_and_an_rgb_value(self):
         for colour in ({"name": "Fog"}, {"rgb": "#8A9099"}, {"name": "", "rgb": "#8A9099"},

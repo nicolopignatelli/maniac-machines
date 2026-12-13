@@ -70,6 +70,8 @@ its four acts, one per year.
   means for the story. In a game, rules are a source of puzzles: what the
   world allows and forbids is part of what the player has to work with. A
   realistic world may have none, or only one.
+* Its picture is artwork: how to find what it shows with the director,
+  and how to make it, is the visuals skill's.
 
 ## Goal and conflict
 

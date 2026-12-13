@@ -431,21 +431,34 @@ function artDirection(visuals) {
     field("Influences", influences.children.length ? influences : null, "No influences yet.")))];
 }
 
+// The artwork's direction (visuals.json): how its pictures are rendered,
+// and how detailed.
+function artwork(visuals) {
+  const direction = visuals.artwork ?? {};
+  return [screenHead(null, "Artwork"), shows("visuals.json", panel(null, null,
+    field("Rendering", text(direction.rendering), "No rendering yet."),
+    field("Detail", text(direction.detail), "No detail yet.")))];
+}
+
 // How the game looks: its sections in the rail, as deep as they go, the
 // art direction first: #/projects/ID/visuals[/SECTION...].
 const visuals = {
   id: "visuals",
   name: "Visuals",
   places: ["visuals"],
-  sections: [{ id: "direction", name: "Art direction" }],
+  sections: [{ id: "direction", name: "Art direction" }, { id: "artwork", name: "Artwork" }],
   show({ files, at }) {
     const [section = "direction"] = at;
-    if (section !== "direction") return { workspace: [element("p", `There is no section ${section}.`, "notice")] };
-    return { workspace: artDirection(data(files, "visuals.json")), crumbs: [["Art direction"]] };
+    const shown = { direction: artDirection, artwork }[section];
+    if (!shown) return { workspace: [element("p", `There is no section ${section}.`, "notice")] };
+    const name = this.sections.find((s) => s.id === section).name;
+    return { workspace: shown(data(files, "visuals.json")), crumbs: [[name]] };
   },
   changes({ before, after, href }) {
-    const detail = changed(before, after, { direction: "direction", palette: "palette", influences: "influences" });
-    return detail ? [{ subject: "Art direction", section: "Visuals", detail, href: href("visuals", "direction") }] : [];
+    return [
+      ["Art direction", "direction", changed(before, after, { direction: "direction", palette: "palette", influences: "influences" })],
+      ["Artwork", "artwork", changed(before?.artwork, after?.artwork, { rendering: "rendering", detail: "detail" })],
+    ].filter(([, , detail]) => detail).map(([name, id, detail]) => ({ subject: name, section: "Visuals", detail, href: href("visuals", id) }));
   },
 };
 
