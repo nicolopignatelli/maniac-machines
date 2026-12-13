@@ -13,9 +13,11 @@
    treatment, so that what a thing looks like says what it is.
 
    Surfaces, from the deepest: the canvas, under the work; the panel, the
-   tools beside it (the rail, the inspector) and, sunk into the rail, the
-   well (the feed); the bar, the frame; the card, a thing shown; the raised,
-   a thing hovered or picked.
+   tools beside it (the rail) and, sunk into the rail, the well (the feed);
+   the bar, the frame; the card, a thing shown; the raised, a thing hovered.
+
+   Places: a list shows things, and each thing has a screen of its own, at
+   its own address; nothing slides in beside the work (no drawers).
 
    Lines: a line edges a region or a container (the frame, the rail, a
    panel, a card, a tab bar); a hairline divides the items of a list, inset
@@ -27,9 +29,9 @@
                inside a container: 11px, bold, uppercase, spaced, muted
      label     a field's name, only inside a container: 10px, bold,
                uppercase, spaced, faint
-     title     a container's or a thing's name (a panel, a project, a
-               character, the inspector's): bright, from 13px (a panel)
-               to 16px (the inspector)
+     title     a container's or a thing's name (a panel, a card, a
+               screen's thing): bright, from 13px (a panel) to 24px (the
+               thing a screen is about)
      body      what a field says: 14px, ink, 1.5 line height
      item      a list's entry: its name 13px, bold, ink; its meta (where,
                when, what changed) 11-12px, never uppercase
@@ -247,11 +249,11 @@ footer.status {
   color: var(--muted) !important;
 }
 
-/* A project: the rail, the workspace, the inspector */
+/* A project: the rail and the workspace */
 
 .project {
   display: grid;
-  grid-template-columns: 200px 1fr auto;
+  grid-template-columns: 200px 1fr;
   height: 100%;
 }
 
@@ -267,7 +269,7 @@ footer.status {
   padding: 16px 16px 8px;
 }
 
-/* The rail, the workspace and the inspector start their content on one line. */
+/* The rail and the workspace start their content on one line. */
 .rail nav h2 {
   padding-top: 24px;
 }
@@ -378,7 +380,7 @@ footer.status {
   color: var(--faint);
 }
 
-/* The workspace and the inspector */
+/* The workspace */
 
 .workspace {
   display: flex;
@@ -389,18 +391,49 @@ footer.status {
   padding: 24px;
 }
 
-.inspector {
-  width: 300px;
-  overflow: auto;
-  padding: 24px 16px;
-  background: var(--panel);
-  border-left: 1px solid var(--line);
+/* A thing's own screen: what it is, its title, then what it holds */
+
+.screen-head .overline {
+  margin: 0 0 4px;
+  font-size: 12px;
+  color: var(--faint);
 }
 
-.inspector h3 {
-  margin-bottom: 16px;
-  font-size: 16px;
+.screen-head h1 {
+  font-size: 24px;
+  font-weight: 600;
   color: var(--bright);
+}
+
+.reading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(240px, 320px);
+  gap: 24px;
+  align-items: start;
+}
+
+.reading .text {
+  max-width: 72ch;
+}
+
+.turn {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--line);
+  color: var(--accent);
+}
+
+.links {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  line-height: 1.5;
+}
+
+.links a {
+  color: var(--accent);
 }
 
 .problems {
@@ -501,7 +534,7 @@ footer.status {
 
 .text a,
 .where a,
-.inspector .field a {
+.field a {
   color: var(--accent);
 }
 
@@ -665,10 +698,6 @@ footer.status {
   border-color: var(--line-strong);
 }
 
-.card.selected {
-  border-color: var(--accent);
-}
-
 .card .portrait {
   height: 120px;
   border-radius: 0;
@@ -783,14 +812,14 @@ footer.status {
   gap: 12px;
 }
 
+.chapters li {
+  cursor: pointer;
+}
+
 .chapters li:hover {
   background: var(--raised);
 }
 
-.chapters li.selected {
-  border-color: var(--accent);
-  border-radius: 4px;
-}
 
 .chapters strong {
   color: var(--bright);

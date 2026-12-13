@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A project's domains, as the rail lists them: each shows the files of its
-// places (server/home/schemas/) in the workspace, and the thing picked in
-// it, if any, in the inspector.
+// places (server/home/schemas/) in the workspace, and each thing in them
+// (a chapter, a character) on a screen of its own.
 //
 // A domain is {id, name, places, count?(files), show(context), changes?(change)},
 // where the context is {project, files, at, href(domain, ...parts)}, `at`
 // being where in the domain the address points (its parts after the
 // domain's: a thing, a tab...), and show returns {workspace: [elements],
-// inspector?: element, crumbs?: [[text, href?], ...]}, the crumbs after the
+// crumbs?: [[text, href?], ...]}, the crumbs after the
 // domain's. Elements showing a file carry its path in data-path, so a change
 // can point them out.
 //
@@ -151,11 +151,11 @@ const STAGES = {
   denouement: "Denouement",
 };
 
-// The arc a chapter advances, if it does: its character's, linked to them.
+// The character arc a chapter advances, if it does: its character's, linked to them.
 function arc(chapter, files, href) {
-  if (!chapter.arc) return null;
-  const name = data(files, `characters/${chapter.arc}.json`).name ?? chapter.arc;
-  return link(href("characters", chapter.arc), `${name}'s arc`);
+  const id = chapter.character_arc;
+  if (!id) return null;
+  return link(href("characters", id), `${data(files, `characters/${id}.json`).name ?? id}'s arc`);
 }
 
 // A domain's tabs: [[id, name, badge?]], the one at `on` picked; the first
@@ -206,14 +206,27 @@ function goalTab(story) {
   return [shows("story.json", panel(null, null, stakes))];
 }
 
-function chaptersTab(chapters, picked, files, href) {
+// A thing's own screen: what it is (a chapter's number, say), its title,
+// and what it holds.
+function screenHead(overline, title, untitled) {
+  const head = element("header", null, "screen-head");
+  if (overline) head.append(element("p", overline, "overline"));
+  head.append(element("h1", title, untitled ? "untitled" : null));
+  return head;
+}
+
+function chaptersTab(chapters, files, href) {
   const list = element("ol", null, "chapters");
   for (const chapter of chapters) {
-    const on = chapter === picked;
-    const li = element("li", null, on ? "selected" : null);
+    const li = element("li");
     const head = element("div", null, "chapter-head");
-    head.append(link(href("story", "chapters", on ? null : chapter.id),
-      element("strong", chapter.title ?? chapter.id, chapter.title ? null : "untitled")));
+    const open = link(href("story", "chapters", chapter.id),
+      element("strong", chapter.title ?? chapter.id, chapter.title ? null : "untitled"));
+    head.append(open);
+    // The whole row opens the chapter, as its title does, but for the links in it (an arc's).
+    li.addEventListener("click", (event) => {
+      if (!event.target.closest("a") && !window.getSelection().toString()) location.hash = open.hash;
+    });
     const where = element("span", null, "where");   // its stage, and the arc it advances
     const parts = [chapter.stage && STAGES[chapter.stage], arc(chapter, files, href)].filter(Boolean);
     parts.forEach((part, i) => where.append(...(i ? [" · ", part] : [part])));
@@ -225,8 +238,30 @@ function chaptersTab(chapters, picked, files, href) {
     chapters.length ? list : element("p", "No chapters yet.", "none")))];
 }
 
+// A chapter's screen: its synopsis to be read, beside what frames it, and
+// the chapters before and after it.
+function chapterScreen(chapters, i, files, href) {
+  const chapter = chapters[i];
+  const name = (c) => `${chapters.indexOf(c) + 1}. ${c.title ?? c.id}`;
+  const reading = element("div", null, "reading");
+  const frame = shows("chapters.json", panel(null, null,
+    field("Stage", chapter.stage ? element("p", STAGES[chapter.stage]) : null, "No stage yet."),
+    field("Character arc", arc(chapter, files, href), "No character arc."),
+    field("Start", text(chapter.start), "No start yet."),
+    field("Goal", text(chapter.goal), "No goal yet."),
+    field("End", text(chapter.end), "No end yet.")));
+  reading.append(shows("chapters.json", panel("Synopsis", null,
+    text(chapter.synopsis) ?? element("p", "No synopsis yet.", "none"))), frame);
+  const turn = element("nav", null, "turn");
+  const [before, after] = [chapters[i - 1], chapters[i + 1]];
+  turn.append(before ? link(href("story", "chapters", before.id), `← ${name(before)}`) : element("span"),
+    after ? link(href("story", "chapters", after.id), `${name(after)} →`) : element("span"));
+  return [screenHead(`Chapter ${i + 1}`, chapter.title ?? chapter.id, !chapter.title), reading, turn];
+}
+
 // The story: its foundation (story.json) in three tabs, its chapters
-// (chapters.json) in a fourth: #/projects/ID/story[/TAB[/CHAPTER]].
+// (chapters.json) in a fourth, each chapter on a screen of its own:
+// #/projects/ID/story[/TAB[/CHAPTER]].
 const story = {
   id: "story",
   name: "Story",
@@ -244,19 +279,15 @@ const story = {
     if (tab === "world") return { workspace: [head, ...worldTab(story)], crumbs };
     if (tab === "goal") return { workspace: [head, ...goalTab(story)], crumbs };
 
-    const picked = chapters.find((c) => c.id === at[1]);
-    const workspace = [head, ...chaptersTab(chapters, picked, files, href)];
-    if (!picked) return { workspace, crumbs: [[name]] };
-    const inspector = shows("chapters.json", element("div"));
-    inspector.append(
-      element("h3", picked.title ?? picked.id),
-      field("Start", text(picked.start), "No start yet."),
-      field("Goal", text(picked.goal), "No goal yet."),
-      field("End", text(picked.end), "No end yet."),
-      field("Stage", picked.stage ? element("p", STAGES[picked.stage]) : null, "No stage yet."),
-      field("Arc", arc(picked, files, href), "No arc."),
-    );
-    return { workspace, inspector, crumbs: [...crumbs, [picked.title ?? picked.id]] };
+    if (!at[1]) return { workspace: [head, ...chaptersTab(chapters, files, href)], crumbs: [[name]] };
+    const i = chapters.findIndex((c) => c.id === at[1]);
+    if (i < 0) {
+      return { workspace: [head, element("p", `There is no chapter ${at[1]}.`, "notice"),
+        ...chaptersTab(chapters, files, href)], crumbs };
+    }
+    const chapter = chapters[i];
+    return { workspace: [head, ...chapterScreen(chapters, i, files, href)],
+      crumbs: [...crumbs, [chapter.title ?? chapter.id]] };
   },
   changes({ path, before, after, href }) {
     if (path === "chapters.json") return chapterChanges(before, after, href);
@@ -281,7 +312,7 @@ function chapterChanges(before, after, href) {
   for (const [id, chapter] of now) {
     const at = href("story", "chapters", id);
     const detail = old.has(id) ? changed(old.get(id), chapter,
-      { title: "title", synopsis: "synopsis", start: "start", goal: "goal", end: "end", stage: "stage", arc: "arc" })
+      { title: "title", synopsis: "synopsis", start: "start", goal: "goal", end: "end", stage: "stage", character_arc: "character arc" })
       : "added";
     if (detail) entries.push({ ...name(chapter), detail, href: at });
   }
@@ -291,6 +322,26 @@ function chapterChanges(before, after, href) {
   const stayed = (chapters) => [...chapters.keys()].filter((id) => old.has(id) && now.has(id)).join("/");
   if (stayed(old) !== stayed(now)) entries.push({ subject: "Chapters", section: "Story", detail: "reordered", href: href("story", "chapters") });
   return entries;
+}
+
+// A character's screen: who they are, and the chapters that advance their character arc.
+function characterScreen([path, { data: character }], files, href) {
+  const id = characterId(path);
+  const chapters = Array.isArray(files["chapters.json"]?.data) ? files["chapters.json"].data : [];
+  const arcs = element("ul", null, "links");
+  chapters.forEach((chapter, i) => {
+    if (chapter.character_arc !== id) return;
+    const li = element("li");
+    li.append(link(href("story", "chapters", chapter.id), `${i + 1}. ${chapter.title ?? chapter.id}`));
+    arcs.append(li);
+  });
+  const beside = element("div", null, "beside");
+  const about = element("div");
+  about.append(field("Description", line(character.description), "No description yet."),
+    field("Character arc", arcs.children.length ? arcs : null, "No chapter advances their arc yet."));
+  beside.append(about, picture(null, "No portrait yet"));
+  return { workspace: [screenHead("Character", character.name), shows(path, panel(null, null, beside))],
+    crumbs: [[character.name]] };
 }
 
 const characters = {
@@ -304,26 +355,20 @@ const characters = {
     const grid = element("ul", null, "cards");
     for (const [path, file] of all) {
       const id = characterId(path);
-      const li = shows(path, element("li", null, id === item ? "card selected" : "card"));
+      const li = shows(path, element("li", null, "card"));
       const body = element("div", null, "card-text");
       body.append(element("strong", file.data.name));
       const description = line(file.data.description);
       if (description) body.append(description);
-      li.append(link(href("characters", id === item ? null : id), element("i", null, "portrait"), body));
+      li.append(link(href("characters", id), element("i", null, "portrait"), body));
       grid.append(li);
     }
-    const workspace = [all.length ? grid : element("p", "No characters yet.", "none")];
+    const list = all.length ? grid : element("p", "No characters yet.", "none");
+    if (!item) return { workspace: [list] };
 
-    const picked = all.find(([path]) => characterId(path) === item);
-    if (!picked) return { workspace };
-    const [path, { data: character }] = picked;
-    const inspector = shows(path, element("div"));
-    inspector.append(
-      element("h3", character.name),
-      field("Name", element("p", character.name)),
-      field("Description", line(character.description), "No description yet."),
-    );
-    return { workspace, inspector, crumbs: [[character.name]] };
+    const found = all.find(([path]) => characterId(path) === item);
+    if (!found) return { workspace: [element("p", `There is no character ${item}.`, "notice"), list] };
+    return characterScreen(found, files, href);
   },
   changes({ path, before, after, href }) {
     const id = characterId(path);

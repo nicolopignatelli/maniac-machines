@@ -104,7 +104,7 @@ has changed between the two, it isn't a chapter.
   takes several chapters: in order, they cover all of it, each taking it
   from where the one before left it, so that their starts and ends say
   which part of the stage each one tells.
-* A chapter may also advance a character's arc. It still sits in a stage,
+* A chapter may also advance a character arc. It still sits in a stage,
   and still has its start, its goal and its end: an arc moves through the
   plot, not beside it.
 * Chapters are told in the story's terms: what happens, to whom, and what

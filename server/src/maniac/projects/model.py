@@ -64,7 +64,7 @@ def chapters_problem(file: str, chapters: list[dict], characters: set[str]) -> s
         if id in seen:
             return f"{file}: two chapters are called {id!r}"
         seen.add(id)
-        arc = chapter.get("arc")
+        arc = chapter.get("character_arc")
         if arc is not None and arc not in characters:
             return (f"{file}: chapter {id!r} advances the arc of {arc!r}, who isn't one of the characters "
                     f"(characters/{arc}.json)")

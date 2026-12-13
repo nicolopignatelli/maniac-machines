@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // One project, kept fresh by the "projects/ID" scope of live updates
 // (server/src/maniac/projects/events.py): the rail of its domains
-// (domains.js), the domain picked in the workspace, where in it (a thing
-// picked, in the inspector; a tab), the feed of what changed since the page
-// opened, under the rail, and in the status line its problems.
+// (domains.js), the domain picked in the workspace, where in it (a tab, a
+// thing's own screen), the feed of what changed since the page opened,
+// under the rail, and in the status line its problems.
 
 import { DOMAINS } from "./domains.js";
 import { ago, crumbs, element, flash, link, page, status } from "./dom.js";
@@ -15,7 +15,6 @@ export function showProject(view, id, domain, at) {
   const feed = $(".feed .entries");
   const feedEmpty = $(".feed .none");
   const workspace = $(".workspace");
-  const inspector = $(".inspector");
   const base = `#/projects/${encodeURIComponent(id)}`;
   // The address of a domain, and of where in it (parts: a tab, a thing...).
   const href = (domain, ...parts) => [base, domain, ...parts].filter(Boolean)
@@ -90,7 +89,6 @@ export function showProject(view, id, domain, at) {
     if (notice || !files) {
       crumbs(["Studio", "#/"], [name]);
       workspace.replaceChildren(...(notice ? [element("p", notice, "notice")] : []));
-      inspector.hidden = true;
       return;
     }
     const shown = current.show({ project, files, at: where.at ?? [], href });
@@ -103,8 +101,6 @@ export function showProject(view, id, domain, at) {
       top.push(list);
     }
     workspace.replaceChildren(...top, ...shown.workspace);
-    inspector.replaceChildren(...(shown.inspector ? [shown.inspector] : []));
-    inspector.hidden = !shown.inspector;
     const within = shown.crumbs ?? [];   // where in the domain: [[text, href?], ...]
     crumbs(["Studio", "#/"], [name, href()], ...(within.length
       ? [[current.name, href(current.id)], ...within]
@@ -172,6 +168,7 @@ export function showProject(view, id, domain, at) {
     go(domain, at) {
       where = { domain, at };
       render();
+      workspace.scrollTop = 0;   // another screen starts at its top; a change to this one keeps the place
     },
     leave() {
       clearInterval(ticking);

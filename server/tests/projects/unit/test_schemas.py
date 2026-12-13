@@ -102,8 +102,8 @@ class ChaptersSchemaTest(unittest.TestCase):
             {"id": "the-wreck", "title": "The Wreck", "synopsis": "Ada rows out. The crew won't come ashore.",
              "start": "Fog.", "goal": "Reach the ship.",
              "end": "The crew is ashore.", "stage": "inciting_event"},
-            {"id": "ada-alone", "stage": "rising_action", "arc": "ada"},
-            {"id": "ada-again", "arc": "ada"},
+            {"id": "ada-alone", "stage": "rising_action", "character_arc": "ada"},
+            {"id": "ada-again", "character_arc": "ada"},
             {"id": "part-3"},
         ]))
         self.assertEqual(self.problem({}), "chapters.json must be array")
@@ -114,7 +114,7 @@ class ChaptersSchemaTest(unittest.TestCase):
             self.assertIsNotNone(self.problem([{"id": id}]), id)
 
     def test_a_chapter_is_in_a_stage_and_may_advance_an_arc(self):
-        for chapter in ({"stage": "epilogue"}, {"arc": ""}, {"advances": {"stage": "climax"}}, {"theme": "loss"}):
+        for chapter in ({"stage": "epilogue"}, {"character_arc": ""}, {"advances": {"stage": "climax"}}, {"theme": "loss"}):
             self.assertIsNotNone(self.problem([{"id": "a", **chapter}]), chapter)
         for stage in ("exposition", "inciting_event", "rising_action", "dilemma", "climax", "denouement"):
             self.assertIsNone(self.problem([{"id": "a", "stage": stage}]), stage)

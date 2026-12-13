@@ -4,8 +4,8 @@
 //   #/                           the projects (projects.js)
 //   #/projects/ID                one project, its overview (project.js)
 //   #/projects/ID/DOMAIN         one of its domains
-//   #/projects/ID/DOMAIN/...     where in the domain: a thing picked, in the
-//                                inspector; a tab; a tab, then a thing
+//   #/projects/ID/DOMAIN/...     where in the domain: a thing, on its own
+//                                screen; a tab; a tab, then a thing
 //
 // The fragment keeps the pages the app's own business: the server serves
 // the same index.html whatever the page. Moving within a project keeps
