@@ -15,6 +15,14 @@
       "description": "The game in a line or two.",
       "type": "string"
     },
+    "genre": {
+      "description": "What kind of story the game is, and its stance toward that genre: an affectionate send-up, a homage, played straight. Not the setting: that is the story's world.",
+      "type": "string"
+    },
+    "tone": {
+      "description": "How the game feels: the attitude it takes toward its material, in the few words that every craft (the writing, the art, the music, the puzzles) answers to.",
+      "type": "string"
+    },
     "cover": {
       "description": "The game's cover art: the path of an image file in the project, from the project's folder.",
       "type": "string",

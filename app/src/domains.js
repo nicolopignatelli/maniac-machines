@@ -3,9 +3,8 @@
 // places (server/home/schemas/) in the workspace, and the thing picked in
 // it, if any, in the inspector.
 //
-// A domain is {id, name, places, path?, count?(files), show(context)}, where
-// path is where its files are, shown with its name over the workspace, and
-// the context is {project, files, item, href(domain, item)} and show returns
+// A domain is {id, name, places, count?(files), show(context)}, where the
+// context is {project, files, item, href(domain, item)} and show returns
 // {workspace: [elements], inspector?: element, crumb?: text}. Elements
 // showing a file carry its path in data-path, so a change can point them out.
 
@@ -76,20 +75,22 @@ const overview = {
   places: ["core"],
   show({ project, files, href }) {
     const core = data(files, "core.json");
-    const narrative = data(files, "narrative.json");
+    const story = data(files, "story.json");
     const characters = ofPlace(files, "character");
 
     const hero = shows("core.json", element("section", null, "hero"));
     const about = element("div", null, "about");
     const title = element("h1", core.title ?? project.id, core.title ? "title" : "title untitled");
     if (!core.title) title.append(element("small", "no title yet"));
-    about.append(title, field("Premise", text(core.premise), "No premise yet."));
+    const feel = element("div", null, "pair");
+    feel.append(field("Genre", text(core.genre), "No genre yet."), field("Tone", text(core.tone), "No tone yet."));
+    about.append(title, field("Premise", text(core.premise), "No premise yet."), feel);
     hero.append(picture(core.cover, "No cover yet"), about);
 
-    const world = shows("narrative.json", panel("World", link(href("narrative"), "Narrative →"),
-      text(narrative.world?.description) ?? element("p", "No world yet.", "none")));
-    const goal = shows("narrative.json", panel("Goal", null,
-      text(narrative.goal) ?? element("p", "No goal yet.", "none")));
+    const world = shows("story.json", panel("World", link(href("story"), "Story →"),
+      text(story.world?.description) ?? element("p", "No world yet.", "none")));
+    const goal = shows("story.json", panel("Goal", null,
+      text(story.goal) ?? element("p", "No goal yet.", "none")));
     const cast = element("ul", null, "cast");
     for (const [path, file] of characters) {
       const li = shows(path, element("li"));
@@ -99,29 +100,28 @@ const overview = {
     const castPanel = panel("Cast", link(href("characters"), "Characters →"),
       characters.length ? cast : element("p", "No characters yet.", "none"));
 
-    const story = element("div", null, "column");
-    story.append(world, goal);
+    const column = element("div", null, "column");
+    column.append(world, goal);
     const glimpses = element("div", null, "glimpses");
-    glimpses.append(story, castPanel);
+    glimpses.append(column, castPanel);
     return { workspace: [hero, glimpses] };
   },
 };
 
-const narrative = {
-  id: "narrative",
-  name: "Narrative",
-  places: ["narrative"],
-  path: "narrative.json",
+const story = {
+  id: "story",
+  name: "Story",
+  places: ["story"],
   show({ files }) {
-    const narrative = data(files, "narrative.json");
+    const story = data(files, "story.json");
     const beside = element("div", null, "beside");
     beside.append(
-      text(narrative.world?.description) ?? element("p", "No description yet.", "none"),
-      picture(narrative.world?.image, "No picture yet"),
+      text(story.world?.description) ?? element("p", "No description yet.", "none"),
+      picture(story.world?.image, "No picture yet"),
     );
-    const world = shows("narrative.json", panel("World", null, beside));
-    const goal = shows("narrative.json", panel("Goal", null,
-      text(narrative.goal) ?? element("p", "No goal yet.", "none")));
+    const world = shows("story.json", panel("World", null, beside));
+    const goal = shows("story.json", panel("Goal", null,
+      text(story.goal) ?? element("p", "No goal yet.", "none")));
     return { workspace: [world, goal] };
   },
 };
@@ -130,7 +130,6 @@ const characters = {
   id: "characters",
   name: "Characters",
   places: ["character"],
-  path: "characters/",
   count: (files) => ofPlace(files, "character").length,
   show({ files, item, href }) {
     const all = ofPlace(files, "character");
@@ -153,7 +152,6 @@ const characters = {
     const inspector = shows(path, element("div"));
     inspector.append(
       element("h3", character.name),
-      element("code", path, "path"),
       field("Name", element("p", character.name)),
       field("Description", line(character.description), "No description yet."),
     );
@@ -161,4 +159,4 @@ const characters = {
   },
 };
 
-export const DOMAINS = [overview, narrative, characters];
+export const DOMAINS = [overview, story, characters];

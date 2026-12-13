@@ -27,11 +27,13 @@ class CoreSchemaTest(unittest.TestCase):
         self.assertIsNone(self.problem({
             "title": "The Lost Lighthouse",
             "premise": "Film noir in a *lighthouse*.",
+            "genre": "A noir mystery, played straight.",
+            "tone": "Bleak, rain-soaked, quietly funny.",
             "cover": "art/cover.png",
         }))
 
     def test_what_isnt_in_the_schema_is_refused(self):
-        self.assertEqual(self.problem({"tone": "grim"}), "core.json must not contain {'tone'} properties")
+        self.assertEqual(self.problem({"themes": "loss"}), "core.json must not contain {'themes'} properties")
         self.assertIsNotNone(self.problem({"title": ""}))
 
     def test_the_cover_is_a_path_in_the_project(self):
@@ -41,11 +43,11 @@ class CoreSchemaTest(unittest.TestCase):
             self.assertIsNone(self.problem({"cover": path}), path)
 
 
-class NarrativeSchemaTest(unittest.TestCase):
+class StorySchemaTest(unittest.TestCase):
     def problem(self, data) -> str | None:
-        return schemas.problem("narrative", "narrative.json", data)
+        return schemas.problem("story", "story.json", data)
 
-    def test_a_whole_narrative_and_an_empty_one_are_fine(self):
+    def test_a_whole_story_and_an_empty_one_are_fine(self):
         self.assertIsNone(self.problem({}))
         self.assertIsNone(self.problem({
             "world": {"description": "A rock in the fog.", "image": "pictures/world.png"},
@@ -54,7 +56,7 @@ class NarrativeSchemaTest(unittest.TestCase):
 
     def test_what_isnt_in_the_schema_is_refused(self):
         self.assertEqual(self.problem({"world": {"map": "x"}}),
-                         "narrative.json: world must not contain {'map'} properties")
+                         "story.json: world must not contain {'map'} properties")
 
     def test_the_worlds_picture_is_a_path_in_the_project(self):
         for path in ("/etc/world.png", "../world.png", "pictures/../../world.png", ""):

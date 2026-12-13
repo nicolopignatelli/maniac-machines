@@ -41,9 +41,9 @@ class Place:
 
 
 CORE = Place("core", "core.json")                   # what the game is, in a nutshell: title, premise
-NARRATIVE = Place("narrative", "narrative.json")    # its story: the world, the player's goal
+STORY = Place("story", "story.json")                # its story: the world, the player's goal
 CHARACTERS = Place("character", "characters/*.json")   # one file per character
-PLACES = (CORE, NARRATIVE, CHARACTERS)
+PLACES = (CORE, STORY, CHARACTERS)
 
 
 @dataclass(frozen=True)

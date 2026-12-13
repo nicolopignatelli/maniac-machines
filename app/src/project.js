@@ -20,7 +20,7 @@ export function showProject(view, id, domain, item) {
   let project = { id, title: null };
   let files = null;      // path -> {place, data} or {place, problem}, once loaded
   let notice = null;     // why there is nothing to show, if so
-  let lastChange = null; // {path, removed, time}, since the page opened
+  let lastChange = null; // {what, removed, time}, since the page opened
 
   const domainOf = (place) => DOMAINS.find((d) => d.places.includes(place));
   const problemsIn = (d) => Object.values(files ?? {}).filter((f) => f.problem && d.places.includes(f.place));
@@ -45,7 +45,7 @@ export function showProject(view, id, domain, item) {
     const check = element("span", problems ? `● ${problems} ${problems === 1 ? "problem" : "problems"}` : "● no problems",
       problems ? "check broken" : "check ok");
     const change = lastChange && element("span",
-      `last change: ${lastChange.path}${lastChange.removed ? " removed" : ""}, ${ago(lastChange.time)}`);
+      `last change: ${lastChange.what}${lastChange.removed ? " removed" : ""}, ${ago(lastChange.time)}`);
     status(check, change);
   }
 
@@ -61,12 +61,8 @@ export function showProject(view, id, domain, item) {
       return;
     }
     const shown = current.show({ project, files, item: where.item, href });
-    const top = [];   // the domain's name and where its files are, then their problems
-    if (current.path) {
-      const header = element("div", null, "domain-header");
-      header.append(element("h2", current.name), element("code", current.path, "path"));
-      top.push(header);
-    }
+    const top = [];   // the domain's name (the overview has its own heading), then its problems
+    if (current !== DOMAINS[0]) top.push(element("h2", current.name, "domain-header"));
     const problems = problemsIn(current);
     if (problems.length) {
       const list = element("ul", null, "problems");
@@ -106,10 +102,14 @@ export function showProject(view, id, domain, item) {
       render();
     },
     "file.changed": ({ path, file }) => {
-      const place = file?.place ?? files[path]?.place;
+      const before = files[path];
+      const place = file?.place ?? before?.place;
       if (file) files[path] = file;
       else delete files[path];
-      lastChange = { path, removed: !file, time: Date.now() };
+      // What changed, as the page shows it: its domain, and its name if it has one.
+      const name = (file ?? before)?.data?.name;
+      const what = [domainOf(place)?.name, name].filter(Boolean).join(": ");
+      lastChange = { what, removed: !file, time: Date.now() };
       render();
       pointOut(path, place);
     },

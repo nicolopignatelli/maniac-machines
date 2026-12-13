@@ -31,10 +31,10 @@ class CheckCommandTest(unittest.TestCase):
 
     def test_in_a_projects_folder_it_says_whats_wrong_until_nothing_is(self):
         self.assertEqual(self.check(cwd=self.folder), (0, {"ok": True, "problems": []}))
-        (self.folder / "narrative.json").write_text(json.dumps({"goal": 1}))
+        (self.folder / "story.json").write_text(json.dumps({"goal": 1}))
         self.assertEqual(self.check(cwd=self.folder),
-                         (1, {"ok": False, "problems": ["narrative.json: goal must be string"]}))
-        (self.folder / "narrative.json").write_text(json.dumps({"goal": "Get through the night."}))
+                         (1, {"ok": False, "problems": ["story.json: goal must be string"]}))
+        (self.folder / "story.json").write_text(json.dumps({"goal": "Get through the night."}))
         self.assertEqual(self.check(cwd=self.folder), (0, {"ok": True, "problems": []}))
 
     def test_a_project_given_by_its_folder(self):

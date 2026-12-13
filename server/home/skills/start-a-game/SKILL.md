@@ -1,6 +1,6 @@
 ---
 name: start-a-game
-description: Use with a new Maniac Machines project (made with the new-project skill), or when the director (the user) has an idea for a game but doesn't know where to start. Leads to the game's concept, the start everything else grows from, the way real adventure games began.
+description: Use with a new Maniac Machines project (made with the new-project skill), or when the director (the user) has an idea for a game but doesn't know where to start. Leads to the game's start, what everything else grows from, the way real adventure games began.
 ---
 
 # Starting a game
@@ -18,31 +18,22 @@ from.
 
 Adventure games begin in different places, and there is no agreed order. So
 begin from whatever the director already has: an image, an old story idea
-they still care about, or a world, then its characters, then its puzzles.
+they still care about, a premise with its cast and its register, or a
+world, then its characters, then its puzzles.
 
 ## What a start holds
 
-Work towards each of these, in the order the director's ideas allow:
+Work towards each of these, in the order the director's ideas allow; each
+has its own skill:
 
-* **Premise**: the game in a line or two, often two things mixed: a genre
-  set where it doesn't belong, or a register borrowed from elsewhere.
-* **World**: where it takes place, often first seen as a picture.
-* **Player**: who the player is (one of the characters) and what they want:
-  who would people want to be, and what would they want to do? The player
-  should know from the beginning what they are trying to accomplish.
-* **Cast**: the characters, each wanting something of their own; when what
-  they want pulls everyone to one place, it holds the story together.
+* **The core** (the `core` skill): the premise, the genre and the tone, and
+  the title once the director has one.
+* **The story** (the `story` skill): the world, and the goal the player
+  pursues.
+* **The characters** (the `characters` skill): who the player is, and the
+  cast around them.
 
 ## After the start
 
-Start small: one room with three puzzles in it, then a puzzle to get out to
-the next room.
-
-## In the Studio
-
-* A start goes into three of a project's places: its core (the title, once
-  the director has one, and the premise), its narrative (the world, the
-  player's goal) and its characters, one file each. What each holds, and in
-  which file, is in the Studio's `schemas/`.
-* After writing them, check the project (see the Studio's guide).
-* The director sees them in the Studio's app, as they change.
+One designer's advice for a first game: start simple, with one room and
+three puzzles in it, then a puzzle to get out to the next room.

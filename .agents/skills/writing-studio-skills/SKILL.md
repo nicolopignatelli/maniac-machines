@@ -40,6 +40,43 @@ with its link, standing on its own for an agent without web access. Its
 and tells the agent to keep the references for itself and pass the
 knowledge on in its own words.
 
+## Two kinds of skill
+
+Decide first which kind a skill is; they are handled differently, as
+domain modules and services are in code.
+
+* **A domain skill** owns the knowledge of one part of the game (its core,
+  its story, its characters): how it is worked out with the director, at
+  any time. It knows nothing of when it is used. It is named after its
+  domain, a noun (`core`).
+* **A process skill** owns a flow (making a project, starting a game):
+  where it begins, in what order its steps go, when it is done and what
+  comes next. Each step goes to the domain skill that owns it; the process
+  holds no knowledge of the domains itself. It is named after what it
+  does, a verb (`start-a-game`).
+
+Processes point to domain skills, never the other way round. A domain
+skill may point to another where the two meet (the story's goal is the
+player's, who is one of the characters). The Studio's guide points to the
+processes, the ways in; agents find the domain skills by their
+descriptions.
+
+## How skills grow
+
+Skills grow with the work rather than from a plan, and each stays
+responsible for one cohesive thing.
+
+* **A domain skill** that comes to cover things that don't belong together
+  splits into domain skills of their own, one for each; whatever pointed
+  to it points to the new skills instead.
+* **A process skill** splits when it holds more than one flow, or when one
+  of its steps becomes a flow of its own; not for being long.
+* **Knowledge of a domain found in a process** moves to that domain's
+  skill.
+
+A skill's references go with the knowledge they back: a domain skill's back
+what it knows of its domain, a process skill's what it knows of its flow.
+
 ## Every skill
 
 * **Its description** (the front matter) says when to use it, so client

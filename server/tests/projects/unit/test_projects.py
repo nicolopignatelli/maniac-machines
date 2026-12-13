@@ -13,8 +13,8 @@ from maniac.projects.files import ProjectFiles
 from maniac.projects.model import (
     CHARACTERS,
     CORE,
-    NARRATIVE,
     PLACES,
+    STORY,
     BrokenDocument,
     Details,
     Document,
@@ -82,12 +82,12 @@ class FilesTest(unittest.TestCase):
         folder = self.project("p")
         self.assertEqual(self.files.details("p"), Details(Project("p"), {}))
         (folder / CORE.pattern).write_text(json.dumps({"title": "P", "premise": "A lighthouse keeper *who forgot*."}))
-        (folder / NARRATIVE.pattern).write_text(json.dumps({"goal": "Leave the rock."}))
+        (folder / STORY.pattern).write_text(json.dumps({"goal": "Leave the rock."}))
         (folder / "characters").mkdir()
         (folder / "characters" / "ada.json").write_text(json.dumps({"name": "Ada", "description": "The cook."}))
         self.assertEqual(self.files.details("p"), Details(Project("p", "P"), {
             "core.json": Entry("core", Document({"title": "P", "premise": "A lighthouse keeper *who forgot*."})),
-            "narrative.json": Entry("narrative", Document({"goal": "Leave the rock."})),
+            "story.json": Entry("story", Document({"goal": "Leave the rock."})),
             "characters/ada.json": Entry("character", Document({"name": "Ada", "description": "The cook."})),
         }))
         self.assertIsNone(self.files.details("q"))
@@ -105,7 +105,7 @@ class FilesTest(unittest.TestCase):
         self.assertIsInstance(self.files.details("p").files["core.json"].document, BrokenDocument)
 
     def test_every_place_has_its_schema(self):
-        self.assertEqual(PLACES, (CORE, NARRATIVE, CHARACTERS))
+        self.assertEqual(PLACES, (CORE, STORY, CHARACTERS))
         for place in PLACES:
             self.assertTrue((schemas.SCHEMAS / f"{place.name}.schema.json").is_file(), place)
 
@@ -125,7 +125,7 @@ class FilesTest(unittest.TestCase):
         for path, content, problem in [
             ("core.json", {"premise": 3}, "core.json: premise must be string"),
             ("core.json", ["premise"], "core.json must be object"),
-            ("narrative.json", {"world": {"map": "x"}}, "narrative.json: world must not contain {'map'} properties"),
+            ("story.json", {"world": {"map": "x"}}, "story.json: world must not contain {'map'} properties"),
             ("characters/ada.json", {"description": "No name."},
              "characters/ada.json must contain ['name'] properties"),
         ]:

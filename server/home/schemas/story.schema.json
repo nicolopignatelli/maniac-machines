@@ -1,8 +1,8 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "narrative.schema.json",
-  "title": "Narrative",
-  "description": "The game's story: where it takes place and what the player is after. Its file is the project's narrative.json. Every field is optional; text is Markdown.",
+  "$id": "story.schema.json",
+  "title": "Story",
+  "description": "The game's story: where it takes place and what the player is after. Its file is the project's story.json. Every field is optional; text is Markdown.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
