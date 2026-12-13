@@ -35,11 +35,6 @@ kind, not here.
   Draw on traditions rather than on a single artist's hand, and never on
   existing games: the look must be the game's own.
 
-The game is a SCUMM game, at 320×200 with 256 colours: a direction is only
-good if its images can carry it at that size. Shapes that read in a few
-pixels, and a palette that holds up when reduced, carry further than fine
-texture and subtle gradients.
-
 ## In the Studio
 
 * The art direction is the project's `visuals.json`.

@@ -29,23 +29,23 @@ export function showProject(view, id, domain, at) {
   const domainOf = (place) => DOMAINS.find((d) => d.places.includes(place));
   const problemsIn = (d) => Object.values(files ?? {}).filter((f) => f.problem && d.places.includes(f.place));
 
-  // The sections of a domain that has them, nested as deep as it nests
-  // them: those on the way to the address open, the one at its end on. A
-  // part the address doesn't have picks the first section of its level, as
-  // the domain does.
+  // The sections of a domain that has them, all of them, nested as deep as
+  // it nests them, so that the rail keeps its shape wherever the address
+  // goes: in the domain picked (`at`, null in the others), those on the
+  // way to the address open, the one at its end on. A part the address
+  // doesn't have picks the first section of its level, as the domain does.
   function renderSections(d, sections, parents, at) {
     const ul = element("ul");
     ul.append(...sections.map((section, i) => {
       const path = [...parents, section.id];
       const a = link(href(d.id, ...path), element("span", section.name));
       a.style.setProperty("--depth", path.length);
+      if (section.count && files) a.append(element("span", String(section.count(files)), "badge"));
       const li = element("li");
       li.append(a);
-      const picked = at && (at[0] === section.id || (at[0] === undefined && i === 0));
-      if (picked && section.sections?.length) {
-        a.className = "open";
-        li.append(renderSections(d, section.sections, path, at.slice(1)));
-      } else if (picked) a.className = "on";
+      const picked = at !== null && (at[0] === section.id || (at[0] === undefined && i === 0));
+      if (picked) a.className = section.sections?.length ? "open" : "on";
+      if (section.sections?.length) li.append(renderSections(d, section.sections, path, picked ? at.slice(1) : null));
       return li;
     }));
     return ul;
@@ -61,7 +61,7 @@ export function showProject(view, id, domain, at) {
       else if (d.count && files) a.append(element("span", String(d.count(files)), "badge"));
       const li = element("li");
       li.append(a);
-      if (d === current && d.sections) li.append(renderSections(d, d.sections, [], where.at ?? []));
+      if (d.sections) li.append(renderSections(d, d.sections, [], d === current ? where.at ?? [] : null));
       return li;
     }));
   }

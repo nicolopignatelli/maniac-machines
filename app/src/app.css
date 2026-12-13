@@ -17,10 +17,12 @@
    the bar, the frame; the card, a thing shown; the raised, a thing hovered.
 
    Places: a list shows things, and each thing has a screen of its own, at
-   its own address; nothing slides in beside the work (no drawers).
+   its own address; nothing slides in beside the work (no drawers). A
+   domain's parts are its sections, listed under it in the rail, all of them
+   always, so that the rail keeps its shape: no tabs.
 
    Lines: a line edges a region or a container (the frame, the rail, a
-   panel, a card, a tab bar); a hairline divides the items of a list, inset
+   panel, a card); a hairline divides the items of a list, inset
    by their padding. A region's edge is never a hairline, an item's divider
    never a line.
 
@@ -37,7 +39,10 @@
                when, what changed) 11-12px, never uppercase
      meta      counts, times, placeholders: 12px, faint
 
-   Space: multiples of 4 (4, 8, 12, 16, 24). */
+   Space: multiples of 4 (4, 8, 12, 16, 24). The space between two
+   things says how far apart they are: a label sits 4 above what it names,
+   a text's paragraphs 12 apart, fields 24 apart, so that where one field
+   ends reads clearly before where the next begins. */
 :root {
   color-scheme: dark;
   --canvas: #16181d;
@@ -471,34 +476,6 @@ footer.status {
   margin: 0;
 }
 
-/* A domain's tabs, under its heading */
-
-.tabs {
-  display: flex;
-  gap: 4px;
-  margin-top: -12px;
-  border-bottom: 1px solid var(--line);
-}
-
-.tabs a {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  margin-bottom: -1px;
-  padding: 8px 12px;
-  border-bottom: 2px solid transparent;
-  color: var(--soft);
-}
-
-.tabs a:hover {
-  color: var(--bright);
-}
-
-.tabs a.on {
-  border-bottom-color: var(--accent);
-  color: var(--bright);
-}
-
 /* What the domains show: panels of fields, cards */
 
 .panel,
@@ -529,7 +506,7 @@ footer.status {
 .pair + .field,
 .field + .pair,
 .beside + .field {
-  margin-top: 16px;
+  margin-top: 24px;
 }
 
 .field h4 {
@@ -537,19 +514,23 @@ footer.status {
 }
 
 .text,
-.field p,
+.field > p,
 .panel > p {
   line-height: 1.5;
 }
 
+.text p {
+  margin: 12px 0;
+}
+
 .text > :first-child,
-.field p,
+.field > p,
 .panel > p {
   margin-top: 0;
 }
 
 .text > :last-child,
-.field p,
+.field > p,
 .panel > p {
   margin-bottom: 0;
 }

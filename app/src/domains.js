@@ -5,12 +5,12 @@
 //
 // A domain is {id, name, places, count?(files), sections?, show(context),
 // changes?(change)}. Its sections, if it has them, are its parts the rail
-// lists under it, [{id, name, sections?}], nested as deep as it needs: the
+// lists under it, [{id, name, count?(files), sections?}], nested as deep as it needs: the
 // address of one is its id after its parents', and a part the address
 // lacks picks the first of its level. The context is
 // {project, files, at, href(domain, ...parts)}, `at`
 // being where in the domain the address points (its parts after the
-// domain's: a section, a thing, a tab...), and show returns {workspace: [elements],
+// domain's: a section, a thing...), and show returns {workspace: [elements],
 // crumbs?: [[text, href?], ...]}, the crumbs after the
 // domain's. Elements showing a file carry its path in data-path, so a change
 // can point them out.
@@ -18,7 +18,7 @@
 // A change is {path, before, after, files, href}: a file's content before and
 // after (undefined when it isn't there), and changes returns what the feed
 // says of it: [{subject, section, detail?, href}], one entry per thing that
-// changed: the thing (a character's name, a tab) and where it is (Character,
+// changed: the thing (a character's name, a section) and where it is (Character,
 // Story).
 
 import { element, link } from "./dom.js";
@@ -61,7 +61,8 @@ function line(markdown) {
 }
 
 // A panel of the workspace, with its heading and a link to where it comes
-// from in full. A tab holds one panel, without a heading: the tab names it.
+// from in full. A section that is one panel has no heading: its screen's
+// title names it.
 function panel(heading, more, ...content) {
   const section = element("section", null, "panel");
   if (heading) {
@@ -176,27 +177,14 @@ function arc(chapter, files, href) {
   return link(href("characters", id), `${data(files, `characters/${id}.json`).name ?? id}'s arc`);
 }
 
-// A domain's tabs: [[id, name, badge?]], the one at `on` picked; the first
-// is the domain's own address.
-function tabs(list, on, address) {
-  const nav = element("nav", null, "tabs");
-  nav.append(...list.map(([id, name, badge], i) => {
-    const a = link(address(i ? id : null), element("span", name));
-    if (id === on) a.className = "on";
-    if (badge) a.append(element("span", String(badge), "badge"));
-    return a;
-  }));
-  return nav;
-}
-
-function outlineTab(story) {
+function outlineSection(story) {
   const stages = element("div", null, "stages");
   stages.append(...Object.entries(STAGES).map(([key, label]) =>
     field(label, text(story.outline?.[key]), `No ${label.toLowerCase()} yet.`)));
   return [shows("story.json", panel(null, null, stages))];
 }
 
-function worldTab(story) {
+function worldSection(story) {
   const world = story.world ?? {};
   const beside = element("div", null, "beside");
   const about = element("div");
@@ -217,7 +205,7 @@ function worldTab(story) {
     field("Rules", rules.children.length ? rules : null, "No rules yet.")))];
 }
 
-function goalTab(story) {
+function goalSection(story) {
   const stakes = element("div", null, "pair");
   stakes.append(field("Goal", text(story.goal), "No goal yet."),
     field("Conflict", text(story.conflict), "No conflict yet."));
@@ -233,7 +221,7 @@ function screenHead(overline, title, untitled) {
   return head;
 }
 
-function chaptersTab(chapters, files, href) {
+function chaptersSection(chapters, files, href) {
   const list = element("ol", null, "chapters");
   for (const chapter of chapters) {
     const li = element("li");
@@ -277,35 +265,44 @@ function chapterScreen(chapters, i, files, href) {
   return [screenHead(`Chapter ${i + 1}`, chapter.title ?? chapter.id, !chapter.title), reading, turn];
 }
 
-// The story: its foundation (story.json) in three tabs, its chapters
+function chaptersOf(files) {
+  return Array.isArray(files["chapters.json"]?.data) ? files["chapters.json"].data : [];
+}
+
+// The story: its foundation (story.json) in three sections, its chapters
 // (chapters.json) in a fourth, each chapter on a screen of its own:
-// #/projects/ID/story[/TAB[/CHAPTER]].
+// #/projects/ID/story[/SECTION[/CHAPTER]].
 const story = {
   id: "story",
   name: "Story",
   places: ["story", "chapters"],
+  sections: [
+    { id: "outline", name: "Outline" },
+    { id: "world", name: "World" },
+    { id: "goal", name: "Goal and conflict" },
+    { id: "chapters", name: "Chapters", count: (files) => chaptersOf(files).length },
+  ],
   show({ files, at, href }) {
     const story = data(files, "story.json");
-    const chapters = Array.isArray(files["chapters.json"]?.data) ? files["chapters.json"].data : [];
-    const list = [["outline", "Outline"], ["world", "World"], ["goal", "Goal and conflict"],
-      ["chapters", "Chapters", chapters.length]];
-    const [tab, name] = list.find(([id]) => id === at[0]) ?? list[0];
-    const head = tabs(list, tab, (id) => href("story", id));
-    const crumbs = tab === "outline" ? [] : [[name, href("story", tab)]];
+    const chapters = chaptersOf(files);
+    const [section = "outline"] = at;
+    const name = this.sections.find((s) => s.id === section)?.name;
+    if (!name) return { workspace: [element("p", `There is no section ${section}.`, "notice")] };
+    const head = screenHead(null, name);
 
-    if (tab === "outline") return { workspace: [head, ...outlineTab(story)], crumbs };
-    if (tab === "world") return { workspace: [head, ...worldTab(story)], crumbs };
-    if (tab === "goal") return { workspace: [head, ...goalTab(story)], crumbs };
+    if (section === "outline") return { workspace: [head, ...outlineSection(story)], crumbs: [[name]] };
+    if (section === "world") return { workspace: [head, ...worldSection(story)], crumbs: [[name]] };
+    if (section === "goal") return { workspace: [head, ...goalSection(story)], crumbs: [[name]] };
 
-    if (!at[1]) return { workspace: [head, ...chaptersTab(chapters, files, href)], crumbs: [[name]] };
+    if (!at[1]) return { workspace: [head, ...chaptersSection(chapters, files, href)], crumbs: [[name]] };
+    const crumbs = [[name, href("story", "chapters")]];
     const i = chapters.findIndex((c) => c.id === at[1]);
     if (i < 0) {
       return { workspace: [head, element("p", `There is no chapter ${at[1]}.`, "notice"),
-        ...chaptersTab(chapters, files, href)], crumbs };
+        ...chaptersSection(chapters, files, href)], crumbs };
     }
     const chapter = chapters[i];
-    return { workspace: [head, ...chapterScreen(chapters, i, files, href)],
-      crumbs: [...crumbs, [chapter.title ?? chapter.id]] };
+    return { workspace: chapterScreen(chapters, i, files, href), crumbs: [...crumbs, [chapter.title ?? chapter.id]] };
   },
   changes({ path, before, after, href }) {
     if (path === "chapters.json") return chapterChanges(before, after, href);
@@ -315,7 +312,7 @@ const story = {
       ["World", "world", changed(before?.world, after?.world, { description: "description", image: "picture",
         type: "type", time: "time", society: "society", rules: "rules" })],
       ["Goal and conflict", "goal", changed(before, after, { goal: "goal", conflict: "conflict" })],
-    ].filter(([, , detail]) => detail).map(([tab, id, detail]) => ({ subject: tab, section: "Story", detail, href: href("story", id) }));
+    ].filter(([, , detail]) => detail).map(([name, id, detail]) => ({ subject: name, section: "Story", detail, href: href("story", id) }));
   },
 };
 
