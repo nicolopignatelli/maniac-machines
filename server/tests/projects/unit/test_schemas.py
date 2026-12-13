@@ -114,7 +114,8 @@ class ChaptersSchemaTest(unittest.TestCase):
             self.assertIsNotNone(self.problem([{"id": id}]), id)
 
     def test_a_chapter_is_in_a_stage_and_may_advance_an_arc(self):
-        for chapter in ({"stage": "epilogue"}, {"character_arc": ""}, {"advances": {"stage": "climax"}}, {"theme": "loss"}):
+        for chapter in ({"stage": "epilogue"}, {"character_arc": ""}, {"advances": {"stage": "climax"}},
+                        {"theme": "loss"}):
             self.assertIsNotNone(self.problem([{"id": "a", **chapter}]), chapter)
         for stage in ("exposition", "inciting_event", "rising_action", "dilemma", "climax", "denouement"):
             self.assertIsNone(self.problem([{"id": "a", "stage": stage}]), stage)
@@ -145,6 +146,39 @@ class CharacterSchemaTest(unittest.TestCase):
 
     def test_the_description_is_one_line(self):
         self.assertIsNotNone(self.problem({"name": "Ada", "description": "The cook.\nWho visits by boat."}))
+
+
+class VisualsSchemaTest(unittest.TestCase):
+    def problem(self, data) -> str | None:
+        return schemas.problem("visuals", "visuals.json", data)
+
+    def test_a_whole_art_direction_and_an_empty_one_are_fine(self):
+        self.assertIsNone(self.problem({}))
+        self.assertIsNone(self.problem({
+            "direction": "Bleak washes of grey; the people in warm, outlined shapes against them.",
+            "palette": {
+                "description": "Greys by day, *one* warm light at night.",
+                "colours": [{"name": "Fog", "rgb": "#8A9099"}, {"name": "Lamp", "rgb": "#f2b84b"}],
+            },
+            "influences": [
+                {"name": "Early 20th-century etching", "takes": "hatching for shade"},
+                {"name": "Woodcut"},
+            ],
+        }))
+
+    def test_what_isnt_in_the_schema_is_refused(self):
+        self.assertEqual(self.problem({"rendering": "Painted."}),
+                         "visuals.json must not contain {'rendering'} properties")
+        self.assertIsNotNone(self.problem({"palette": "Greys."}))
+        self.assertIsNotNone(self.problem({"palette": {"mood": "grey"}}))
+        self.assertEqual(self.problem({"influences": [{"takes": "hatching"}]}),
+                         "visuals.json: influences[0] must contain ['name'] properties")
+
+    def test_a_key_colour_has_a_name_and_an_rgb_value(self):
+        for colour in ({"name": "Fog"}, {"rgb": "#8A9099"}, {"name": "", "rgb": "#8A9099"},
+                       {"name": "Fog", "rgb": "8A9099"}, {"name": "Fog", "rgb": "#8A90"},
+                       {"name": "Fog", "rgb": "#8A9099FF"}, {"name": "Fog", "rgb": "grey"}):
+            self.assertIsNotNone(self.problem({"palette": {"colours": [colour]}}), colour)
 
 
 if __name__ == "__main__":

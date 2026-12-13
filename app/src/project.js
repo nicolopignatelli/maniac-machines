@@ -29,16 +29,39 @@ export function showProject(view, id, domain, at) {
   const domainOf = (place) => DOMAINS.find((d) => d.places.includes(place));
   const problemsIn = (d) => Object.values(files ?? {}).filter((f) => f.problem && d.places.includes(f.place));
 
+  // The sections of a domain that has them, nested as deep as it nests
+  // them: those on the way to the address open, the one at its end on. A
+  // part the address doesn't have picks the first section of its level, as
+  // the domain does.
+  function renderSections(d, sections, parents, at) {
+    const ul = element("ul");
+    ul.append(...sections.map((section, i) => {
+      const path = [...parents, section.id];
+      const a = link(href(d.id, ...path), element("span", section.name));
+      a.style.setProperty("--depth", path.length);
+      const li = element("li");
+      li.append(a);
+      const picked = at && (at[0] === section.id || (at[0] === undefined && i === 0));
+      if (picked && section.sections?.length) {
+        a.className = "open";
+        li.append(renderSections(d, section.sections, path, at.slice(1)));
+      } else if (picked) a.className = "on";
+      return li;
+    }));
+    return ul;
+  }
+
   function renderRail(current) {
     rail.replaceChildren(...DOMAINS.map((d) => {
       const a = link(href(d.id === "overview" ? null : d.id), element("span", d.name));
       a.dataset.domain = d.id;
-      if (d === current) a.className = "on";
+      if (d === current) a.className = d.sections ? "open" : "on";
       const problems = problemsIn(d).length;
       if (problems) a.append(element("span", String(problems), "badge broken"));
       else if (d.count && files) a.append(element("span", String(d.count(files)), "badge"));
       const li = element("li");
       li.append(a);
+      if (d === current && d.sections) li.append(renderSections(d, d.sections, [], where.at ?? []));
       return li;
     }));
   }

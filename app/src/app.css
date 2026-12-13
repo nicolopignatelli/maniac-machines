@@ -298,6 +298,27 @@ footer.status {
   box-shadow: inset 3px 0 var(--accent);
 }
 
+/* A domain's sections, under it, each level indented by 12: the way to the
+   one picked open (bright), the one picked on. */
+.domains a.open {
+  color: var(--bright);
+}
+
+.domains ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.domains ul a {
+  padding: 4px 16px 4px calc(16px + 12px * var(--depth));
+  font-size: 13px;
+}
+
+.domains li > ul {
+  padding-bottom: 4px;
+}
+
 .badge {
   font-size: 12px;
   color: var(--faint);
@@ -747,7 +768,9 @@ footer.status {
   margin: 4px 0 0;
 }
 
-.rules {
+/* Named entries, each its name, then what it says: the world's rules, the
+   influences of the art direction */
+.named {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 16px;
@@ -756,24 +779,24 @@ footer.status {
   list-style: none;
 }
 
-.rules li {
+.named li {
   padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: 4px;
 }
 
-.rules strong {
+.named strong {
   display: block;
   margin-bottom: 4px;
   color: var(--bright);
 }
 
-.rules li > p {
+.named li > p {
   margin: 0;
   line-height: 1.5;
 }
 
-.rules .field {
+.named .field {
   margin-top: 12px;
 }
 
@@ -840,4 +863,45 @@ footer.status {
   margin-left: auto;
   font-size: 12px;
   color: var(--muted);
+}
+
+/* Visuals */
+
+/* The key colours: each its chip, its name (an item) and its value (meta). */
+.swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.text + .swatches {
+  margin-top: 16px;
+}
+
+.swatches li {
+  display: grid;
+  grid-template-columns: 32px auto;
+  column-gap: 8px;
+  align-items: center;
+}
+
+.swatches i {
+  grid-row: span 2;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.swatches strong {
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.swatches code {
+  font-size: 11px;
+  color: var(--faint);
 }

@@ -1,0 +1,69 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "visuals.schema.json",
+  "title": "Visuals",
+  "description": "How the game looks: its art direction, which every image of the game follows (its cover, the world's picture...). Its file is the project's visuals.json. Every field is optional; text is Markdown.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "direction": {
+      "description": "How the look reads the game's genre and tone (core.schema.json), and how the elements of an image relate: what stands out from what.",
+      "type": "string"
+    },
+    "palette": {
+      "description": "The game's colours.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "description": {
+          "description": "The overall colours, and when and how they shift: between places, moods or chapters.",
+          "type": "string"
+        },
+        "colours": {
+          "description": "The key colours, a handful, each named: they anchor the palette, not limit it.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "rgb"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rgb": {
+                "description": "The colour as #RRGGBB.",
+                "type": "string",
+                "pattern": "^#[0-9A-Fa-f]{6}$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "influences": {
+      "description": "What the look draws on (art movements, periods, media, illustration traditions), each with what it takes from it.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "takes": {
+            "description": "What the look takes from it.",
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

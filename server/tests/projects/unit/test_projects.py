@@ -16,13 +16,14 @@ from maniac.projects.model import (
     CORE,
     PLACES,
     STORY,
+    VISUALS,
     BrokenDocument,
     Details,
     Document,
     Entry,
     Project,
-    chapters_problem,
     changes,
+    chapters_problem,
     codename_problem,
 )
 
@@ -88,11 +89,13 @@ class FilesTest(unittest.TestCase):
         (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "the-wreck", "character_arc": "ada"}]))
         (folder / "characters").mkdir()
         (folder / "characters" / "ada.json").write_text(json.dumps({"name": "Ada", "description": "The cook."}))
+        (folder / VISUALS.pattern).write_text(json.dumps({"direction": "Fog in grey washes."}))
         self.assertEqual(self.files.details("p"), Details(Project("p", "P"), {
             "core.json": Entry("core", Document({"title": "P", "premise": "A lighthouse keeper *who forgot*."})),
             "story.json": Entry("story", Document({"goal": "Leave the rock."})),
             "chapters.json": Entry("chapters", Document([{"id": "the-wreck", "character_arc": "ada"}])),
             "characters/ada.json": Entry("character", Document({"name": "Ada", "description": "The cook."})),
+            "visuals.json": Entry("visuals", Document({"direction": "Fog in grey washes."})),
         }))
         self.assertEqual(self.files.details("p").to_json()["files"]["chapters.json"],
                          {"place": "chapters", "data": [{"id": "the-wreck", "character_arc": "ada"}]})
@@ -111,7 +114,7 @@ class FilesTest(unittest.TestCase):
         self.assertIsInstance(self.files.details("p").files["core.json"].document, BrokenDocument)
 
     def test_every_place_has_its_schema(self):
-        self.assertEqual(PLACES, (CORE, STORY, CHAPTERS, CHARACTERS))
+        self.assertEqual(PLACES, (CORE, STORY, CHAPTERS, CHARACTERS, VISUALS))
         for place in PLACES:
             self.assertTrue((schemas.SCHEMAS / f"{place.name}.schema.json").is_file(), place)
 

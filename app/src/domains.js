@@ -3,10 +3,14 @@
 // places (server/home/schemas/) in the workspace, and each thing in them
 // (a chapter, a character) on a screen of its own.
 //
-// A domain is {id, name, places, count?(files), show(context), changes?(change)},
-// where the context is {project, files, at, href(domain, ...parts)}, `at`
+// A domain is {id, name, places, count?(files), sections?, show(context),
+// changes?(change)}. Its sections, if it has them, are its parts the rail
+// lists under it, [{id, name, sections?}], nested as deep as it needs: the
+// address of one is its id after its parents', and a part the address
+// lacks picks the first of its level. The context is
+// {project, files, at, href(domain, ...parts)}, `at`
 // being where in the domain the address points (its parts after the
-// domain's: a thing, a tab...), and show returns {workspace: [elements],
+// domain's: a section, a thing, a tab...), and show returns {workspace: [elements],
 // crumbs?: [[text, href?], ...]}, the crumbs after the
 // domain's. Elements showing a file carry its path in data-path, so a change
 // can point them out.
@@ -202,7 +206,7 @@ function worldTab(story) {
     field("Society", text(world.society), "No society yet."));
   beside.append(about, picture(world.image, "No picture yet"));
 
-  const rules = element("ul", null, "rules");
+  const rules = element("ul", null, "named");
   for (const rule of world.rules ?? []) {
     const li = element("li");
     li.append(element("strong", rule.name), text(rule.description) ?? element("p", "No description yet.", "none"),
@@ -403,4 +407,49 @@ const characters = {
   },
 };
 
-export const DOMAINS = [overview, story, characters];
+// The art direction (visuals.json): the direction, the palette with its key
+// colours, the influences.
+function artDirection(visuals) {
+  const palette = visuals.palette ?? {};
+  const swatches = element("ul", null, "swatches");
+  for (const colour of palette.colours ?? []) {
+    const li = element("li");
+    const chip = element("i");
+    chip.style.background = colour.rgb;
+    li.append(chip, element("strong", colour.name), element("code", colour.rgb.toUpperCase()));
+    swatches.append(li);
+  }
+  const colours = element("div");
+  colours.append(...[text(palette.description), swatches.children.length ? swatches : null].filter(Boolean));
+
+  const influences = element("ul", null, "named");
+  for (const influence of visuals.influences ?? []) {
+    const li = element("li");
+    li.append(element("strong", influence.name), text(influence.takes) ?? element("p", "Nothing taken yet.", "none"));
+    influences.append(li);
+  }
+  return [screenHead(null, "Art direction"), shows("visuals.json", panel(null, null,
+    field("Direction", text(visuals.direction), "No direction yet."),
+    field("Palette", colours.children.length ? colours : null, "No palette yet."),
+    field("Influences", influences.children.length ? influences : null, "No influences yet.")))];
+}
+
+// How the game looks: its sections in the rail, as deep as they go, the
+// art direction first: #/projects/ID/visuals[/SECTION...].
+const visuals = {
+  id: "visuals",
+  name: "Visuals",
+  places: ["visuals"],
+  sections: [{ id: "direction", name: "Art direction" }],
+  show({ files, at }) {
+    const [section = "direction"] = at;
+    if (section !== "direction") return { workspace: [element("p", `There is no section ${section}.`, "notice")] };
+    return { workspace: artDirection(data(files, "visuals.json")), crumbs: [["Art direction"]] };
+  },
+  changes({ before, after, href }) {
+    const detail = changed(before, after, { direction: "direction", palette: "palette", influences: "influences" });
+    return detail ? [{ subject: "Art direction", section: "Visuals", detail, href: href("visuals", "direction") }] : [];
+  },
+};
+
+export const DOMAINS = [overview, story, characters, visuals];

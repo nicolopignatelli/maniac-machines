@@ -45,7 +45,8 @@ CORE = Place("core", "core.json")                   # what the game is, in a nut
 STORY = Place("story", "story.json")                # its story's foundation: outline, world, goal, conflict
 CHAPTERS = Place("chapters", "chapters.json")       # the story's chapters, in order
 CHARACTERS = Place("character", "characters/*.json")   # one file per character
-PLACES = (CORE, STORY, CHAPTERS, CHARACTERS)
+VISUALS = Place("visuals", "visuals.json")          # how it looks: its art direction
+PLACES = (CORE, STORY, CHAPTERS, CHARACTERS, VISUALS)
 
 
 def character_id(path: str) -> str:
