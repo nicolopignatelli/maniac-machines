@@ -1,7 +1,7 @@
 # How games found their world and goal
 
-What real point-and-click adventures say about their world and the
-player's goal, in our words, with where each comes from.
+What real point-and-click adventures say about their world and the goal
+pursued in them, in our words, with where each comes from.
 
 ## The Cave (Double Fine, 2013)
 

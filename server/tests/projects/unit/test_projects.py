@@ -11,6 +11,7 @@ from maniac.projects import events, schemas, services
 from maniac.projects.events import ProjectScope, ProjectsScope
 from maniac.projects.files import ProjectFiles
 from maniac.projects.model import (
+    CHAPTERS,
     CHARACTERS,
     CORE,
     PLACES,
@@ -20,6 +21,7 @@ from maniac.projects.model import (
     Document,
     Entry,
     Project,
+    chapters_problem,
     changes,
     codename_problem,
 )
@@ -83,13 +85,17 @@ class FilesTest(unittest.TestCase):
         self.assertEqual(self.files.details("p"), Details(Project("p"), {}))
         (folder / CORE.pattern).write_text(json.dumps({"title": "P", "premise": "A lighthouse keeper *who forgot*."}))
         (folder / STORY.pattern).write_text(json.dumps({"goal": "Leave the rock."}))
+        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "the-wreck", "advances": {"arc": "ada"}}]))
         (folder / "characters").mkdir()
         (folder / "characters" / "ada.json").write_text(json.dumps({"name": "Ada", "description": "The cook."}))
         self.assertEqual(self.files.details("p"), Details(Project("p", "P"), {
             "core.json": Entry("core", Document({"title": "P", "premise": "A lighthouse keeper *who forgot*."})),
             "story.json": Entry("story", Document({"goal": "Leave the rock."})),
+            "chapters.json": Entry("chapters", Document([{"id": "the-wreck", "advances": {"arc": "ada"}}])),
             "characters/ada.json": Entry("character", Document({"name": "Ada", "description": "The cook."})),
         }))
+        self.assertEqual(self.files.details("p").to_json()["files"]["chapters.json"],
+                         {"place": "chapters", "data": [{"id": "the-wreck", "advances": {"arc": "ada"}}]})
         self.assertIsNone(self.files.details("q"))
 
     def test_a_file_that_cant_be_read_is_broken(self):
@@ -105,7 +111,7 @@ class FilesTest(unittest.TestCase):
         self.assertIsInstance(self.files.details("p").files["core.json"].document, BrokenDocument)
 
     def test_every_place_has_its_schema(self):
-        self.assertEqual(PLACES, (CORE, STORY, CHARACTERS))
+        self.assertEqual(PLACES, (CORE, STORY, CHAPTERS, CHARACTERS))
         for place in PLACES:
             self.assertTrue((schemas.SCHEMAS / f"{place.name}.schema.json").is_file(), place)
 
@@ -131,6 +137,35 @@ class FilesTest(unittest.TestCase):
         ]:
             (folder / path).write_text(json.dumps(content))
             self.assertEqual(self.files.details("p").files[path].document, BrokenDocument(problem))
+
+    def test_chapters_are_broken_by_what_isnt_there(self):
+        folder = self.project("p")
+        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "the-wreck", "advances": {"arc": "ada"}}]))
+        self.assertEqual(self.files.details("p").files["chapters.json"].document, BrokenDocument(
+            "chapters.json: chapter 'the-wreck' advances the arc of 'ada', who isn't one of the characters "
+            "(characters/ada.json)"))
+        (folder / "characters").mkdir()
+        (folder / "characters" / "ada.json").write_text(json.dumps({"description": "No name yet."}))
+        self.assertIsInstance(self.files.details("p").files["chapters.json"].document, Document)
+
+
+class ChaptersTest(unittest.TestCase):
+    def test_chapters_are_fine_by_default(self):
+        self.assertIsNone(chapters_problem("chapters.json", [], set()))
+        self.assertIsNone(chapters_problem("chapters.json", [
+            {"id": "the-wreck", "advances": {"stage": "inciting_event"}},
+            {"id": "ada-alone", "advances": {"arc": "ada"}},
+            {"id": "the-end"},
+        ], {"ada"}))
+
+    def test_one_id_one_chapter(self):
+        self.assertEqual(chapters_problem("chapters.json", [{"id": "a"}, {"id": "b"}, {"id": "a"}], set()),
+                         "chapters.json: two chapters are called 'a'")
+
+    def test_an_arc_is_a_characters(self):
+        self.assertEqual(chapters_problem("chapters.json", [{"id": "a", "advances": {"arc": "bo"}}], {"ada"}),
+                         "chapters.json: chapter 'a' advances the arc of 'bo', who isn't one of the characters "
+                         "(characters/bo.json)")
 
 
 
@@ -158,6 +193,9 @@ class ServicesTest(unittest.TestCase):
         folder = self.files.folder("night-shift")
         (folder / CORE.pattern).write_text(json.dumps({"premise": ["a list"]}))
         self.assertEqual(services.check_project(self.files, "night-shift"), ["core.json: premise must be string"])
+        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "a"}, {"id": "a"}]))
+        self.assertEqual(services.check_project(self.files, "night-shift"),
+                         ["core.json: premise must be string", "chapters.json: two chapters are called 'a'"])
         (self.files.home / "Night Shift").mkdir()
         self.assertEqual(services.check_project(self.files, "Night Shift"), [codename_problem("Night Shift")])
         self.assertIsNone(services.check_project(self.files, "day-shift"))
@@ -245,6 +283,18 @@ class ProjectScopeTest(unittest.TestCase):
         self.assertEqual(self.scope.snapshot(None), ("project.removed", {"id": "night-shift"}))
         self.assertEqual(self.scope.changes(None, None), [])
         self.assertEqual(self.scope.changes(None, state), [("project", state.to_json())])
+
+    def test_chapters_change_with_the_characters_they_name(self):
+        folder = self.home / "night-shift"
+        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "a", "advances": {"arc": "ada"}}]))
+        (folder / "characters").mkdir()
+        (folder / "characters" / "ada.json").write_text(json.dumps({"name": "Ada"}))
+        before = self.scope.state()
+        (folder / "characters" / "ada.json").unlink()
+        after = self.scope.state()
+        self.assertEqual([e["path"] for _, e in self.scope.changes(before, after)],
+                         ["chapters.json", "characters/ada.json"])
+        self.assertIn("problem", after.files["chapters.json"].to_json())
 
 
 if __name__ == "__main__":

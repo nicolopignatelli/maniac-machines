@@ -28,12 +28,14 @@ What a skill says is either about the Studio or from outside it:
   ("see the Studio's guide", a schema's path, a command's `--help`) and
   never restates them, so they can't drift apart.
 * **From outside** (how a craft is practised, what a tool can do, any
-  knowledge the Studio doesn't define): it comes from sources found for that
-  skill, not from what seems plausible. Prefer primary ones; say so when
-  only secondary ones exist. Add nothing they don't say, and when they
-  disagree, the skill says they disagree rather than choosing.
+  knowledge the Studio doesn't define): the user decides where it comes
+  from, whether their own knowledge, sources found for the skill, or what
+  the agent writing it knows of the craft. Where it comes from sources,
+  prefer primary ones and say so when only secondary ones exist; add
+  nothing they don't say, keep each claim to its exact scope, and when they
+  disagree, say they disagree rather than choosing.
 
-A skill that brings outside knowledge keeps its sources in `references/`,
+A skill whose knowledge comes from sources keeps them in `references/`,
 distilled in your own words (pages are copyrighted, so never copied), each
 with its link, standing on its own for an agent without web access. Its
 `SKILL.md` states the knowledge plainly, without citing where it comes from,
@@ -57,7 +59,7 @@ domain modules and services are in code.
 
 Processes point to domain skills, never the other way round. A domain
 skill may point to another where the two meet (the story's goal is the
-player's, who is one of the characters). The Studio's guide points to the
+protagonists', who are characters). The Studio's guide points to the
 processes, the ways in; agents find the domain skills by their
 descriptions.
 

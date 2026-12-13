@@ -50,19 +50,65 @@ class StorySchemaTest(unittest.TestCase):
     def test_a_whole_story_and_an_empty_one_are_fine(self):
         self.assertIsNone(self.problem({}))
         self.assertIsNone(self.problem({
+            "outline": {
+                "exposition": "Ada keeps a lighthouse no ship needs.",
+                "inciting_event": "A ship runs aground.",
+                "rising_action": "Its crew won't leave.",
+                "dilemma": "The light, or the crew.",
+                "climax": "She puts the light out.",
+                "denouement": "The rock is quiet again.",
+            },
             "world": {"description": "A rock in the fog.", "image": "pictures/world.png"},
             "goal": "Leave the rock.",
+            "conflict": "The fog, which never lifts.",
         }))
+        self.assertIsNone(self.problem({"outline": {"climax": "She puts the light out."}}))
 
     def test_what_isnt_in_the_schema_is_refused(self):
         self.assertEqual(self.problem({"world": {"map": "x"}}),
                          "story.json: world must not contain {'map'} properties")
+        self.assertEqual(self.problem({"outline": {"epilogue": "x"}}),
+                         "story.json: outline must not contain {'epilogue'} properties")
+        self.assertIsNotNone(self.problem({"chapters": []}))
 
     def test_the_worlds_picture_is_a_path_in_the_project(self):
         for path in ("/etc/world.png", "../world.png", "pictures/../../world.png", ""):
             self.assertIsNotNone(self.problem({"world": {"image": path}}), path)
         for path in ("world.png", "pictures/world.png", "pictures/..world.png"):
             self.assertIsNone(self.problem({"world": {"image": path}}), path)
+
+
+class ChaptersSchemaTest(unittest.TestCase):
+    def problem(self, data) -> str | None:
+        return schemas.problem("chapters", "chapters.json", data)
+
+    def test_chapters_in_order_each_with_an_id(self):
+        self.assertIsNone(self.problem([]))
+        self.assertIsNone(self.problem([
+            {"id": "the-wreck", "title": "The Wreck", "start": "Fog.", "goal": "Reach the ship.",
+             "end": "The crew is ashore.", "advances": {"stage": "inciting_event"}},
+            {"id": "ada-alone", "advances": {"arc": "ada"}},
+            {"id": "part-3"},
+        ]))
+        self.assertEqual(self.problem({}), "chapters.json must be array")
+        self.assertEqual(self.problem([{"title": "The Wreck"}]), "chapters.json[0] must contain ['id'] properties")
+
+    def test_an_id_is_lowercase_ascii_words_joined_by_hyphens(self):
+        for id in ("The-Wreck", "the wreck", "the--wreck", "", "the_wreck"):
+            self.assertIsNotNone(self.problem([{"id": id}]), id)
+
+    def test_a_chapter_advances_one_stage_or_one_arc(self):
+        for advances in ({}, {"stage": "rising_action", "arc": "ada"}, {"stage": "epilogue"}, {"arc": ""},
+                         {"theme": "loss"}):
+            self.assertIsNotNone(self.problem([{"id": "a", "advances": advances}]), advances)
+        for stage in ("exposition", "inciting_event", "rising_action", "dilemma", "climax", "denouement"):
+            self.assertIsNone(self.problem([{"id": "a", "advances": {"stage": stage}}]), stage)
+
+    def test_the_stages_are_the_outlines(self):
+        story = json.loads((schemas.SCHEMAS / "story.schema.json").read_text())
+        chapters = json.loads((schemas.SCHEMAS / "chapters.schema.json").read_text())
+        self.assertEqual(list(story["properties"]["outline"]["properties"]),
+                         chapters["items"]["properties"]["advances"]["properties"]["stage"]["enum"])
 
 
 class CharacterSchemaTest(unittest.TestCase):

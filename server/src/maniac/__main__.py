@@ -140,7 +140,8 @@ def main(argv: list[str] | None = None) -> int:
     sp = sub.add_parser("check", help="what is wrong with a project's files",
                         description="Checks a project: its folder's name, which is its codename (lowercase "
                                     "letters, digits and hyphens: night-shift), and the files of its known places "
-                                    "against their schemas (the home's schemas/). Prints JSON with \"ok\" and the "
+                                    "against their schemas (the home's schemas/) and against each other (a "
+                                    "chapter naming a character there isn't). Prints JSON with \"ok\" and the "
                                     "\"problems\", each naming its file, or an \"error\".")
     sp.add_argument("--project", type=Path, default=Path("."), metavar="DIR",
                     help="the project's folder (default: the current folder)")

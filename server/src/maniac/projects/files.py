@@ -16,7 +16,21 @@ import json
 from pathlib import Path
 
 from . import schemas
-from .model import CORE, PLACES, BrokenDocument, Details, Document, Entry, Place, Project, sort_key
+from .model import (
+    CHAPTERS,
+    CHARACTERS,
+    CORE,
+    PLACES,
+    BrokenDocument,
+    Details,
+    Document,
+    Entry,
+    Place,
+    Project,
+    chapters_problem,
+    character_id,
+    sort_key,
+)
 
 
 class ProjectFiles:
@@ -62,12 +76,22 @@ class ProjectFiles:
         return found
 
     def details(self, id: str) -> Details | None:
-        """The project `id` with what is in it, or None if there is none."""
+        """The project `id` with what is in it, or None if there is none.
+        Its files are checked against their schemas, then against each
+        other: chapters advancing the arc of a character there isn't are
+        broken, for instance."""
         folder = self.folder(id)
         if folder is None:
             return None
+        found = {place: self.documents(folder, place) for place in PLACES}
+        characters = {character_id(path) for path in found[CHARACTERS]}
+        for path, document in found[CHAPTERS].items():
+            if isinstance(document, Document):
+                problem = chapters_problem(path, document.data, characters)
+                if problem is not None:
+                    found[CHAPTERS][path] = BrokenDocument(problem)
         return Details(self.read(folder), {path: Entry(place.name, document) for place in PLACES
-                                           for path, document in self.documents(folder, place).items()})
+                                           for path, document in found[place].items()})
 
     def place_folders(self, folder: Path) -> list[Path]:
         """The folders in a project's folder where its places keep files

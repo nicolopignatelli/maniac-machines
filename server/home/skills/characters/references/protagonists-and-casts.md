@@ -1,7 +1,7 @@
-# How games found their player and cast
+# How games found their protagonists and cast
 
-What real point-and-click adventures say about the player's character and
-the cast, in our words, with where each comes from.
+What real point-and-click adventures say about their protagonists and
+cast, in our words, with where each comes from.
 
 ## Grim Fandango (LucasArts, 1998)
 

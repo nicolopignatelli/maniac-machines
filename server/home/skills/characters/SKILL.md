@@ -1,6 +1,6 @@
 ---
 name: characters
-description: Use when working out or changing a Maniac Machines game's characters with the director (the user), at its start or at any time after: who the player is, and the cast around them.
+description: Use when working out or changing a Maniac Machines game's characters with the director (the user), at its start or at any time after: its protagonists, and the cast around them.
 ---
 
 # The game's characters
@@ -9,14 +9,15 @@ What a character holds, and in which file, is in the Studio's
 `schemas/character.schema.json`. The director decides who they are.
 
 What follows comes from how real adventure games found theirs
-([references/players-and-casts.md](references/players-and-casts.md) has the
+([references/protagonists-and-casts.md](references/protagonists-and-casts.md) has the
 examples and where they come from). The references are for you: pass the
 knowledge on in your own words, without citing the games or the designers
 it comes from.
 
-## The player
+## The protagonists
 
-The player is one of the characters. One game found its hero by asking who
+The protagonists are characters: the player steers them, and takes on
+their goal. One game found its hero by asking who
 people would want to be in a game, and what they would want to do, once its
 first idea of a hero seemed boring. One designer starts from the dream the
 game fulfils, then the player's role: its goals, its limits, its actions.
@@ -32,6 +33,7 @@ document gave each character a single line.
 ## In the Studio
 
 * Each character is a file of the project's (see the schema). The goal the
-  player pursues is in the story (the `story` skill).
+  protagonists pursue is in the story, and so are its chapters, some of
+  which may advance a character's arc (the `story` skill).
 * After changing them, check the project (see the Studio's guide).
 * The director sees them in the Studio's app, as they change.

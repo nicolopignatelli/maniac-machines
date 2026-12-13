@@ -10,7 +10,8 @@ and may change, or not be there yet.
 What is in a project has known places (PLACES), each optional, so that a
 project can be incomplete at any time and the work can start anywhere: the
 files of a place are JSON documents, each checked against the place's schema
-(maniac.projects.schemas).
+(maniac.projects.schemas), and where one refers to another's (a chapter to a
+character), against what is there (chapters_problem).
 """
 
 from __future__ import annotations
@@ -41,18 +42,43 @@ class Place:
 
 
 CORE = Place("core", "core.json")                   # what the game is, in a nutshell: title, premise
-STORY = Place("story", "story.json")                # its story: the world, the player's goal
+STORY = Place("story", "story.json")                # its story's foundation: outline, world, goal, conflict
+CHAPTERS = Place("chapters", "chapters.json")       # the story's chapters, in order
 CHARACTERS = Place("character", "characters/*.json")   # one file per character
-PLACES = (CORE, STORY, CHARACTERS)
+PLACES = (CORE, STORY, CHAPTERS, CHARACTERS)
+
+
+def character_id(path: str) -> str:
+    """The id of the character whose file is `path` (characters/ID.json)."""
+    return path.removeprefix("characters/").removesuffix(".json")
+
+
+def chapters_problem(file: str, chapters: list[dict], characters: set[str]) -> str | None:
+    """What is wrong with the chapters, as their schema has them, that the
+    schema can't tell: two chapters with one id, or a chapter advancing the
+    arc of a character the project doesn't have (`characters`, their ids).
+    One problem at a time, as the schema's."""
+    seen = set()
+    for chapter in chapters:
+        id = chapter["id"]
+        if id in seen:
+            return f"{file}: two chapters are called {id!r}"
+        seen.add(id)
+        arc = chapter.get("advances", {}).get("arc")
+        if arc is not None and arc not in characters:
+            return (f"{file}: chapter {id!r} advances the arc of {arc!r}, who isn't one of the characters "
+                    f"(characters/{arc}.json)")
+    return None
 
 
 @dataclass(frozen=True)
 class Document:
-    """A file of a place, as its schema has it."""
-    data: dict
+    """A file of a place, as its schema has it: an object, or a list (the
+    chapters)."""
+    data: dict | list
 
     def to_json(self) -> dict:
-        return {"data": dict(self.data)}
+        return {"data": self.data}
 
 
 @dataclass(frozen=True)

@@ -6,7 +6,7 @@ wrong with it."""
 from __future__ import annotations
 
 from .files import ProjectFiles
-from .model import PLACES, BrokenDocument, Details, Project, codename_problem
+from .model import BrokenDocument, Details, Project, codename_problem
 
 
 def list_projects(files: ProjectFiles) -> list[Project]:
@@ -21,11 +21,11 @@ def open_project(files: ProjectFiles, id: str) -> Details | None:
 
 def check_project(files: ProjectFiles, id: str) -> list[str] | None:
     """What is wrong with the project `id`: its folder's name as a codename,
-    and the files of every known place, each problem naming its file. None
-    if there is no such project."""
-    folder = files.folder(id)
-    if folder is None:
+    and the files of every known place, as the Studio opens them
+    (ProjectFiles.details), each problem naming its file. None if there is
+    no such project."""
+    details = files.details(id)
+    if details is None:
         return None
-    problems = [p for p in [codename_problem(folder.name)] if p]
-    return problems + [d.problem for place in PLACES for d in files.documents(folder, place).values()
-                       if isinstance(d, BrokenDocument)]
+    problems = [p for p in [codename_problem(id)] if p]
+    return problems + [e.document.problem for e in details.files.values() if isinstance(e.document, BrokenDocument)]

@@ -28,9 +28,9 @@ has its own skill:
 
 * **The core** (the `core` skill): the premise, the genre and the tone, and
   the title once the director has one.
-* **The story** (the `story` skill): the world, and the goal the player
-  pursues.
-* **The characters** (the `characters` skill): who the player is, and the
+* **The story** (the `story` skill): the world, and the protagonists'
+  goal and what stands against it.
+* **The characters** (the `characters` skill): the protagonists, and the
   cast around them.
 
 ## After the start

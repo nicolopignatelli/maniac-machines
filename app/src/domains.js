@@ -108,21 +108,80 @@ const overview = {
   },
 };
 
+// The stages of the story's outline, in order, as chapters name them too.
+const STAGES = {
+  exposition: "Exposition",
+  inciting_event: "Inciting event",
+  rising_action: "Rising action",
+  dilemma: "Dilemma",
+  climax: "Climax",
+  denouement: "Denouement",
+};
+
+// What a chapter advances: a stage, or a character's arc (linked).
+function advances(chapter, files, href) {
+  const { stage, arc } = chapter.advances ?? {};
+  if (stage) return element("span", STAGES[stage]);
+  if (!arc) return null;
+  const name = data(files, `characters/${arc}.json`).name ?? arc;
+  return link(href("characters", arc), `${name}'s arc`);
+}
+
 const story = {
   id: "story",
   name: "Story",
-  places: ["story"],
-  show({ files }) {
+  places: ["story", "chapters"],
+  show({ files, item, href }) {
     const story = data(files, "story.json");
+
+    const stages = element("div", null, "stages");
+    stages.append(...Object.entries(STAGES).map(([key, label]) =>
+      field(label, text(story.outline?.[key]), "Not yet.")));
+    const outline = shows("story.json", panel("Outline", null,
+      story.outline && Object.keys(story.outline).length ? stages : element("p", "No outline yet.", "none")));
+
     const beside = element("div", null, "beside");
     beside.append(
       text(story.world?.description) ?? element("p", "No description yet.", "none"),
       picture(story.world?.image, "No picture yet"),
     );
     const world = shows("story.json", panel("World", null, beside));
-    const goal = shows("story.json", panel("Goal", null,
-      text(story.goal) ?? element("p", "No goal yet.", "none")));
-    return { workspace: [world, goal] };
+
+    const stakes = element("div", null, "pair");
+    stakes.append(field("Goal", text(story.goal), "No goal yet."),
+      field("Conflict", text(story.conflict), "No conflict yet."));
+    const goal = shows("story.json", panel("Goal and conflict", null, stakes));
+
+    const chapters = Array.isArray(files["chapters.json"]?.data) ? files["chapters.json"].data : [];
+    const list = element("ol", null, "chapters");
+    for (const chapter of chapters) {
+      const li = element("li", null, chapter.id === item ? "selected" : null);
+      const what = advances(chapter, files, href);
+      const a = link(href("story", chapter.id === item ? null : chapter.id),
+        element("strong", chapter.title ?? chapter.id, chapter.title ? null : "untitled"));
+      li.append(a);
+      if (what) {
+        const span = element("span", null, "advances");
+        span.append(what);
+        li.append(span);
+      }
+      list.append(li);
+    }
+    const chaptersPanel = shows("chapters.json", panel("Chapters", null,
+      chapters.length ? list : element("p", "No chapters yet.", "none")));
+
+    const workspace = [outline, world, goal, chaptersPanel];
+    const picked = chapters.find((c) => c.id === item);
+    if (!picked) return { workspace };
+    const inspector = shows("chapters.json", element("div"));
+    inspector.append(
+      element("h3", picked.title ?? picked.id),
+      field("Start", text(picked.start), "No start yet."),
+      field("Goal", text(picked.goal), "No goal yet."),
+      field("End", text(picked.end), "No end yet."),
+      field("Advances", advances(picked, files, href), "Nothing yet."),
+    );
+    return { workspace, inspector, crumb: picked.title ?? picked.id };
   },
 };
 

@@ -2,10 +2,41 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "story.schema.json",
   "title": "Story",
-  "description": "The game's story: where it takes place and what the player is after. Its file is the project's story.json. Every field is optional; text is Markdown.",
+  "description": "The game's story, its foundation: the plot in outline, the world, the protagonists' goal and what stands against it. The chapters are built on it (chapters.schema.json). Its file is the project's story.json. Every field is optional; text is Markdown.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
+    "outline": {
+      "description": "The whole plot in brief, a few sentences for each of its stages.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "exposition": {
+          "description": "Who the protagonists are and how things stand, before the story moves.",
+          "type": "string"
+        },
+        "inciting_event": {
+          "description": "What sets the story moving, and the protagonists after their goal.",
+          "type": "string"
+        },
+        "rising_action": {
+          "description": "Their pursuit of the goal, as what stands against it grows.",
+          "type": "string"
+        },
+        "dilemma": {
+          "description": "The hard choice the pursuit comes down to.",
+          "type": "string"
+        },
+        "climax": {
+          "description": "What they choose, and the confrontation that decides the story.",
+          "type": "string"
+        },
+        "denouement": {
+          "description": "How things stand once it is decided.",
+          "type": "string"
+        }
+      }
+    },
     "world": {
       "description": "Where the game takes place.",
       "type": "object",
@@ -22,7 +53,11 @@
       }
     },
     "goal": {
-      "description": "What the player is trying to accomplish, clear from the beginning.",
+      "description": "What the protagonists set out to do: the want that drives the plot. When they want different things, whose want is which.",
+      "type": "string"
+    },
+    "conflict": {
+      "description": "What stands against the goal: who or what opposes the protagonists.",
       "type": "string"
     }
   }
