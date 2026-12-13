@@ -98,6 +98,20 @@ picture, below).
 
 ### Its direction
 
+The artwork's direction says how the pictures are made, never what they
+show, and adds to the art direction without repeating it:
+
+* **No content.** It names no scene, gesture, object or place that a
+  picture would show: what each picture shows is found for it, and a
+  direction that names content pulls every picture toward it. Where it
+  needs to speak of what is drawn, it speaks of the kinds of thing the art
+  direction's hierarchy already ranks, never of particular ones.
+* **No repetition.** What the art direction says (its idea, its
+  hierarchy, its framing, its palette, its refusals) the artwork's
+  direction doesn't say again: it says the technique that carries it out.
+
+Its two parts:
+
 * **The rendering** is how the pictures are made: the medium and the
   surface, the line, the edges, and how light and shading work. Say it so
   that two pictures made months apart, by a tool or by a hand, come out
