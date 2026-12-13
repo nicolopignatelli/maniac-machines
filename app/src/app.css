@@ -790,7 +790,8 @@ footer.status {
 
 .chapters li {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr);
+  grid-template-columns: 24px minmax(0, 1fr) 200px;
+  grid-template-rows: auto 1fr;
   column-gap: 12px;
   row-gap: 8px;
   padding: 16px 12px;
@@ -809,6 +810,14 @@ footer.status {
   grid-column: 2;
   margin: 0;
   line-height: 1.5;
+}
+
+/* Its picture, beside its head and synopsis */
+.chapters li > .picture {
+  grid-column: 3;
+  grid-row: 1 / span 2;
+  align-self: start;
+  min-height: 112px;
 }
 
 .chapters li + li {

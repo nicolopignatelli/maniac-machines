@@ -233,11 +233,14 @@ function chaptersSection(chapters, files, href) {
     li.addEventListener("click", (event) => {
       if (!event.target.closest("a") && !window.getSelection().toString()) location.hash = open.hash;
     });
-    const where = element("span", null, "where");   // its stage, and the arc it advances
-    const parts = [chapter.stage && STAGES[chapter.stage], arc(chapter, files, href)].filter(Boolean);
-    parts.forEach((part, i) => where.append(...(i ? [" · ", part] : [part])));
-    if (parts.length) head.append(where);
-    li.append(head, text(chapter.synopsis) ?? element("p", "No synopsis yet.", "none"));
+    const advances = arc(chapter, files, href);   // the arc it advances, if it does
+    if (advances) {
+      const where = element("span", null, "where");
+      where.append(advances);
+      head.append(where);
+    }
+    li.append(head, text(chapter.synopsis) ?? element("p", "No synopsis yet.", "none"),
+      picture(chapter.picture, "No picture yet"));
     list.append(li);
   }
   return [shows("chapters.json", panel(null, null,
