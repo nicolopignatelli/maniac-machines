@@ -4,8 +4,10 @@
 // it, if any, in the inspector.
 //
 // A domain is {id, name, places, count?(files), show(context)}, where the
-// context is {project, files, item, href(domain, item)} and show returns
-// {workspace: [elements], inspector?: element, crumb?: text}. Elements
+// context is {project, files, at, href(domain, ...parts)}, `at` being where
+// in the domain the address points (its parts after the domain's: a thing,
+// a tab...), and show returns {workspace: [elements], inspector?: element,
+// crumbs?: [[text, href?], ...]}, the crumbs after the domain's. Elements
 // showing a file carry its path in data-path, so a change can point them out.
 
 import { element, link } from "./dom.js";
@@ -47,12 +49,16 @@ function line(markdown) {
   return p;
 }
 
-// A panel of the workspace, with a link to where it comes from in full.
+// A panel of the workspace, with its heading, if it needs one (a tab names
+// its own), and a link to where it comes from in full.
 function panel(heading, more, ...content) {
   const section = element("section", null, "panel");
-  const h3 = element("h3", heading);
-  if (more) h3.append(more);
-  section.append(h3, ...content);
+  if (heading) {
+    const h3 = element("h3", heading);
+    if (more) h3.append(more);
+    section.append(h3);
+  }
+  section.append(...content);
   return section;
 }
 
@@ -87,7 +93,7 @@ const overview = {
     about.append(title, field("Premise", text(core.premise), "No premise yet."), feel);
     hero.append(picture(core.cover, "No cover yet"), about);
 
-    const world = shows("story.json", panel("World", link(href("story"), "Story →"),
+    const world = shows("story.json", panel("World", link(href("story", "world"), "World →"),
       text(story.world?.description) ?? element("p", "No world yet.", "none")));
     const goal = shows("story.json", panel("Goal", null,
       text(story.goal) ?? element("p", "No goal yet.", "none")));
@@ -127,52 +133,97 @@ function advances(chapter, files, href) {
   return link(href("characters", arc), `${name}'s arc`);
 }
 
+// A domain's tabs: [[id, name, badge?]], the one at `on` picked; the first
+// is the domain's own address.
+function tabs(list, on, address) {
+  const nav = element("nav", null, "tabs");
+  nav.append(...list.map(([id, name, badge], i) => {
+    const a = link(address(i ? id : null), element("span", name));
+    if (id === on) a.className = "on";
+    if (badge) a.append(element("span", String(badge), "badge"));
+    return a;
+  }));
+  return nav;
+}
+
+function outlineTab(story) {
+  const stages = element("div", null, "stages");
+  stages.append(...Object.entries(STAGES).map(([key, label]) =>
+    field(label, text(story.outline?.[key]), `No ${label.toLowerCase()} yet.`)));
+  return [shows("story.json", panel(null, null, stages))];
+}
+
+function worldTab(story) {
+  const world = story.world ?? {};
+  const beside = element("div", null, "beside");
+  const about = element("div");
+  const kind = element("div", null, "pair");
+  kind.append(field("Type", text(world.type), "No type yet."), field("Time", text(world.time), "No time yet."));
+  about.append(field("Description", text(world.description), "No description yet."), kind,
+    field("Society", text(world.society), "No society yet."));
+  beside.append(about, picture(world.image, "No picture yet"));
+
+  const rules = element("ul", null, "rules");
+  for (const rule of world.rules ?? []) {
+    const li = element("li");
+    li.append(element("strong", rule.name), text(rule.description) ?? element("p", "No description yet.", "none"),
+      field("Impact", text(rule.impact), "No impact yet."));
+    rules.append(li);
+  }
+  return [
+    shows("story.json", panel(null, null, beside)),
+    shows("story.json", panel("Rules", null, rules.children.length ? rules : element("p", "No rules yet.", "none"))),
+  ];
+}
+
+function goalTab(story) {
+  const stakes = element("div", null, "pair");
+  stakes.append(field("Goal", text(story.goal), "No goal yet."),
+    field("Conflict", text(story.conflict), "No conflict yet."));
+  return [shows("story.json", panel(null, null, stakes))];
+}
+
+function chaptersTab(chapters, picked, files, href) {
+  const list = element("ol", null, "chapters");
+  for (const chapter of chapters) {
+    const on = chapter === picked;
+    const li = element("li", null, on ? "selected" : null);
+    li.append(link(href("story", "chapters", on ? null : chapter.id),
+      element("strong", chapter.title ?? chapter.id, chapter.title ? null : "untitled")));
+    const what = advances(chapter, files, href);
+    if (what) {
+      const span = element("span", null, "advances");
+      span.append(what);
+      li.append(span);
+    }
+    list.append(li);
+  }
+  return [shows("chapters.json", panel(null, null,
+    chapters.length ? list : element("p", "No chapters yet.", "none")))];
+}
+
+// The story: its foundation (story.json) in three tabs, its chapters
+// (chapters.json) in a fourth: #/projects/ID/story[/TAB[/CHAPTER]].
 const story = {
   id: "story",
   name: "Story",
   places: ["story", "chapters"],
-  show({ files, item, href }) {
+  show({ files, at, href }) {
     const story = data(files, "story.json");
-
-    const stages = element("div", null, "stages");
-    stages.append(...Object.entries(STAGES).map(([key, label]) =>
-      field(label, text(story.outline?.[key]), "Not yet.")));
-    const outline = shows("story.json", panel("Outline", null,
-      story.outline && Object.keys(story.outline).length ? stages : element("p", "No outline yet.", "none")));
-
-    const beside = element("div", null, "beside");
-    beside.append(
-      text(story.world?.description) ?? element("p", "No description yet.", "none"),
-      picture(story.world?.image, "No picture yet"),
-    );
-    const world = shows("story.json", panel("World", null, beside));
-
-    const stakes = element("div", null, "pair");
-    stakes.append(field("Goal", text(story.goal), "No goal yet."),
-      field("Conflict", text(story.conflict), "No conflict yet."));
-    const goal = shows("story.json", panel("Goal and conflict", null, stakes));
-
     const chapters = Array.isArray(files["chapters.json"]?.data) ? files["chapters.json"].data : [];
-    const list = element("ol", null, "chapters");
-    for (const chapter of chapters) {
-      const li = element("li", null, chapter.id === item ? "selected" : null);
-      const what = advances(chapter, files, href);
-      const a = link(href("story", chapter.id === item ? null : chapter.id),
-        element("strong", chapter.title ?? chapter.id, chapter.title ? null : "untitled"));
-      li.append(a);
-      if (what) {
-        const span = element("span", null, "advances");
-        span.append(what);
-        li.append(span);
-      }
-      list.append(li);
-    }
-    const chaptersPanel = shows("chapters.json", panel("Chapters", null,
-      chapters.length ? list : element("p", "No chapters yet.", "none")));
+    const list = [["outline", "Outline"], ["world", "World"], ["goal", "Goal and conflict"],
+      ["chapters", "Chapters", chapters.length]];
+    const [tab, name] = list.find(([id]) => id === at[0]) ?? list[0];
+    const head = tabs(list, tab, (id) => href("story", id));
+    const crumbs = tab === "outline" ? [] : [[name, href("story", tab)]];
 
-    const workspace = [outline, world, goal, chaptersPanel];
-    const picked = chapters.find((c) => c.id === item);
-    if (!picked) return { workspace };
+    if (tab === "outline") return { workspace: [head, ...outlineTab(story)], crumbs };
+    if (tab === "world") return { workspace: [head, ...worldTab(story)], crumbs };
+    if (tab === "goal") return { workspace: [head, ...goalTab(story)], crumbs };
+
+    const picked = chapters.find((c) => c.id === at[1]);
+    const workspace = [head, ...chaptersTab(chapters, picked, files, href)];
+    if (!picked) return { workspace, crumbs: [[name]] };
     const inspector = shows("chapters.json", element("div"));
     inspector.append(
       element("h3", picked.title ?? picked.id),
@@ -181,7 +232,7 @@ const story = {
       field("End", text(picked.end), "No end yet."),
       field("Advances", advances(picked, files, href), "Nothing yet."),
     );
-    return { workspace, inspector, crumb: picked.title ?? picked.id };
+    return { workspace, inspector, crumbs: [...crumbs, [picked.title ?? picked.id]] };
   },
 };
 
@@ -190,7 +241,8 @@ const characters = {
   name: "Characters",
   places: ["character"],
   count: (files) => ofPlace(files, "character").length,
-  show({ files, item, href }) {
+  show({ files, at, href }) {
+    const [item] = at;
     const all = ofPlace(files, "character");
     const grid = element("ul", null, "cards");
     for (const [path, file] of all) {
@@ -214,7 +266,7 @@ const characters = {
       field("Name", element("p", character.name)),
       field("Description", line(character.description), "No description yet."),
     );
-    return { workspace, inspector, crumb: character.name };
+    return { workspace, inspector, crumbs: [[character.name]] };
   },
 };
 

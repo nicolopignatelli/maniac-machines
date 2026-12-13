@@ -43,6 +43,17 @@ APP = ROOT.parent / "app" / "src"
 LOCAL_HOSTS = ["127.0.0.1", "localhost"]
 
 
+class AppFiles(StaticFiles):
+    """The app's files, which browsers must check with the server before
+    using a copy they keep ("no-cache", against the ETag): a page that mixed
+    the modules of two versions of the app would break."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 def create_app(home: Path, app_dir: Path = APP) -> Starlette:
     home.mkdir(parents=True, exist_ok=True)
     files = ProjectFiles(home)
@@ -74,7 +85,7 @@ def create_app(home: Path, app_dir: Path = APP) -> Starlette:
     routes: list[BaseRoute] = [
         *projects_routes.routes(files),
         Route("/api/events/{scope:path}", events),
-        Mount("/", StaticFiles(directory=app_dir, html=True)),
+        Mount("/", AppFiles(directory=app_dir, html=True)),
     ]
     return Starlette(routes=routes, lifespan=lifespan,
                      middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=LOCAL_HOSTS)])

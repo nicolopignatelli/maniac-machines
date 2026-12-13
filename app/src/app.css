@@ -533,14 +533,86 @@ footer.status {
   margin-top: 0;
 }
 
-.stages {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 14px 22px;
+/* A domain's tabs, over its workspace */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: -8px;
+  border-bottom: 1px solid var(--line);
 }
 
+.tabs a {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: -1px;
+  padding: 8px 14px;
+  border-bottom: 2px solid transparent;
+  color: #c3c7cf;
+}
+
+.tabs a:hover {
+  color: var(--bright);
+}
+
+.tabs a.on {
+  border-bottom-color: var(--accent);
+  color: var(--bright);
+}
+
+/* The outline: its stages, one under the other */
+
 .stages > .field {
+  display: grid;
+  grid-template-columns: 160px 1fr;
+  gap: 22px;
   margin-top: 0;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.stages > .field:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.stages > .field h4 {
+  margin: 3px 0 0;
+}
+
+.pair + .field {
+  margin-top: 14px;
+}
+
+.rules {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rules li {
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.rules strong {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--bright);
+}
+
+.rules li > p {
+  margin: 0;
+  line-height: 1.5;
+}
+
+.rules .field {
+  margin-top: 12px;
 }
 
 .chapters {

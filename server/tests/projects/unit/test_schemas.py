@@ -58,7 +58,18 @@ class StorySchemaTest(unittest.TestCase):
                 "climax": "She puts the light out.",
                 "denouement": "The rock is quiet again.",
             },
-            "world": {"description": "A rock in the fog.", "image": "pictures/world.png"},
+            "world": {
+                "description": "A rock in the fog.",
+                "image": "pictures/world.png",
+                "type": "Realistic, with one ghost.",
+                "time": "1912, the winter the light was automated.",
+                "society": "The lighthouse board, far away, decides who keeps the light.",
+                "rules": [
+                    {"name": "The light holds the dead", "description": "While it turns, the drowned stay.",
+                     "impact": "Ada can free the crew only by putting it out."},
+                    {"name": "Fog lifts at dawn"},
+                ],
+            },
             "goal": "Leave the rock.",
             "conflict": "The fog, which never lifts.",
         }))
@@ -70,6 +81,9 @@ class StorySchemaTest(unittest.TestCase):
         self.assertEqual(self.problem({"outline": {"epilogue": "x"}}),
                          "story.json: outline must not contain {'epilogue'} properties")
         self.assertIsNotNone(self.problem({"chapters": []}))
+        self.assertIsNotNone(self.problem({"world": {"atmosphere": "Damp."}}))
+        self.assertEqual(self.problem({"world": {"rules": [{"description": "No name."}]}}),
+                         "story.json: world.rules[0] must contain ['name'] properties")
 
     def test_the_worlds_picture_is_a_path_in_the_project(self):
         for path in ("/etc/world.png", "../world.png", "pictures/../../world.png", ""):

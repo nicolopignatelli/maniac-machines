@@ -110,11 +110,15 @@ class StudioServerTest(unittest.TestCase):
         return stream
 
     def get(self, path: str, host: str | None = None) -> tuple[int, bytes]:
+        status, _, body = self.request(path, {"Host": host} if host else {})
+        return status, body
+
+    def request(self, path: str, headers: dict) -> tuple[int, http.client.HTTPMessage, bytes]:
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=WAIT)
         try:
-            conn.request("GET", path, headers={"Host": host} if host else {})
+            conn.request("GET", path, headers=headers)
             response = conn.getresponse()
-            return response.status, response.read()
+            return response.status, response.headers, response.read()
         finally:
             conn.close()
 
@@ -209,6 +213,12 @@ class StudioServerTest(unittest.TestCase):
 
     def test_the_app_is_served(self):
         self.assertEqual(self.get("/"), (200, b"<!DOCTYPE html><title>Studio</title>"))
+
+    def test_browsers_check_the_apps_files_before_using_their_copies(self):
+        status, headers, _ = self.request("/index.html", {})
+        self.assertEqual((status, headers["Cache-Control"]), (200, "no-cache"))
+        status, headers, _ = self.request("/index.html", {"If-None-Match": headers["ETag"]})
+        self.assertEqual((status, headers["Cache-Control"]), (304, "no-cache"))
 
     def test_requests_must_name_this_machine(self):
         self.assertEqual(self.get("/api/projects", host="attacker.example")[0], 400)

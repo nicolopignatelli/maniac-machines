@@ -4,7 +4,8 @@
 //   #/                           the projects (projects.js)
 //   #/projects/ID                one project, its overview (project.js)
 //   #/projects/ID/DOMAIN         one of its domains
-//   #/projects/ID/DOMAIN/ITEM    one thing in a domain, in the inspector
+//   #/projects/ID/DOMAIN/...     where in the domain: a thing picked, in the
+//                                inspector; a tab; a tab, then a thing
 //
 // The fragment keeps the pages the app's own business: the server serves
 // the same index.html whatever the page. Moving within a project keeps
@@ -17,24 +18,24 @@ const view = document.getElementById("view");
 let current = { id: null, page: { leave() {} } };
 
 function address() {
-  const [first, id, domain, item] = location.hash.replace(/^#\/?/, "").split("/").map((part) => {
+  const [first, id, domain, ...at] = location.hash.replace(/^#\/?/, "").split("/").map((part) => {
     try {
       return decodeURIComponent(part);
     } catch {
       return null;   // a malformed address: treated as not there
     }
   });
-  return first === "projects" && id ? { id, domain, item } : { id: null };
+  return first === "projects" && id ? { id, domain, at: at.filter(Boolean) } : { id: null };
 }
 
 function route() {
-  const { id, domain, item } = address();
+  const { id, domain, at } = address();
   if (id && id === current.id) {
-    current.page.go(domain, item);
+    current.page.go(domain, at);
     return;
   }
   current.page.leave();
-  current = { id, page: id ? showProject(view, id, domain, item) : showProjects(view) };
+  current = { id, page: id ? showProject(view, id, domain, at) : showProjects(view) };
 }
 
 window.addEventListener("hashchange", route);

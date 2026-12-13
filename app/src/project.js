@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // One project, kept fresh by the "projects/ID" scope of live updates
 // (server/src/maniac/projects/events.py): the rail of its domains
-// (domains.js), the domain picked in the workspace, the thing picked in the
-// inspector, and in the status line its problems and its last change.
+// (domains.js), the domain picked in the workspace, where in it (a thing
+// picked, in the inspector; a tab), and in the status line its problems and
+// its last change.
 
 import { DOMAINS } from "./domains.js";
 import { ago, crumbs, element, flash, link, page, status } from "./dom.js";
 import { follow } from "./live.js";
 
-export function showProject(view, id, domain, item) {
+export function showProject(view, id, domain, at) {
   const $ = page(view, "project-page");
   const rail = $(".domains");
   const workspace = $(".workspace");
   const inspector = $(".inspector");
   const base = `#/projects/${encodeURIComponent(id)}`;
-  const href = (domain, item) => [base, domain, item].filter(Boolean).map((p, i) => i ? encodeURIComponent(p) : p).join("/");
+  // The address of a domain, and of where in it (parts: a tab, a thing...).
+  const href = (domain, ...parts) => [base, domain, ...parts].filter(Boolean)
+    .map((p, i) => i ? encodeURIComponent(p) : p).join("/");
 
-  let where = { domain, item };
+  let where = { domain, at };
   let project = { id, title: null };
   let files = null;      // path -> {place, data} or {place, problem}, once loaded
   let notice = null;     // why there is nothing to show, if so
@@ -60,7 +63,7 @@ export function showProject(view, id, domain, item) {
       inspector.hidden = true;
       return;
     }
-    const shown = current.show({ project, files, item: where.item, href });
+    const shown = current.show({ project, files, at: where.at ?? [], href });
     const top = [];   // the domain's name (the overview has its own heading), then its problems
     if (current !== DOMAINS[0]) top.push(element("h2", current.name, "domain-header"));
     const problems = problemsIn(current);
@@ -72,8 +75,9 @@ export function showProject(view, id, domain, item) {
     workspace.replaceChildren(...top, ...shown.workspace);
     inspector.replaceChildren(...(shown.inspector ? [shown.inspector] : []));
     inspector.hidden = !shown.inspector;
-    crumbs(["Studio", "#/"], [name, href()], ...(shown.crumb
-      ? [[current.name, href(current.id)], [shown.crumb]]
+    const within = shown.crumbs ?? [];   // where in the domain: [[text, href?], ...]
+    crumbs(["Studio", "#/"], [name, href()], ...(within.length
+      ? [[current.name, href(current.id)], ...within]
       : [[current.name]]));
   }
 
@@ -124,8 +128,8 @@ export function showProject(view, id, domain, item) {
 
   render();
   return {
-    go(domain, item) {
-      where = { domain, item };
+    go(domain, at) {
+      where = { domain, at };
       render();
     },
     leave() {

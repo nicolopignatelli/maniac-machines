@@ -49,6 +49,42 @@
           "description": "A picture of the world: the path of an image file in the project, from the project's folder.",
           "type": "string",
           "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$"
+        },
+        "type": {
+          "description": "What kind of world it is.",
+          "type": "string"
+        },
+        "time": {
+          "description": "When the story takes place.",
+          "type": "string"
+        },
+        "society": {
+          "description": "The world's social, political or ideological backdrop: who holds power, what people believe, what shapes life and conflict there.",
+          "type": "string"
+        },
+        "rules": {
+          "description": "How the world works differently from ours, one rule each.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": {
+                "type": "string"
+              },
+              "impact": {
+                "description": "What the rule means for the story.",
+                "type": "string"
+              }
+            }
+          }
         }
       }
     },

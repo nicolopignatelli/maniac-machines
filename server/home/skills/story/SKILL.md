@@ -58,6 +58,19 @@ of its island. A world can give the game its quest and its shape: a
 four-year journey through a land of the dead gave one game its quest and
 its four acts, one per year.
 
+* Its type is what kind of world it is: realistic, historical,
+  contemporary, science fiction, fantasy, speculative, dystopian, an
+  alternate history, or something else. It isn't the genre, which is the
+  kind of story told in it: a noir can take place in a fantastic world.
+* Its time is when the story takes place: an era, a year, a season, or a
+  time of its own.
+* Its society is what shapes life there: who holds power, what people
+  believe, what they fight over. It often feeds the conflict.
+* Its rules are how it works differently from ours, each with what it
+  means for the story. In a game, rules are a source of puzzles: what the
+  world allows and forbids is part of what the player has to work with. A
+  realistic world may have none, or only one.
+
 ## Goal and conflict
 
 The goal is the protagonists': what they set out to do. The player steers
