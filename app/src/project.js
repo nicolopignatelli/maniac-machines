@@ -1,145 +1,137 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// One project with what is in it, kept fresh by the "projects/ID" scope of
-// live updates (server/src/maniac/projects/events.py): the files of its
-// places, each as its schema has it (server/home/schemas/). Their text is
-// Markdown, rendered by markdown-it (vendored: see ../README.md), with any
-// HTML in it shown as text and only safe links kept.
+// One project, kept fresh by the "projects/ID" scope of live updates
+// (server/src/maniac/projects/events.py): the rail of its domains
+// (domains.js), the domain picked in the workspace, the thing picked in the
+// inspector, and in the status line its problems and its last change.
 
-import { flash, page } from "./dom.js";
+import { DOMAINS } from "./domains.js";
+import { ago, crumbs, element, flash, link, page, status } from "./dom.js";
 import { follow } from "./live.js";
 
-const markdown = await import("./vendor/markdown-it.mjs").then(
-  ({ default: markdownit }) => {
-    const md = markdownit({ linkify: true });
-    // Links out of the Studio open beside it, never in its place.
-    const linkOpen = md.renderer.rules.link_open
-      ?? ((tokens, i, options, env, self) => self.renderToken(tokens, i, options));
-    md.renderer.rules.link_open = (tokens, i, options, env, self) => {
-      if (/^https?:/i.test(tokens[i].attrGet("href") ?? "")) {
-        tokens[i].attrSet("target", "_blank");
-        tokens[i].attrSet("rel", "noopener noreferrer");
-      }
-      return linkOpen(tokens, i, options, env, self);
-    };
-    return md;
-  },
-  (error) => {
-    console.error("markdown-it isn't there: run app/tools/bootstrap", error);
-    return null;
-  },
-);
-
-// Markdown as elements; as plain text if markdown-it isn't there.
-function rendered(text) {
-  const div = document.createElement("div");
-  if (markdown) {
-    div.innerHTML = markdown.render(text);   // safe: markdown-it escapes HTML, drops unsafe links
-  } else {
-    div.className = "plain";
-    div.textContent = text;
-  }
-  return div;
-}
-
-function element(tag, text, className) {
-  const e = document.createElement(tag);
-  if (text !== undefined) e.textContent = text;
-  if (className) e.className = className;
-  return e;
-}
-
-// A part of the project: a heading and what is under it.
-function part(heading, ...content) {
-  const section = element("section");
-  section.append(element("h4", heading), ...content);
-  return section;
-}
-
-// What the project's files hold, part by part, leaving out what isn't there
-// yet: its core and narrative, then its characters.
-function parts(files) {
-  const data = (path) => files[path]?.data ?? {};
-  const core = data("core.json");
-  const narrative = data("narrative.json");
-  const characters = Object.entries(files)
-    .filter(([, file]) => file.place === "character" && file.data)
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([, file]) => file.data);
-  const out = [];
-  if (core.premise) out.push(part("Premise", rendered(core.premise)));
-  if (narrative.world?.description || narrative.world?.image) {
-    const world = [];
-    if (narrative.world.description) world.push(rendered(narrative.world.description));
-    if (narrative.world.image) world.push(element("p", `Picture: ${narrative.world.image}`, "path"));
-    out.push(part("World", ...world));
-  }
-  if (narrative.goal) out.push(part("Goal", rendered(narrative.goal)));
-  if (characters.length) {
-    const ul = element("ul", undefined, "cast");
-    for (const character of characters) {
-      const li = element("li");
-      li.append(element("strong", character.name));
-      if (character.description) li.append(rendered(character.description));
-      ul.append(li);
-    }
-    out.push(part("Characters", ul));
-  }
-  return out;
-}
-
-export function showProject(view, id) {
+export function showProject(view, id, domain, item) {
   const $ = page(view, "project-page");
-  const name = $(".name");
-  const codename = $(".title .codename");
-  const notice = $(".notice");
-  const contents = $(".contents");
-  const problems = $(".problems");
-  const empty = $(".part .empty");
-  let files = {};   // path -> {place, data} or {place, problem}
+  const rail = $(".domains");
+  const workspace = $(".workspace");
+  const inspector = $(".inspector");
+  const base = `#/projects/${encodeURIComponent(id)}`;
+  const href = (domain, item) => [base, domain, item].filter(Boolean).map((p, i) => i ? encodeURIComponent(p) : p).join("/");
 
-  function showName(project) {
-    name.textContent = project.title ?? project.id;
-    codename.textContent = `Codename: ${project.id}`;
-    document.title = `${project.title ?? project.id} · Maniac Machines Studio`;
+  let where = { domain, item };
+  let project = { id, title: null };
+  let files = null;      // path -> {place, data} or {place, problem}, once loaded
+  let notice = null;     // why there is nothing to show, if so
+  let lastChange = null; // {path, removed, time}, since the page opened
+
+  const domainOf = (place) => DOMAINS.find((d) => d.places.includes(place));
+  const problemsIn = (d) => Object.values(files ?? {}).filter((f) => f.problem && d.places.includes(f.place));
+
+  function renderRail(current) {
+    rail.replaceChildren(...DOMAINS.map((d) => {
+      const a = link(href(d.id === "overview" ? null : d.id), element("span", d.name));
+      a.dataset.domain = d.id;
+      if (d === current) a.className = "on";
+      const problems = problemsIn(d).length;
+      if (problems) a.append(element("span", String(problems), "badge broken"));
+      else if (d.count && files) a.append(element("span", String(d.count(files)), "badge"));
+      const li = element("li");
+      li.append(a);
+      return li;
+    }));
   }
 
-  function showFiles() {
-    const shown = parts(files);
-    const wrong = Object.values(files).filter((file) => file.problem).map((file) => element("li", file.problem));
-    empty.hidden = Object.keys(files).length > 0;
-    problems.hidden = wrong.length === 0;
-    problems.replaceChildren(...wrong);
-    contents.hidden = shown.length === 0;
-    contents.replaceChildren(...shown);
+  function renderStatus() {
+    if (!files) return status();
+    const problems = Object.values(files).filter((f) => f.problem).length;
+    const check = element("span", problems ? `● ${problems} ${problems === 1 ? "problem" : "problems"}` : "● no problems",
+      problems ? "check broken" : "check ok");
+    const change = lastChange && element("span",
+      `last change: ${lastChange.path}${lastChange.removed ? " removed" : ""}, ${ago(lastChange.time)}`);
+    status(check, change);
   }
 
-  function showNotice(text) {
-    notice.textContent = text ?? "";
-    notice.hidden = !text;
+  function render() {
+    const current = DOMAINS.find((d) => d.id === where.domain) ?? DOMAINS[0];
+    const name = project.title ?? project.id;
+    renderRail(current);
+    renderStatus();
+    if (notice || !files) {
+      crumbs(["Studio", "#/"], [name]);
+      workspace.replaceChildren(...(notice ? [element("p", notice, "notice")] : []));
+      inspector.hidden = true;
+      return;
+    }
+    const shown = current.show({ project, files, item: where.item, href });
+    const top = [];   // the domain's name and where its files are, then their problems
+    if (current.path) {
+      const header = element("div", null, "domain-header");
+      header.append(element("h2", current.name), element("code", current.path, "path"));
+      top.push(header);
+    }
+    const problems = problemsIn(current);
+    if (problems.length) {
+      const list = element("ul", null, "problems");
+      list.append(...problems.map((f) => element("li", f.problem)));
+      top.push(list);
+    }
+    workspace.replaceChildren(...top, ...shown.workspace);
+    inspector.replaceChildren(...(shown.inspector ? [shown.inspector] : []));
+    inspector.hidden = !shown.inspector;
+    crumbs(["Studio", "#/"], [name, href()], ...(shown.crumb
+      ? [[current.name, href(current.id)], [shown.crumb]]
+      : [[current.name]]));
   }
 
-  return follow(`projects/${encodeURIComponent(id)}`, {
+  // Points out what shows a changed file: where it is on the page, or its
+  // domain in the rail.
+  function pointOut(path, place) {
+    const shown = view.querySelectorAll(`[data-path="${CSS.escape(path)}"]`);
+    if (shown.length) shown.forEach(flash);
+    else {
+      const d = domainOf(place);
+      const a = d && rail.querySelector(`[data-domain="${d.id}"]`);
+      if (a) flash(a);
+    }
+  }
+
+  const ticking = setInterval(renderStatus, 30000);
+  const stop = follow(`projects/${encodeURIComponent(id)}`, {
     project: (data) => {
-      showNotice(null);
-      $(".part").hidden = false;
-      showName(data.project);
+      notice = null;
+      project = data.project;
       files = data.files;
-      showFiles();
+      render();
     },
-    "project.changed": ({ project }) => {
-      showName(project);
-      flash(name);
+    "project.changed": (data) => {
+      project = data.project;
+      render();
     },
     "file.changed": ({ path, file }) => {
+      const place = file?.place ?? files[path]?.place;
       if (file) files[path] = file;
       else delete files[path];
-      showFiles();
-      flash($(".part"));
+      lastChange = { path, removed: !file, time: Date.now() };
+      render();
+      pointOut(path, place);
     },
-    "project.removed": () => showNotice("This project's folder is gone from the Studio's home."),
+    "project.removed": () => {
+      notice = "This project's folder is gone from the Studio's home.";
+      render();
+    },
   }, () => {
-    name.textContent = id;
-    $(".part").hidden = true;
-    showNotice("There is no such project.");
+    notice = "There is no such project.";
+    render();
   });
+
+  render();
+  return {
+    go(domain, item) {
+      where = { domain, item };
+      render();
+    },
+    leave() {
+      clearInterval(ticking);
+      stop();
+      status();
+    },
+  };
 }

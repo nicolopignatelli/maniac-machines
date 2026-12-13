@@ -24,11 +24,21 @@ class CoreSchemaTest(unittest.TestCase):
 
     def test_a_whole_core_and_an_empty_one_are_fine(self):
         self.assertIsNone(self.problem({}))
-        self.assertIsNone(self.problem({"title": "The Lost Lighthouse", "premise": "Film noir in a *lighthouse*."}))
+        self.assertIsNone(self.problem({
+            "title": "The Lost Lighthouse",
+            "premise": "Film noir in a *lighthouse*.",
+            "cover": "art/cover.png",
+        }))
 
     def test_what_isnt_in_the_schema_is_refused(self):
         self.assertEqual(self.problem({"tone": "grim"}), "core.json must not contain {'tone'} properties")
         self.assertIsNotNone(self.problem({"title": ""}))
+
+    def test_the_cover_is_a_path_in_the_project(self):
+        for path in ("/etc/cover.png", "../cover.png", "art/../../cover.png", ""):
+            self.assertIsNotNone(self.problem({"cover": path}), path)
+        for path in ("cover.png", "art/cover.png", "art/..cover.png"):
+            self.assertIsNone(self.problem({"cover": path}), path)
 
 
 class NarrativeSchemaTest(unittest.TestCase):

@@ -14,6 +14,11 @@
     "premise": {
       "description": "The game in a line or two.",
       "type": "string"
+    },
+    "cover": {
+      "description": "The game's cover art: the path of an image file in the project, from the project's folder.",
+      "type": "string",
+      "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$"
     }
   }
 }

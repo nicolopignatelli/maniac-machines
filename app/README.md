@@ -4,8 +4,8 @@ The Studio's GUI: where you see the game in progress, play it, and give
 feedback that the agent picks up. The agent itself is whichever coding agent
 you use; the app doesn't embed one.
 
-**Just begun.** For now it lists your projects and shows each one's
-concept, fresh while the agent works.
+**Just begun.** For now it lists your projects and shows what each one
+holds, domain by domain, fresh while the agent works.
 
 It is a web page, served by the Studio's server. Plain HTML, CSS and
 JavaScript modules in `src/`, with no build step. To run it:

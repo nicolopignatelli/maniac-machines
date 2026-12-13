@@ -13,9 +13,9 @@ think of it.
 > described in Python, with art, walkboxes, fonts, sound and music generated
 > from code, compiled to SCUMM v6, played and verified headless through our
 > own ScummVM. The Studio's home, server and app have just begun: an agent
-> starts a game with the user, guided by the Studio's skill, writes its
-> concept, checks it with the Studio's command line, and the app shows it,
-> live.
+> starts a game with the user, guided by the Studio's skills, writes it
+> into the project's places, checks it with the Studio's command line, and
+> the app shows it, live.
 
 ## The pieces
 

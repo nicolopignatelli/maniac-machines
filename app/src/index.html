@@ -10,30 +10,32 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header>
-    <h1><a href="#/">Maniac Machines Studio</a></h1>
-    <p id="status" data-state="connecting">Connecting…</p>
+  <!-- The frame, the same on every page: the bar, the page, the status line. -->
+  <header class="bar">
+    <a class="logo" href="#/">Maniac Machines</a>
+    <nav class="crumbs" aria-label="Where you are"></nav>
+    <p id="connection" role="status" hidden></p>
   </header>
   <main id="view"></main>
+  <footer class="status"></footer>
 
   <template id="projects-page">
-    <h2>Projects</h2>
-    <ul class="projects"></ul>
-    <p class="empty" hidden>No projects yet. Ask your agent to create one.</p>
+    <section class="studio">
+      <h2>Projects</h2>
+      <ul class="projects"></ul>
+      <p class="empty" hidden>No projects yet. Ask your agent to create one.</p>
+    </section>
   </template>
 
   <template id="project-page">
-    <nav><a href="#/">← Projects</a></nav>
-    <div class="title">
-      <h2 class="name"></h2>
-      <p class="codename"></p>
+    <div class="project">
+      <nav class="rail" aria-label="The project's domains">
+        <h2>Project</h2>
+        <ul class="domains"></ul>
+      </nav>
+      <section class="workspace"></section>
+      <aside class="inspector" hidden></aside>
     </div>
-    <p class="notice" hidden></p>
-    <section class="part" hidden>
-      <ul class="problems" hidden></ul>
-      <article class="contents" hidden></article>
-      <p class="empty" hidden>Nothing here yet. Ask your agent to start the game with you.</p>
-    </section>
   </template>
 </body>
 </html>
