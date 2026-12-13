@@ -92,6 +92,20 @@ function changed(before, after, labels) {
   return parts.length ? parts.join(" · ") : null;
 }
 
+// The characters' roles, in the order they are shown (character.schema.json),
+// and the characters by role, then by name: protagonists first, then major
+// characters, then minor ones, then those without a role yet.
+const ROLES = { protagonist: "Protagonists", major: "Major characters", minor: "Minor characters" };
+const ROLE_NAMES = { protagonist: "Protagonist", major: "Major", minor: "Minor" };
+
+function byRole(characters) {
+  const rank = (file) => {
+    const i = Object.keys(ROLES).indexOf(file.data.role);
+    return i < 0 ? Object.keys(ROLES).length : i;
+  };
+  return [...characters].sort(([a, x], [b, y]) => rank(x) - rank(y) || a.localeCompare(b));
+}
+
 // The characters' ids are their files' names: characters/ID.json.
 function characterId(path) {
   return path.replace(/^characters\//, "").replace(/\.json$/, "");
@@ -104,7 +118,7 @@ const overview = {
   show({ project, files, href }) {
     const core = data(files, "core.json");
     const story = data(files, "story.json");
-    const characters = ofPlace(files, "character");
+    const characters = byRole(ofPlace(files, "character"));
 
     const hero = shows("core.json", element("section", null, "hero"));
     const about = element("div", null, "about");
@@ -337,7 +351,8 @@ function characterScreen([path, { data: character }], files, href) {
   });
   const beside = element("div", null, "beside");
   const about = element("div");
-  about.append(field("Description", line(character.description), "No description yet."),
+  about.append(field("Role", character.role ? element("p", ROLE_NAMES[character.role]) : null, "No role yet."),
+    field("Description", line(character.description), "No description yet."),
     field("Character arc", arcs.children.length ? arcs : null, "No chapter advances their arc yet."));
   beside.append(about, picture(null, "No portrait yet"));
   return { workspace: [screenHead("Character", character.name), shows(path, panel(null, null, beside))],
@@ -351,23 +366,30 @@ const characters = {
   count: (files) => ofPlace(files, "character").length,
   show({ files, at, href }) {
     const [item] = at;
-    const all = ofPlace(files, "character");
-    const grid = element("ul", null, "cards");
-    for (const [path, file] of all) {
-      const id = characterId(path);
-      const li = shows(path, element("li", null, "card"));
-      const body = element("div", null, "card-text");
-      body.append(element("strong", file.data.name));
-      const description = line(file.data.description);
-      if (description) body.append(description);
-      li.append(link(href("characters", id), element("i", null, "portrait"), body));
-      grid.append(li);
-    }
-    const list = all.length ? grid : element("p", "No characters yet.", "none");
-    if (!item) return { workspace: [list] };
+    const all = byRole(ofPlace(files, "character"));
+    // One group per role, in order, each a grid of cards; those without a role yet last.
+    const groups = [...Object.entries(ROLES), [undefined, "No role yet"]].map(([role, name]) => {
+      const members = all.filter(([, file]) => file.data.role === role);
+      if (!members.length) return null;
+      const grid = element("ul", null, "cards");
+      for (const [path, file] of members) {
+        const li = shows(path, element("li", null, "card"));
+        const body = element("div", null, "card-text");
+        body.append(element("strong", file.data.name));
+        const description = line(file.data.description);
+        if (description) body.append(description);
+        li.append(link(href("characters", characterId(path)), element("i", null, "portrait"), body));
+        grid.append(li);
+      }
+      const group = element("section", null, "group");
+      group.append(element("h3", name), grid);
+      return group;
+    }).filter(Boolean);
+    const list = all.length ? groups : [element("p", "No characters yet.", "none")];
+    if (!item) return { workspace: list };
 
     const found = all.find(([path]) => characterId(path) === item);
-    if (!found) return { workspace: [element("p", `There is no character ${item}.`, "notice"), list] };
+    if (!found) return { workspace: [element("p", `There is no character ${item}.`, "notice"), ...list] };
     return characterScreen(found, files, href);
   },
   changes({ path, before, after, href }) {
@@ -376,7 +398,7 @@ const characters = {
     const entry = { subject: name, section: "Character" };
     if (!before) return [{ ...entry, detail: "added", href: href("characters", id) }];
     if (!after) return [{ ...entry, detail: "removed", href: href("characters") }];
-    const detail = changed(before, after, { name: "name", description: "description" });
+    const detail = changed(before, after, { name: "name", description: "description", role: "role" });
     return detail ? [{ ...entry, detail, href: href("characters", id) }] : [];
   },
 };

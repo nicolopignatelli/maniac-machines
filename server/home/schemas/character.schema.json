@@ -15,9 +15,17 @@
       "minLength": 1
     },
     "description": {
-      "description": "The character in one line.",
+      "description": "The character in one line: who they are, not what happens to them in the story (that is the chapters').",
       "type": "string",
       "pattern": "^[^\\n]*$"
+    },
+    "role": {
+      "description": "How much the character matters to the story: a protagonist, whom the player steers and whose goal they take on; a major character, one the story can't do without; or a minor one. Until it is decided, there is none.",
+      "enum": [
+        "protagonist",
+        "major",
+        "minor"
+      ]
     }
   }
 }

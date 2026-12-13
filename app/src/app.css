@@ -29,9 +29,9 @@
                inside a container: 11px, bold, uppercase, spaced, muted
      label     a field's name, only inside a container: 10px, bold,
                uppercase, spaced, faint
-     title     a container's or a thing's name (a panel, a card, a
-               screen's thing): bright, from 13px (a panel) to 24px (the
-               thing a screen is about)
+     title     a container's, a group's or a thing's name (a panel, a
+               group of cards, a card, a screen's thing): bright, from 13px
+               (a panel, a group) to 24px (the thing a screen is about)
      body      what a field says: 14px, ink, 1.5 line height
      item      a list's entry: its name 13px, bold, ink; its meta (where,
                when, what changed) 11-12px, never uppercase
@@ -127,7 +127,8 @@ code,
   color: var(--faint);
 }
 
-.panel h3 {
+.panel h3,
+.group h3 {
   font-size: 13px;
   font-weight: 600;
   color: var(--bright);
@@ -679,7 +680,11 @@ footer.status {
   color: var(--bright);
 }
 
-/* Characters */
+/* Characters, in groups by role */
+
+.group h3 {
+  margin-bottom: 12px;
+}
 
 .cards {
   display: grid;

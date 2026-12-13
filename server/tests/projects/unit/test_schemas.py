@@ -137,6 +137,12 @@ class CharacterSchemaTest(unittest.TestCase):
         self.assertEqual(self.problem({"name": ""}),
                          "characters/ada.json: name must be longer than or equal to 1 characters")
 
+    def test_a_character_may_have_a_role(self):
+        for role in ("protagonist", "major", "minor"):
+            self.assertIsNone(self.problem({"name": "Ada", "role": role}), role)
+        for role in ("supporting", "", None, True):
+            self.assertIsNotNone(self.problem({"name": "Ada", "role": role}), role)
+
     def test_the_description_is_one_line(self):
         self.assertIsNotNone(self.problem({"name": "Ada", "description": "The cook.\nWho visits by boat."}))
 

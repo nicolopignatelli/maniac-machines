@@ -30,6 +30,17 @@ from its story, asked what each playable character really wanted, and gave
 each a different motive leading to the same place. One game's design
 document gave each character a single line.
 
+A character's description says who they are: what they do, what they
+want, what they are like. It doesn't tell what happens to them in the
+story: that belongs to the chapters, and a description that retells it
+goes stale as soon as the story changes.
+
+Each character has a role: a protagonist, a major character or a minor
+one. A major character is one the story can't do without: take them out,
+and the plot has to change. A minor one fills the world and serves a
+moment of it. Roles can change as the story grows: a minor character who
+keeps coming back may have become a major one.
+
 ## In the Studio
 
 * Each character is a file of the project's (see the schema). The goal the
