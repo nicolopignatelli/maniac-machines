@@ -7,17 +7,49 @@
   --display: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
-/* The tool: a dense, dark workbench that keeps out of the work's way. */
+/* The tool: a dense, dark workbench that keeps out of the work's way.
+
+   Its design language: each treatment has one role, and each role one
+   treatment, so that what a thing looks like says what it is.
+
+   Surfaces, from the deepest: the canvas, under the work; the panel, the
+   tools beside it (the rail, the inspector) and, sunk into the rail, the
+   well (the feed); the bar, the frame; the card, a thing shown; the raised,
+   a thing hovered or picked.
+
+   Lines: a line edges a region or a container (the frame, the rail, a
+   panel, a card, a tab bar); a hairline divides the items of a list, inset
+   by their padding. A region's edge is never a hairline, an item's divider
+   never a line.
+
+   Type, one role each:
+     heading   a region's name (Projects, Project, Feed, the domain), never
+               inside a container: 11px, bold, uppercase, spaced, muted
+     label     a field's name, only inside a container: 10px, bold,
+               uppercase, spaced, faint
+     title     a container's or a thing's name (a panel, a project, a
+               character, the inspector's): bright, from 13px (a panel)
+               to 16px (the inspector)
+     body      what a field says: 14px, ink, 1.5 line height
+     item      a list's entry: its name 13px, bold, ink; its meta (where,
+               when, what changed) 11-12px, never uppercase
+     meta      counts, times, placeholders: 12px, faint
+
+   Space: multiples of 4 (4, 8, 12, 16, 24). */
 :root {
   color-scheme: dark;
   --canvas: #16181d;
+  --well: #15171b;
   --panel: #1a1c22;
   --bar: #1e2128;
   --card: #1f2229;
   --raised: #2a2e37;
   --line: #2c3039;
+  --line-strong: #4a4f5a;
+  --hairline: #23262d;
   --ink: #d4d7de;
   --bright: #eceef2;
+  --soft: #c3c7cf;
   --muted: #8b909a;
   --faint: #6b707a;
   --ok: #8fd19e;
@@ -73,13 +105,39 @@ code,
   to { background-color: transparent; }
 }
 
+/* Type roles */
+
+.studio h2,
+.rail h2,
+.domain-header {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.field h4 {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 1.2px;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.panel h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bright);
+}
+
 /* The frame */
 
 .bar {
   display: flex;
   align-items: center;
-  gap: 18px;
-  padding: 0 14px;
+  gap: 16px;
+  padding: 0 16px;
   background: var(--bar);
   border-bottom: 1px solid var(--line);
 }
@@ -102,7 +160,7 @@ code,
 .crumbs > * + *::before {
   content: "/";
   margin-right: 8px;
-  color: #555a64;
+  color: var(--faint);
 }
 
 .crumbs > :last-child {
@@ -116,7 +174,7 @@ code,
 
 #connection {
   margin: 0 0 0 auto;
-  padding: 2px 8px;
+  padding: 4px 8px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--broken) 18%, transparent);
   color: var(--broken);
@@ -131,8 +189,8 @@ main {
 footer.status {
   display: flex;
   align-items: center;
-  gap: 20px;
-  padding: 0 14px;
+  gap: 24px;
+  padding: 0 16px;
   background: var(--bar);
   border-top: 1px solid var(--line);
   font-size: 12px;
@@ -147,29 +205,17 @@ footer.status {
 .studio {
   height: 100%;
   overflow: auto;
-  padding: 22px 26px;
-}
-
-.studio h2,
-.rail h2,
-.domain-header,
-.panel h3,
-.field h4 {
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 1.4px;
-  text-transform: uppercase;
-  color: var(--faint);
+  padding: 24px;
 }
 
 .studio h2 {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
 }
 
 .projects {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-  gap: 14px;
+  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -178,7 +224,8 @@ footer.status {
 .projects a {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  height: 100%;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -209,26 +256,33 @@ footer.status {
 }
 
 .rail {
-  padding: 12px 0;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   background: var(--panel);
   border-right: 1px solid var(--line);
 }
 
 .rail h2 {
-  padding: 8px 16px 6px;
+  padding: 16px 16px 8px;
+}
+
+/* The rail, the workspace and the inspector start their content on one line. */
+.rail nav h2 {
+  padding-top: 24px;
 }
 
 .domains {
   margin: 0;
-  padding: 0;
+  padding: 0 0 16px;
   list-style: none;
 }
 
 .domains a {
   display: flex;
   justify-content: space-between;
-  padding: 7px 16px;
-  color: #c3c7cf;
+  padding: 8px 16px;
+  color: var(--soft);
 }
 
 .domains a:hover {
@@ -250,32 +304,108 @@ footer.status {
   color: var(--broken);
 }
 
+/* The feed: what changed, newest first, in a well at the rail's foot */
+
+.feed {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 40%;
+  margin-top: auto;
+  background: var(--well);
+  border-top: 1px solid var(--line);
+}
+
+.feed .none {
+  margin: 0;
+  padding: 0 16px 16px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.entries {
+  flex: 1;
+  margin: 0;
+  padding: 0 0 8px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.entries li + li a {
+  border-top: 1px solid var(--hairline);
+}
+
+.entries a {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 8px;
+  row-gap: 2px;
+  margin: 0 16px;
+  padding: 8px 0;
+  line-height: 1.35;
+}
+
+.entries li:hover {
+  background: var(--raised);
+}
+
+.entries strong,
+.entries .detail {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.entries strong {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.entries time {
+  font-size: 11px;
+  color: var(--faint);
+}
+
+.entries .detail {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.entries small {
+  font-size: 11px;
+  color: var(--faint);
+}
+
+/* The workspace and the inspector */
+
 .workspace {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
   min-width: 0;
   overflow: auto;
-  padding: 22px 26px;
+  padding: 24px;
 }
 
 .inspector {
   width: 300px;
   overflow: auto;
-  padding: 18px;
+  padding: 24px 16px;
   background: var(--panel);
   border-left: 1px solid var(--line);
 }
 
 .inspector h3 {
-  margin-bottom: 18px;
+  margin-bottom: 16px;
   font-size: 16px;
   color: var(--bright);
 }
 
 .problems {
   margin: 0;
-  padding: 10px 14px;
+  padding: 12px 16px;
   list-style: none;
   border: 1px solid color-mix(in srgb, var(--broken) 40%, transparent);
   border-radius: 6px;
@@ -286,7 +416,35 @@ footer.status {
   margin: 0;
 }
 
-/* What the domains show */
+/* A domain's tabs, under its heading */
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  margin-top: -12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs a {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  margin-bottom: -1px;
+  padding: 8px 12px;
+  border-bottom: 2px solid transparent;
+  color: var(--soft);
+}
+
+.tabs a:hover {
+  color: var(--bright);
+}
+
+.tabs a.on {
+  border-bottom-color: var(--accent);
+  color: var(--bright);
+}
+
+/* What the domains show: panels of fields, cards */
 
 .panel,
 .hero,
@@ -297,28 +455,30 @@ footer.status {
 }
 
 .panel {
-  padding: 14px 16px;
+  padding: 16px;
 }
 
 .panel h3 {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 
 .panel h3 a {
   font-size: 12px;
-  letter-spacing: 0;
-  text-transform: none;
+  font-weight: 400;
   color: var(--accent);
 }
 
-.field + .field {
-  margin-top: 14px;
+.field + .field,
+.pair + .field,
+.field + .pair,
+.beside + .field {
+  margin-top: 16px;
 }
 
 .field h4 {
-  margin-bottom: 5px;
+  margin-bottom: 4px;
 }
 
 .text,
@@ -338,7 +498,9 @@ footer.status {
   margin-bottom: 0;
 }
 
-.text a {
+.text a,
+.advances a,
+.inspector .field a {
   color: var(--accent);
 }
 
@@ -349,14 +511,14 @@ footer.status {
 
 .text pre {
   overflow-x: auto;
-  padding: 10px;
+  padding: 12px;
   border-radius: 4px;
   background: var(--canvas);
 }
 
 .text blockquote {
   margin-left: 0;
-  padding-left: 14px;
+  padding-left: 12px;
   border-left: 3px solid var(--line);
   color: var(--muted);
 }
@@ -364,6 +526,23 @@ footer.status {
 .text.plain {
   white-space: pre-wrap;
   font-family: var(--mono);
+}
+
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+}
+
+.pair > .field {
+  margin-top: 0;
+}
+
+.beside {
+  display: grid;
+  grid-template-columns: 1fr minmax(220px, 320px);
+  gap: 24px;
+  align-items: start;
 }
 
 .picture,
@@ -384,7 +563,7 @@ footer.status {
 
 .picture.missing span {
   font-size: 12px;
-  color: #555a64;
+  color: var(--faint);
 }
 
 .portrait {
@@ -397,7 +576,7 @@ footer.status {
 .hero {
   display: grid;
   grid-template-columns: minmax(220px, 300px) 1fr;
-  gap: 22px;
+  gap: 24px;
   overflow: hidden;
 }
 
@@ -406,18 +585,18 @@ footer.status {
 }
 
 .hero .about {
-  padding: 18px 20px 18px 0;
+  padding: 16px 24px 16px 0;
 }
 
 .hero .title {
-  margin-bottom: 14px;
+  margin-bottom: 16px;
   font-family: var(--display);
   font-size: 26px;
   color: var(--bright);
 }
 
 .hero .title small {
-  margin-left: 10px;
+  margin-left: 12px;
   font-family: system-ui, sans-serif;
   font-size: 12px;
   font-weight: 400;
@@ -427,14 +606,14 @@ footer.status {
 .glimpses {
   display: grid;
   grid-template-columns: 1fr minmax(260px, 340px);
-  gap: 22px;
+  gap: 24px;
   align-items: start;
 }
 
 .column {
   display: flex;
   flex-direction: column;
-  gap: 22px;
+  gap: 24px;
 }
 
 .cast {
@@ -458,8 +637,8 @@ footer.status {
 }
 
 .cast .portrait {
-  height: 74px;
-  margin-bottom: 6px;
+  height: 72px;
+  margin-bottom: 8px;
 }
 
 .cast a:hover span {
@@ -471,7 +650,7 @@ footer.status {
 .cards {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 14px;
+  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -482,7 +661,7 @@ footer.status {
 }
 
 .card:hover {
-  border-color: #4a4f5a;
+  border-color: var(--line-strong);
 }
 
 .card.selected {
@@ -495,7 +674,7 @@ footer.status {
 }
 
 .card-text {
-  padding: 10px 12px;
+  padding: 12px;
 }
 
 .card strong {
@@ -506,70 +685,18 @@ footer.status {
 .card p {
   margin: 4px 0 0;
   line-height: 1.35;
-  color: #9aa0aa;
+  color: var(--muted);
 }
 
 /* Story */
 
-.beside {
-  display: grid;
-  grid-template-columns: 1fr minmax(220px, 320px);
-  gap: 22px;
-  align-items: start;
-}
-
-.pair {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 22px;
-  margin-top: 14px;
-}
-
-.pair > .field {
-  margin-top: 0;
-}
-
-.panel h3 + .pair {
-  margin-top: 0;
-}
-
-/* A domain's tabs, over its workspace */
-
-.tabs {
-  display: flex;
-  gap: 4px;
-  margin-top: -8px;
-  border-bottom: 1px solid var(--line);
-}
-
-.tabs a {
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-  margin-bottom: -1px;
-  padding: 8px 14px;
-  border-bottom: 2px solid transparent;
-  color: #c3c7cf;
-}
-
-.tabs a:hover {
-  color: var(--bright);
-}
-
-.tabs a.on {
-  border-bottom-color: var(--accent);
-  color: var(--bright);
-}
-
-/* The outline: its stages, one under the other */
-
 .stages > .field {
   display: grid;
   grid-template-columns: 160px 1fr;
-  gap: 22px;
+  gap: 24px;
   margin-top: 0;
   padding: 12px 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--hairline);
 }
 
 .stages > .field:first-child {
@@ -577,32 +704,32 @@ footer.status {
   padding-top: 0;
 }
 
-.stages > .field h4 {
-  margin: 3px 0 0;
+.stages > .field:last-child {
+  padding-bottom: 0;
 }
 
-.pair + .field {
-  margin-top: 14px;
+.stages > .field h4 {
+  margin: 4px 0 0;
 }
 
 .rules {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 14px;
+  gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .rules li {
-  padding: 12px 14px;
+  padding: 12px 16px;
   border: 1px solid var(--line);
   border-radius: 4px;
 }
 
 .rules strong {
   display: block;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   color: var(--bright);
 }
 
@@ -626,7 +753,7 @@ footer.status {
   display: flex;
   align-items: baseline;
   gap: 12px;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid transparent;
   border-radius: 4px;
   counter-increment: chapter;
@@ -640,7 +767,7 @@ footer.status {
 }
 
 .chapters li + li {
-  margin-top: 2px;
+  margin-top: 4px;
 }
 
 .chapters li:hover {
@@ -665,9 +792,4 @@ footer.status {
   margin-left: auto;
   font-size: 12px;
   color: var(--muted);
-}
-
-.advances a,
-.inspector .field a {
-  color: var(--accent);
 }

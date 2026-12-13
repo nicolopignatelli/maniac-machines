@@ -3,12 +3,19 @@
 // places (server/home/schemas/) in the workspace, and the thing picked in
 // it, if any, in the inspector.
 //
-// A domain is {id, name, places, count?(files), show(context)}, where the
-// context is {project, files, at, href(domain, ...parts)}, `at` being where
-// in the domain the address points (its parts after the domain's: a thing,
-// a tab...), and show returns {workspace: [elements], inspector?: element,
-// crumbs?: [[text, href?], ...]}, the crumbs after the domain's. Elements
-// showing a file carry its path in data-path, so a change can point them out.
+// A domain is {id, name, places, count?(files), show(context), changes?(change)},
+// where the context is {project, files, at, href(domain, ...parts)}, `at`
+// being where in the domain the address points (its parts after the
+// domain's: a thing, a tab...), and show returns {workspace: [elements],
+// inspector?: element, crumbs?: [[text, href?], ...]}, the crumbs after the
+// domain's. Elements showing a file carry its path in data-path, so a change
+// can point them out.
+//
+// A change is {path, before, after, files, href}: a file's content before and
+// after (undefined when it isn't there), and changes returns what the feed
+// says of it: [{subject, section, detail?, href}], one entry per thing that
+// changed: the thing (a character's name, a tab) and where it is (Character,
+// Story).
 
 import { element, link } from "./dom.js";
 import { rendered, renderedLine } from "./markdown.js";
@@ -49,8 +56,8 @@ function line(markdown) {
   return p;
 }
 
-// A panel of the workspace, with its heading, if it needs one (a tab names
-// its own), and a link to where it comes from in full.
+// A panel of the workspace, with its heading and a link to where it comes
+// from in full. A tab holds one panel, without a heading: the tab names it.
 function panel(heading, more, ...content) {
   const section = element("section", null, "panel");
   if (heading) {
@@ -68,6 +75,21 @@ function picture(path, none) {
   const figure = element("figure", null, path ? "picture" : "picture missing");
   figure.append(path ? element("code", path) : element("span", none));
   return figure;
+}
+
+// What changed between two versions of an object, field by field, named by
+// `labels` (fields without a label are left out): "added exposition, climax ·
+// changed goal · removed time", or null if none of them changed.
+function changed(before, after, labels) {
+  const verbs = { added: [], changed: [], removed: [] };
+  for (const [key, label] of Object.entries(labels)) {
+    const [a, b] = [before?.[key], after?.[key]];
+    if (JSON.stringify(a) === JSON.stringify(b)) continue;
+    verbs[a === undefined ? "added" : b === undefined ? "removed" : "changed"].push(label);
+  }
+  const parts = Object.entries(verbs).filter(([, labels]) => labels.length)
+    .map(([verb, labels]) => `${verb} ${labels.join(", ")}`);
+  return parts.length ? parts.join(" · ") : null;
 }
 
 // The characters' ids are their files' names: characters/ID.json.
@@ -93,9 +115,9 @@ const overview = {
     about.append(title, field("Premise", text(core.premise), "No premise yet."), feel);
     hero.append(picture(core.cover, "No cover yet"), about);
 
-    const world = shows("story.json", panel("World", link(href("story", "world"), "World →"),
+    const world = shows("story.json", panel("World", link(href("story", "world"), "Story →"),
       text(story.world?.description) ?? element("p", "No world yet.", "none")));
-    const goal = shows("story.json", panel("Goal", null,
+    const goal = shows("story.json", panel("Goal", link(href("story", "goal"), "Story →"),
       text(story.goal) ?? element("p", "No goal yet.", "none")));
     const cast = element("ul", null, "cast");
     for (const [path, file] of characters) {
@@ -111,6 +133,11 @@ const overview = {
     const glimpses = element("div", null, "glimpses");
     glimpses.append(column, castPanel);
     return { workspace: [hero, glimpses] };
+  },
+  changes({ before, after, href }) {
+    const detail = changed(before, after,
+      { title: "title", premise: "premise", genre: "genre", tone: "tone", cover: "cover" });
+    return detail ? [{ subject: "Core", section: "Overview", detail, href: href() }] : [];
   },
 };
 
@@ -170,10 +197,8 @@ function worldTab(story) {
       field("Impact", text(rule.impact), "No impact yet."));
     rules.append(li);
   }
-  return [
-    shows("story.json", panel(null, null, beside)),
-    shows("story.json", panel("Rules", null, rules.children.length ? rules : element("p", "No rules yet.", "none"))),
-  ];
+  return [shows("story.json", panel(null, null, beside,
+    field("Rules", rules.children.length ? rules : null, "No rules yet.")))];
 }
 
 function goalTab(story) {
@@ -234,7 +259,39 @@ const story = {
     );
     return { workspace, inspector, crumbs: [...crumbs, [picked.title ?? picked.id]] };
   },
+  changes({ path, before, after, href }) {
+    if (path === "chapters.json") return chapterChanges(before, after, href);
+    const stages = Object.fromEntries(Object.entries(STAGES).map(([key, label]) => [key, label.toLowerCase()]));
+    return [
+      ["Outline", "outline", changed(before?.outline, after?.outline, stages)],
+      ["World", "world", changed(before?.world, after?.world, { description: "description", image: "picture",
+        type: "type", time: "time", society: "society", rules: "rules" })],
+      ["Goal and conflict", "goal", changed(before, after, { goal: "goal", conflict: "conflict" })],
+    ].filter(([, , detail]) => detail).map(([tab, id, detail]) => ({ subject: tab, section: "Story", detail, href: href("story", id) }));
+  },
 };
+
+// The chapters' changes: one entry per chapter added, removed or changed
+// (which of its fields), by id, and one if those that stayed changed order.
+function chapterChanges(before, after, href) {
+  const list = (chapters) => (Array.isArray(chapters) ? chapters : []);
+  const old = new Map(list(before).map((c) => [c.id, c]));
+  const now = new Map(list(after).map((c) => [c.id, c]));
+  const name = (c) => ({ subject: c.title ?? c.id, section: "Chapter" });
+  const entries = [];
+  for (const [id, chapter] of now) {
+    const at = href("story", "chapters", id);
+    const detail = old.has(id) ? changed(old.get(id), chapter,
+      { title: "title", start: "start", goal: "goal", end: "end", advances: "what it advances" }) : "added";
+    if (detail) entries.push({ ...name(chapter), detail, href: at });
+  }
+  for (const [id, chapter] of old) {
+    if (!now.has(id)) entries.push({ ...name(chapter), detail: "removed", href: href("story", "chapters") });
+  }
+  const stayed = (chapters) => [...chapters.keys()].filter((id) => old.has(id) && now.has(id)).join("/");
+  if (stayed(old) !== stayed(now)) entries.push({ subject: "Chapters", section: "Story", detail: "reordered", href: href("story", "chapters") });
+  return entries;
+}
 
 const characters = {
   id: "characters",
@@ -267,6 +324,15 @@ const characters = {
       field("Description", line(character.description), "No description yet."),
     );
     return { workspace, inspector, crumbs: [[character.name]] };
+  },
+  changes({ path, before, after, href }) {
+    const id = characterId(path);
+    const name = (after ?? before)?.name ?? id;
+    const entry = { subject: name, section: "Character" };
+    if (!before) return [{ ...entry, detail: "added", href: href("characters", id) }];
+    if (!after) return [{ ...entry, detail: "removed", href: href("characters") }];
+    const detail = changed(before, after, { name: "name", description: "description" });
+    return detail ? [{ ...entry, detail, href: href("characters", id) }] : [];
   },
 };
 

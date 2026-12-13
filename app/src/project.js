@@ -2,8 +2,8 @@
 // One project, kept fresh by the "projects/ID" scope of live updates
 // (server/src/maniac/projects/events.py): the rail of its domains
 // (domains.js), the domain picked in the workspace, where in it (a thing
-// picked, in the inspector; a tab), and in the status line its problems and
-// its last change.
+// picked, in the inspector; a tab), the feed of what changed since the page
+// opened, under the rail, and in the status line its problems.
 
 import { DOMAINS } from "./domains.js";
 import { ago, crumbs, element, flash, link, page, status } from "./dom.js";
@@ -12,6 +12,8 @@ import { follow } from "./live.js";
 export function showProject(view, id, domain, at) {
   const $ = page(view, "project-page");
   const rail = $(".domains");
+  const feed = $(".feed .entries");
+  const feedEmpty = $(".feed .none");
   const workspace = $(".workspace");
   const inspector = $(".inspector");
   const base = `#/projects/${encodeURIComponent(id)}`;
@@ -23,7 +25,7 @@ export function showProject(view, id, domain, at) {
   let project = { id, title: null };
   let files = null;      // path -> {place, data} or {place, problem}, once loaded
   let notice = null;     // why there is nothing to show, if so
-  let lastChange = null; // {what, removed, time}, since the page opened
+  let entries = [];      // the feed, newest first: {subject, section, detail?, href, time, fresh}
 
   const domainOf = (place) => DOMAINS.find((d) => d.places.includes(place));
   const problemsIn = (d) => Object.values(files ?? {}).filter((f) => f.problem && d.places.includes(f.place));
@@ -45,11 +47,39 @@ export function showProject(view, id, domain, at) {
   function renderStatus() {
     if (!files) return status();
     const problems = Object.values(files).filter((f) => f.problem).length;
-    const check = element("span", problems ? `● ${problems} ${problems === 1 ? "problem" : "problems"}` : "● no problems",
-      problems ? "check broken" : "check ok");
-    const change = lastChange && element("span",
-      `last change: ${lastChange.what}${lastChange.removed ? " removed" : ""}, ${ago(lastChange.time)}`);
-    status(check, change);
+    status(element("span", problems ? `● ${problems} ${problems === 1 ? "problem" : "problems"}` : "● no problems",
+      problems ? "check broken" : "check ok"));
+  }
+
+  function renderFeed() {
+    feedEmpty.hidden = entries.length > 0;
+    feed.replaceChildren(...entries.map((entry) => {
+      const li = element("li");
+      const a = link(entry.href, element("strong", entry.subject), element("time", ago(entry.time)));
+      a.title = `${entry.section} · ${entry.subject}${entry.detail ? `: ${entry.detail}` : ""}`;   // in full, where it's cut short
+      const line = element("span", null, "detail");
+      line.append(element("small", entry.section));
+      if (entry.detail) line.append(` · ${entry.detail}`);
+      a.append(line);
+      li.append(a);
+      if (entry.fresh) {
+        flash(li);
+        entry.fresh = false;
+      }
+      return li;
+    }));
+  }
+
+  // What the feed says of a file's change, by its domain (domains.js): a file
+  // that broke, or was fixed, says just that.
+  function told(path, before, file) {
+    const d = domainOf(file?.place ?? before?.place);
+    if (!d) return [];
+    const at = href(d.id === "overview" ? null : d.id);
+    if (file?.problem) return [{ subject: path, section: d.name, detail: "has a problem", href: at }];
+    if (before?.problem && file) return [{ subject: path, section: d.name, detail: "is fixed", href: at }];
+    return d.changes?.({ path, before: before?.data, after: file?.data, files, href })
+      ?? [{ subject: path, section: d.name, href: at }];
   }
 
   function render() {
@@ -93,7 +123,7 @@ export function showProject(view, id, domain, at) {
     }
   }
 
-  const ticking = setInterval(renderStatus, 30000);
+  const ticking = setInterval(renderFeed, 30000);   // how long ago each change was
   const stop = follow(`projects/${encodeURIComponent(id)}`, {
     project: (data) => {
       notice = null;
@@ -110,11 +140,10 @@ export function showProject(view, id, domain, at) {
       const place = file?.place ?? before?.place;
       if (file) files[path] = file;
       else delete files[path];
-      // What changed, as the page shows it: its domain, and its name if it has one.
-      const name = (file ?? before)?.data?.name;
-      const what = [domainOf(place)?.name, name].filter(Boolean).join(": ");
-      lastChange = { what, removed: !file, time: Date.now() };
+      const time = Date.now();
+      entries = [...told(path, before, file).map((e) => ({ ...e, time, fresh: true })), ...entries].slice(0, 100);
       render();
+      renderFeed();
       pointOut(path, place);
     },
     "project.removed": () => {
@@ -127,6 +156,7 @@ export function showProject(view, id, domain, at) {
   });
 
   render();
+  renderFeed();
   return {
     go(domain, at) {
       where = { domain, at };

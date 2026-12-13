@@ -29,10 +29,17 @@
 
   <template id="project-page">
     <div class="project">
-      <nav class="rail" aria-label="The project's domains">
-        <h2>Project</h2>
-        <ul class="domains"></ul>
-      </nav>
+      <div class="rail">
+        <nav aria-label="The project's domains">
+          <h2>Project</h2>
+          <ul class="domains"></ul>
+        </nav>
+        <section class="feed" aria-label="What changed">
+          <h2>Feed</h2>
+          <ol class="entries"></ol>
+          <p class="none">What changes shows here, as it happens.</p>
+        </section>
+      </div>
       <section class="workspace"></section>
       <aside class="inspector" hidden></aside>
     </div>
