@@ -52,6 +52,11 @@
         "description": "The character whose arc the chapter advances, if it does: their id, the name of their file in characters/.",
         "type": "string",
         "minLength": 1
+      },
+      "picture": {
+        "description": "A picture of the chapter: the path of an image file in the project, from the project's folder.",
+        "type": "string",
+        "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$"
       }
     }
   }

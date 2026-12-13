@@ -120,6 +120,12 @@ class ChaptersSchemaTest(unittest.TestCase):
         for stage in ("exposition", "inciting_event", "rising_action", "dilemma", "climax", "denouement"):
             self.assertIsNone(self.problem([{"id": "a", "stage": stage}]), stage)
 
+    def test_a_chapters_picture_is_a_path_in_the_project(self):
+        for path in ("/etc/wreck.png", "../wreck.png", "pictures/../../wreck.png", ""):
+            self.assertIsNotNone(self.problem([{"id": "a", "picture": path}]), path)
+        for path in ("wreck.png", "pictures/wreck.png", "pictures/..wreck.png"):
+            self.assertIsNone(self.problem([{"id": "a", "picture": path}]), path)
+
     def test_the_stages_are_the_outlines(self):
         story = json.loads((schemas.SCHEMAS / "story.schema.json").read_text())
         chapters = json.loads((schemas.SCHEMAS / "chapters.schema.json").read_text())

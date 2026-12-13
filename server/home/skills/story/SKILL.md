@@ -70,8 +70,25 @@ its four acts, one per year.
   means for the story. In a game, rules are a source of puzzles: what the
   world allows and forbids is part of what the player has to work with. A
   realistic world may have none, or only one.
-* Its picture is artwork: how to find what it shows with the director,
-  and how to make it, is the visuals skill's.
+
+### The world's picture
+
+The world's picture is the director's reference for the world: what the
+story takes place in, seen. Where the chapters' pictures show what
+happens, it shows where it all happens.
+
+* **Its concept comes from the world:** its description, type, time,
+  society and rules. Before any picture, say in a sentence what makes this
+  world this one: the picture carries that, not an inventory of its
+  fields.
+* **The angles to come at it from,** when proposing concepts: a place that
+  stands for the whole world, its time made visible, its society at its
+  everyday, one of its rules at work.
+* **It is the ground of the other pictures.** The chapters' pictures and
+  the cover are set in this world, so what it establishes (its places,
+  its people, its light) carries into them.
+* How it is composed, kept in the art direction and made is the visuals
+  skill's.
 
 ## Goal and conflict
 
@@ -112,6 +129,26 @@ has changed between the two, it isn't a chapter.
 * Chapters are told in the story's terms: what happens, to whom, and what
   changes. Never rooms, puzzles or game states: the game's design builds on
   the chapters later, marking where each starts and ends in play.
+
+### A chapter's picture
+
+A chapter's picture is the director's reference: it lets them recognise
+the chapter at a glance, and see the story unfold as a series of images.
+It is for them alone, so it may show anything of the chapter, its end
+included.
+
+* **Its concept comes from the chapter:** its synopsis, its goal, how it
+  starts and how it ends. Before any picture, say in a sentence what the
+  chapter is about: the picture carries that, not a summary of its events.
+* **The angles to come at it from,** when proposing concepts: its turn,
+  its goal, the change from its start to its end, what it puts at stake
+  for whom.
+* **The pictures make a series.** Read in order, they tell the story as
+  the synopses do: each shows something its neighbours don't, the
+  characters and places carry over from one to the next, and the light
+  and colours follow the art direction through the stages of the outline.
+* How it is composed, kept in the art direction and made is the visuals
+  skill's.
 
 ## In the Studio
 

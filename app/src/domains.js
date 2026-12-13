@@ -244,8 +244,8 @@ function chaptersSection(chapters, files, href) {
     chapters.length ? list : element("p", "No chapters yet.", "none")))];
 }
 
-// A chapter's screen: its synopsis to be read, beside what frames it, and
-// the chapters before and after it.
+// A chapter's screen: its synopsis to be read, beside its picture and what
+// frames it, and the chapters before and after it.
 function chapterScreen(chapters, i, files, href) {
   const chapter = chapters[i];
   const name = (c) => `${chapters.indexOf(c) + 1}. ${c.title ?? c.id}`;
@@ -256,8 +256,10 @@ function chapterScreen(chapters, i, files, href) {
     field("Start", text(chapter.start), "No start yet."),
     field("Goal", text(chapter.goal), "No goal yet."),
     field("End", text(chapter.end), "No end yet.")));
+  const aside = element("div", null, "column");   // its picture, above what frames it
+  aside.append(shows("chapters.json", picture(chapter.picture, "No picture yet")), frame);
   reading.append(shows("chapters.json", panel("Synopsis", null,
-    text(chapter.synopsis) ?? element("p", "No synopsis yet.", "none"))), frame);
+    text(chapter.synopsis) ?? element("p", "No synopsis yet.", "none"))), aside);
   const turn = element("nav", null, "turn");
   const [before, after] = [chapters[i - 1], chapters[i + 1]];
   turn.append(before ? link(href("story", "chapters", before.id), `← ${name(before)}`) : element("span"),
@@ -327,7 +329,7 @@ function chapterChanges(before, after, href) {
   for (const [id, chapter] of now) {
     const at = href("story", "chapters", id);
     const detail = old.has(id) ? changed(old.get(id), chapter,
-      { title: "title", synopsis: "synopsis", start: "start", goal: "goal", end: "end", stage: "stage", character_arc: "character arc" })
+      { title: "title", synopsis: "synopsis", start: "start", goal: "goal", end: "end", stage: "stage", character_arc: "character arc", picture: "picture" })
       : "added";
     if (detail) entries.push({ ...name(chapter), detail, href: at });
   }

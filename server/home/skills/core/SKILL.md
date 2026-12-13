@@ -28,8 +28,20 @@ shows the game should feel like.
 
 ## Cover
 
-The cover is artwork: how to find what it shows with the director, and how
-to make it, is the visuals skill's.
+The cover is the game's face: the picture that stands for the whole game,
+for those who haven't played it. It is what the core is, seen: the premise,
+the genre and the tone in one picture.
+
+* **Its concept comes from the core:** before any picture, say in a
+  sentence what the game promises, from its premise, genre and tone: the
+  picture carries that promise, not a summary of the story.
+* **The angles to come at it from,** when proposing concepts: the
+  premise's hook, the protagonists, the world, what stands against them,
+  the tone.
+* **It shows the game as someone who hasn't played it should meet it:**
+  what the premise reveals, and nothing the player is meant to discover.
+* How it is composed, kept in the art direction and made is the visuals
+  skill's.
 
 ## In the Studio
 
