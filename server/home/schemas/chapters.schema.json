@@ -61,7 +61,7 @@
         "minLength": 1
       },
       "picture": {
-        "description": "A picture of the chapter: an image, one of the project's assets.",
+        "description": "A picture of the chapter: an image, one of the project's assets, wide, 16:9.",
         "$ref": "#/definitions/asset"
       }
     }

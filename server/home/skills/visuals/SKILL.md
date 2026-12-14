@@ -168,8 +168,9 @@ the next.
   break them, agreed with the director.
 * **Room where it is needed:** around the focal point, for the eye to
   rest, and wherever something will be set on the picture later.
-* **Proportions from its use:** the shape of the picture follows where it
-  will be shown.
+* **Its shape is its field's:** the description of the field that holds
+  it gives its orientation and proportions, where the Studio fixes them;
+  where it doesn't, the shape follows what the picture shows.
 
 ### Keeping it in the direction
 

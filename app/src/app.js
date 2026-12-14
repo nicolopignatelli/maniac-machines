@@ -13,6 +13,7 @@
 
 import { showProject } from "./project.js";
 import { showProjects } from "./projects.js";
+import "./zoom.js";
 
 const view = document.getElementById("view");
 let current = { id: null, page: { leave() {} } };

@@ -35,6 +35,10 @@ class AssetsTest(unittest.TestCase):
         self.assertEqual(schemas.assets("chapters", [{"id": "a", "picture": "x.png"}, {"id": "b"},
                                                      {"id": "c", "picture": "y.png"}]),
                          [(("a", "picture"), "x.png"), (("c", "picture"), "y.png")])
+        self.assertEqual(schemas.assets("character", {"name": "Ada", "portrait": "p.png", "study": {
+            "turnaround": "t", "details": [{"picture": "d.png"}, {"picture": "e.png", "caption": "E."}]}}),
+            [(("portrait",), "p.png"), (("study", "turnaround"), "t"), (("study", "details", "0", "picture"), "d.png"),
+             (("study", "details", "1", "picture"), "e.png")])
         self.assertEqual(schemas.assets("visuals", {"palette": {"colours": [{"name": "n", "rgb": "#000000"}]}}),
                          [])
 
@@ -167,6 +171,40 @@ class CharacterSchemaTest(unittest.TestCase):
 
     def test_the_description_is_one_line(self):
         self.assertIsNotNone(self.problem({"name": "Ada", "description": "The cook.\nWho visits by boat."}))
+
+    def test_who_they_are_in_groups_of_text(self):
+        groups = {"identity": ("full_name", "other_names", "pronouns", "age", "origin", "occupation"),
+                  "appearance": ("build", "look", "clothing", "features"),
+                  "personality": ("traits", "values", "contradictions"),
+                  "inner_life": ("want", "need", "fear", "wound", "false_belief", "secrets", "worldview"),
+                  "background": ("family", "formative_events", "past"),
+                  "abilities": ("strengths", "weaknesses"),
+                  "arc": ("start", "end")}
+        for group, fields in groups.items():
+            self.assertIsNone(self.problem({"name": "Ada", group: {field: "Text." for field in fields}}), group)
+            self.assertIsNone(self.problem({"name": "Ada", group: {}}), group)
+            self.assertIsNotNone(self.problem({"name": "Ada", group: {"other": "Text."}}), group)
+            self.assertIsNotNone(self.problem({"name": "Ada", group: "Text."}), group)
+        self.assertIsNone(self.problem({"name": "Ada", "voice": "Text."}))
+
+    def test_relationships_name_a_character_and_a_relation(self):
+        self.assertIsNone(self.problem({"name": "Ada", "relationships": [
+            {"character": "bo", "relation": "Her brother."}]}))
+        for relationship in ({"character": "bo"}, {"relation": "Her brother."},
+                             {"character": "", "relation": "Her brother."}, {"character": "bo", "relation": ""},
+                             {"character": "bo", "relation": "Her brother.", "since": "always"}):
+            self.assertIsNotNone(self.problem({"name": "Ada", "relationships": [relationship]}), relationship)
+
+    def test_a_portrait_and_a_study_of_assets(self):
+        self.assertIsNone(self.problem({"name": "Ada", "portrait": "assets/characters/ada/portrait.png", "study": {
+            "turnaround": "assets/characters/ada/turnaround", "expressions": "assets/characters/ada/expressions.png",
+            "poses": "assets/characters/ada/poses", "colours": "assets/characters/ada/colours.png",
+            "details": [{"picture": "assets/characters/ada/locket.png", "caption": "Her locket."},
+                        {"picture": "assets/characters/ada/boots.png"}]}}))
+        for data in ({"portrait": "ada.png"}, {"study": {"turnaround": "ada.png"}}, {"study": {"sketches": "assets/a"}},
+                     {"study": {"details": [{"caption": "Her locket."}]}},
+                     {"study": {"details": [{"picture": "assets/a.png", "caption": ""}]}}):
+            self.assertIsNotNone(self.problem({"name": "Ada", **data}), data)
 
 
 class PlaceSchemaTest(unittest.TestCase):

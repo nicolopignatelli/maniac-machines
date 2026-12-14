@@ -33,6 +33,9 @@ export function showProject(view, id, domain, at) {
     ? `/api/projects/${encodeURIComponent(id)}/${path.split("/").map(encodeURIComponent).join("/")}`
       + `?v=${encodeURIComponent(assets[path])}`
     : null;
+  // The files an asset holds: the file itself, or those of its folder, in order.
+  const assetFiles = (path) => path in assets ? [path]
+    : Object.keys(assets).filter((p) => p.startsWith(`${path}/`)).sort();
   const domainOf = (part) => DOMAINS.find((d) => d.parts.includes(part));
   const problemsIn = (d) => Object.values(files ?? {}).filter((f) => f.problem && d.parts.includes(f.part));
 
@@ -121,7 +124,7 @@ export function showProject(view, id, domain, at) {
       workspace.replaceChildren(...(notice ? [element("p", notice, "notice")] : []));
       return;
     }
-    const shown = current.show({ project, files, at: where.at ?? [], href, asset });
+    const shown = current.show({ project, files, at: where.at ?? [], href, asset, assetFiles });
     const top = [];   // the domain's name (the overview has its own heading), then its problems
     if (current !== DOMAINS[0]) top.push(element("h2", current.name, "domain-header"));
     const problems = problemsIn(current);

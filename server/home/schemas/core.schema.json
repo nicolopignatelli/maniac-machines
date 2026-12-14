@@ -31,7 +31,7 @@
       "type": "string"
     },
     "cover": {
-      "description": "The game's cover art: an image, one of the project's assets.",
+      "description": "The game's cover art: an image, one of the project's assets, upright, 3:4.",
       "$ref": "#/definitions/asset"
     }
   }

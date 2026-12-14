@@ -62,11 +62,11 @@
       }
     },
     "picture": {
-      "description": "The place's main picture: an image, one of the project's assets.",
+      "description": "The place's main picture: an image, one of the project's assets, wide, 16:9.",
       "$ref": "#/definitions/asset"
     },
     "gallery": {
-      "description": "More pictures of the place, beyond its main one, in the order they are shown.",
+      "description": "More pictures of the place, beyond its main one, in the order they are shown, each shaped as what it shows needs.",
       "type": "array",
       "items": {
         "type": "object",

@@ -2,8 +2,15 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "character.schema.json",
   "title": "Character",
-  "description": "One of the game's characters. Its file is characters/ID.json in the project, ID naming the character in the Studio. Text is Markdown.",
+  "description": "One of the game's characters, as the story has them: who they are, never how they are played. Its file is characters/ID.json in the project, ID naming the character in the Studio. Text is Markdown.",
   "type": "object",
+  "definitions": {
+    "asset": {
+      "description": "One of the project's assets: the path, from the project's folder, of its file or of the folder of files that make it, in assets/. The assets skill says how assets are kept in order.",
+      "type": "string",
+      "pattern": "^assets(/(?!\\.\\.?(/|$))[^/]+)+$"
+    }
+  },
   "additionalProperties": false,
   "required": [
     "name"
@@ -26,6 +33,240 @@
         "major",
         "minor"
       ]
+    },
+    "identity": {
+      "description": "Who the character is to the world.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "full_name": {
+          "description": "Their full name, if it is more than the name the game calls them.",
+          "type": "string"
+        },
+        "other_names": {
+          "description": "The other names they go by or are given: nicknames, titles, aliases, and who uses them.",
+          "type": "string"
+        },
+        "pronouns": {
+          "description": "The pronouns the story uses for them.",
+          "type": "string"
+        },
+        "age": {
+          "description": "How old they are, or how old they seem.",
+          "type": "string"
+        },
+        "origin": {
+          "description": "Where they come from, and the people and culture they come from.",
+          "type": "string"
+        },
+        "occupation": {
+          "description": "What they do: their work, their trade, their place in the world.",
+          "type": "string"
+        }
+      }
+    },
+    "appearance": {
+      "description": "How the character looks, each side of it on its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "build": {
+          "description": "Their body: their height, their build, how they carry themselves.",
+          "type": "string"
+        },
+        "look": {
+          "description": "Their face, their hair, their colouring: what is seen first.",
+          "type": "string"
+        },
+        "clothing": {
+          "description": "What they wear, and what they carry.",
+          "type": "string"
+        },
+        "features": {
+          "description": "What marks them out from anyone else at a glance.",
+          "type": "string"
+        }
+      }
+    },
+    "voice": {
+      "description": "How the character speaks: their words, their rhythm, their manner, what they say often and what they never say.",
+      "type": "string"
+    },
+    "personality": {
+      "description": "What the character is like.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "traits": {
+          "description": "Their defining traits, as others meet them.",
+          "type": "string"
+        },
+        "values": {
+          "description": "What they hold to be right and important, and what they won't do.",
+          "type": "string"
+        },
+        "contradictions": {
+          "description": "What pulls against itself in them: traits or beliefs at odds.",
+          "type": "string"
+        }
+      }
+    },
+    "inner_life": {
+      "description": "What drives the character from inside.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "want": {
+          "description": "What they want, and know they want: what they pursue.",
+          "type": "string"
+        },
+        "need": {
+          "description": "What they need, whether they know it or not: what would make them whole.",
+          "type": "string"
+        },
+        "fear": {
+          "description": "What they fear most.",
+          "type": "string"
+        },
+        "wound": {
+          "description": "What happened to them before the story that still hurts and shapes them.",
+          "type": "string"
+        },
+        "false_belief": {
+          "description": "What they believe, about themselves or the world, that isn't true, and holds them back.",
+          "type": "string"
+        },
+        "secrets": {
+          "description": "What they hide, from others or from themselves.",
+          "type": "string"
+        },
+        "worldview": {
+          "description": "How they see the world, and their place in it.",
+          "type": "string"
+        }
+      }
+    },
+    "background": {
+      "description": "The character's life before the story begins.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "family": {
+          "description": "Their family, and the people who raised them.",
+          "type": "string"
+        },
+        "formative_events": {
+          "description": "What happened to them that made them who they are.",
+          "type": "string"
+        },
+        "past": {
+          "description": "What they did and where they lived before: their schooling, their work, their travels.",
+          "type": "string"
+        }
+      }
+    },
+    "abilities": {
+      "description": "What the character can and can't do, as the story has it.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "strengths": {
+          "description": "What they are good at, by gift or training.",
+          "type": "string"
+        },
+        "weaknesses": {
+          "description": "What they are bad at, or can't do.",
+          "type": "string"
+        }
+      }
+    },
+    "relationships": {
+      "description": "How the character stands with the other characters, one each, as the character sees it.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "character",
+          "relation"
+        ],
+        "properties": {
+          "character": {
+            "description": "The id of the other character: one of the project's characters, never this one, and each only once.",
+            "type": "string",
+            "minLength": 1
+          },
+          "relation": {
+            "description": "What they are to each other, and how this character feels about them.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "arc": {
+      "description": "How the character changes over the story, if they do; the chapters that advance it name the character.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "start": {
+          "description": "Who they are when the story begins.",
+          "type": "string"
+        },
+        "end": {
+          "description": "Who they have become when it ends.",
+          "type": "string"
+        }
+      }
+    },
+    "portrait": {
+      "description": "The character's main picture: an image, one of the project's assets, upright, 3:4.",
+      "$ref": "#/definitions/asset"
+    },
+    "study": {
+      "description": "The character study: the pictures every other picture of the character follows, each an image or a folder of images, the project's assets, shaped as what it shows needs.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "turnaround": {
+          "description": "The character from every side, the same pose turned: from the front, three-quarters, the side and the back.",
+          "$ref": "#/definitions/asset"
+        },
+        "expressions": {
+          "description": "The character's faces: the range of what they feel, as they show it.",
+          "$ref": "#/definitions/asset"
+        },
+        "poses": {
+          "description": "The character's poses and attitudes: how they stand and move.",
+          "$ref": "#/definitions/asset"
+        },
+        "colours": {
+          "description": "The character's colours, and where each one goes.",
+          "$ref": "#/definitions/asset"
+        },
+        "details": {
+          "description": "Closer pictures of what the others can't show well enough: their clothing, what they carry, their marks.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "picture"
+            ],
+            "properties": {
+              "picture": {
+                "description": "An image, one of the project's assets.",
+                "$ref": "#/definitions/asset"
+              },
+              "caption": {
+                "description": "What the picture shows, if it needs saying.",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
     }
   }
 }

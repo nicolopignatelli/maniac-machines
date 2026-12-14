@@ -11,7 +11,8 @@ What is in a project has known parts (PARTS), each optional, so that a
 project can be incomplete at any time and the work can start anywhere: the
 files of a part are JSON documents, each checked against the part's schema
 (maniac.projects.schemas), and where one refers to another's (a chapter to a
-character), against what is there (chapters_problem).
+character), against what is there (chapters_problem, characters_problem,
+places_problem).
 
 A project's assets (the files its data holds by their path: its images) are
 all in its assets/ folder, each a file or a folder of files, and nothing is
@@ -64,6 +65,25 @@ def character_id(path: str) -> str:
 def place_id(path: str) -> str:
     """The id of the place whose file is `path` (places/ID.json)."""
     return path.removeprefix("places/").removesuffix(".json")
+
+
+def characters_problem(file: str, character: dict, characters: set[str]) -> str | None:
+    """What is wrong with `character`, the content of `file`, as its schema
+    has it, that the schema can't tell: a relationship with a character the
+    project doesn't have (`characters`, their ids), with itself, or with one
+    character twice."""
+    id, seen = character_id(file), set()
+    for relationship in character.get("relationships", []):
+        other = relationship["character"]
+        if other == id:
+            return f"{file}: it has a relationship with itself"
+        if other in seen:
+            return f"{file}: it has two relationships with {other!r}"
+        if other not in characters:
+            return (f"{file}: it has a relationship with {other!r}, who isn't one of the characters "
+                    f"(characters/{other}.json)")
+        seen.add(other)
+    return None
 
 
 def places_problem(file: str, place: dict, places: dict[str, dict]) -> str | None:

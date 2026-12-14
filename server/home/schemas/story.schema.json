@@ -53,7 +53,7 @@
           "type": "string"
         },
         "image": {
-          "description": "A picture of the world: an image, one of the project's assets.",
+          "description": "A picture of the world: an image, one of the project's assets, wide, 16:9.",
           "$ref": "#/definitions/asset"
         },
         "type": {

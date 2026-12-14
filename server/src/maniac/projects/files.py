@@ -32,6 +32,7 @@ from .model import (
     assets_problem,
     chapters_problem,
     character_id,
+    characters_problem,
     place_id,
     places_problem,
     sort_key,
@@ -118,9 +119,9 @@ class ProjectFiles:
         """The project `id` with what is in it, or None if there is none.
         Its files are checked against their schemas, then against each
         other and against what is in assets/: chapters advancing the arc of
-        a character there isn't are broken, for instance, and so are a place
-        within one there isn't and a file holding an asset that isn't
-        there."""
+        a character there isn't are broken, for instance, and so are a
+        character related to one there isn't, a place within one there
+        isn't and a file holding an asset that isn't there."""
         folder = self.folder(id)
         if folder is None:
             return None
@@ -131,6 +132,11 @@ class ProjectFiles:
                 problem = chapters_problem(path, document.data, characters)
                 if problem is not None:
                     found[CHAPTERS][path] = BrokenDocument(problem)
+        for path, document in found[CHARACTERS].items():
+            if isinstance(document, Document):
+                problem = characters_problem(path, document.data, characters)
+                if problem is not None:
+                    found[CHARACTERS][path] = BrokenDocument(problem)
         # A place whose file is broken is still there, though where it is isn't known.
         places = {place_id(path): d.data if isinstance(d, Document) else {} for path, d in found[PLACES].items()}
         for path, document in found[PLACES].items():

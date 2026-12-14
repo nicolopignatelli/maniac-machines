@@ -26,6 +26,7 @@ from maniac.projects.model import (
     assets_problem,
     changes,
     chapters_problem,
+    characters_problem,
     codename_problem,
     places_problem,
     stray_assets,
@@ -191,6 +192,28 @@ class FilesTest(unittest.TestCase):
             "(places/the-tower.json)"))
         (folder / "places" / "the-tower.json").write_text(json.dumps({"description": "No name yet."}))
         self.assertIsInstance(self.files.details("p").files["places/the-lamp-room.json"].document, Document)
+
+
+class CharactersTest(unittest.TestCase):
+    def test_relationships_are_with_the_other_characters(self):
+        self.assertIsNone(characters_problem("characters/ada.json", {}, {"ada"}))
+        self.assertIsNone(characters_problem("characters/ada.json", {"relationships": [
+            {"character": "bo", "relation": "Her brother."}, {"character": "cy", "relation": "Her rival."}]},
+            {"ada", "bo", "cy"}))
+
+    def test_a_relationship_with_a_character_there_is(self):
+        self.assertEqual(characters_problem("characters/ada.json", {"relationships": [
+            {"character": "bo", "relation": "Her brother."}]}, {"ada"}),
+            "characters/ada.json: it has a relationship with 'bo', who isn't one of the characters "
+            "(characters/bo.json)")
+
+    def test_never_with_itself_nor_twice_with_one(self):
+        self.assertEqual(characters_problem("characters/ada.json", {"relationships": [
+            {"character": "ada", "relation": "Herself."}]}, {"ada"}),
+            "characters/ada.json: it has a relationship with itself")
+        self.assertEqual(characters_problem("characters/ada.json", {"relationships": [
+            {"character": "bo", "relation": "Her brother."}, {"character": "bo", "relation": "Her rival."}]},
+            {"ada", "bo"}), "characters/ada.json: it has two relationships with 'bo'")
 
 
 class PlacesTest(unittest.TestCase):

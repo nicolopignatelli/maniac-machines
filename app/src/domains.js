@@ -8,12 +8,13 @@
 // lists under it, [{id, name, count?(files), sections?}], nested as deep as it needs: the
 // address of one is its id after its parents', and a part the address
 // lacks picks the first of its level. The context is
-// {project, files, at, href(domain, ...parts), asset(path)}, `at`
+// {project, files, at, href(domain, ...parts), asset(path), assetFiles(path)}, `at`
 // being where in the domain the address points (its parts after the
 // domain's: a section, a thing...), and show returns {workspace: [elements],
 // crumbs?: [[text, href?], ...]}, the crumbs after the
 // domain's; asset gives the address of one of the project's assets, or
-// null if it isn't there. Elements showing a file carry its path in data-path, so a change
+// null if it isn't there, and assetFiles the files an asset holds (itself,
+// or those of its folder). Elements showing a file carry its path in data-path, so a change
 // can point them out.
 //
 // A change is {path, before, after, files, href}: a file's content before and
@@ -78,9 +79,11 @@ function panel(heading, more, ...content) {
 // A picture in the project: its image, or what stands in for it: `none`
 // when there is none yet, its path when it isn't one of the project's
 // assets. It carries its path in data-asset, so a change can point it out.
-function picture(path, none, asset) {
+// Its shape, if its schema fixes one, frames it: "upright" (3:4) or
+// "wide" (16:9).
+function picture(path, none, asset, shape) {
   const src = path ? asset(path) : null;
-  const figure = element("figure", null, src ? "picture" : "picture missing");
+  const figure = element("figure", null, ["picture", src ? null : "missing", shape].filter(Boolean).join(" "));
   if (src) {
     const img = element("img");
     img.src = src;
@@ -89,6 +92,30 @@ function picture(path, none, asset) {
     figure.dataset.asset = path;
   } else figure.append(path ? element("code", path) : element("span", none));
   return figure;
+}
+
+// A card's or the cast's small picture: the image, or the stripes when there is none.
+function thumb(path, asset) {
+  const src = path ? asset(path) : null;
+  if (!src) return element("i", null, "portrait");
+  const img = element("img", null, "thumb");
+  img.src = src;
+  img.alt = "";
+  img.dataset.asset = path;
+  return img;
+}
+
+// Pictures in a grid, each with its caption if it has one: [[path, caption?]].
+function gallery(shown, asset) {
+  const ul = element("ul", null, "gallery");
+  for (const [path, caption] of shown) {
+    const li = element("li");
+    const figure = picture(path, null, asset);
+    if (caption) figure.append(element("figcaption", caption));
+    li.append(figure);
+    ul.append(li);
+  }
+  return ul;
 }
 
 // What changed between two versions of an object, field by field, named by
@@ -141,7 +168,7 @@ const overview = {
     const feel = element("div", null, "pair");
     feel.append(field("Genre", text(core.genre), "No genre yet."), field("Tone", text(core.tone), "No tone yet."));
     about.append(title, field("Premise", text(core.premise), "No premise yet."), feel);
-    hero.append(picture(core.cover, "No cover yet", asset), about);
+    hero.append(picture(core.cover, "No cover yet", asset, "upright"), about);
 
     const world = shows("story.json", panel("World", link(href("story", "world"), "Story →"),
       text(story.world?.description) ?? element("p", "No world yet.", "none")));
@@ -150,7 +177,7 @@ const overview = {
     const cast = element("ul", null, "cast");
     for (const [path, file] of characters) {
       const li = shows(path, element("li"));
-      li.append(link(href("characters", characterId(path)), element("i", null, "portrait"), element("span", file.data.name)));
+      li.append(link(href("characters", characterId(path)), thumb(file.data.portrait, asset), element("span", file.data.name)));
       cast.append(li);
     }
     const castPanel = panel("Cast", link(href("characters"), "Characters →"),
@@ -201,7 +228,7 @@ function worldSection(story, asset) {
   kind.append(field("Type", text(world.type), "No type yet."), field("Time", text(world.time), "No time yet."));
   about.append(field("Description", text(world.description), "No description yet."), kind,
     field("Society", text(world.society), "No society yet."));
-  beside.append(about, picture(world.image, "No picture yet", asset));
+  beside.append(about, picture(world.image, "No picture yet", asset, "wide"));
 
   const rules = element("ul", null, "named");
   for (const rule of world.rules ?? []) {
@@ -249,7 +276,7 @@ function chaptersSection(chapters, files, href, asset) {
       head.append(where);
     }
     li.append(head, text(chapter.synopsis) ?? element("p", "No synopsis yet.", "none"),
-      picture(chapter.picture, "No picture yet", asset));
+      picture(chapter.picture, "No picture yet", asset, "wide"));
     list.append(li);
   }
   return [shows("chapters.json", panel(null, null,
@@ -269,7 +296,7 @@ function chapterScreen(chapters, i, files, href, asset) {
     field("Goal", text(chapter.goal), "No goal yet."),
     field("End", text(chapter.end), "No end yet.")));
   const aside = element("div", null, "column");   // its picture, above what frames it
-  aside.append(shows("chapters.json", picture(chapter.picture, "No picture yet", asset)), frame);
+  aside.append(shows("chapters.json", picture(chapter.picture, "No picture yet", asset, "wide")), frame);
   reading.append(shows("chapters.json", panel("Synopsis", null,
     text(chapter.synopsis) ?? element("p", "No synopsis yet.", "none"))), aside);
   const turn = element("nav", null, "turn");
@@ -353,25 +380,106 @@ function chapterChanges(before, after, href) {
   return entries;
 }
 
-// A character's screen: who they are, and the chapters that advance their character arc.
-function characterScreen([path, { data: character }], files, href) {
-  const id = characterId(path);
-  const chapters = Array.isArray(files["chapters.json"]?.data) ? files["chapters.json"].data : [];
-  const arcs = element("ul", null, "links");
-  chapters.forEach((chapter, i) => {
-    if (chapter.character_arc !== id) return;
+// The groups of a character's sheet, in the order they are shown, each
+// with its fields (character.schema.json): [key, name, [[field, name]...]].
+const SHEET = [
+  ["identity", "Identity", [["full_name", "Full name"], ["other_names", "Other names"], ["pronouns", "Pronouns"],
+    ["age", "Age"], ["origin", "Origin"], ["occupation", "Occupation"]]],
+  ["appearance", "Appearance", [["build", "Build"], ["look", "Look"], ["clothing", "Clothing"], ["features", "Features"]]],
+  ["personality", "Personality", [["traits", "Traits"], ["values", "Values"], ["contradictions", "Contradictions"]]],
+  ["inner_life", "Inner life", [["want", "Want"], ["need", "Need"], ["fear", "Fear"], ["wound", "Wound"],
+    ["false_belief", "False belief"], ["secrets", "Secrets"], ["worldview", "Worldview"]]],
+  ["background", "Background", [["family", "Family"], ["formative_events", "Formative events"], ["past", "Past"]]],
+  ["abilities", "Abilities", [["strengths", "Strengths"], ["weaknesses", "Weaknesses"]]],
+];
+
+// The pictures of a character study, in the order they are shown, beside its details.
+const STUDY = [["turnaround", "Turnaround"], ["expressions", "Expressions"], ["poses", "Poses"], ["colours", "Colours"]];
+
+// Fields two by two, the last alone if they are odd.
+function pairs(fields) {
+  const out = [];
+  for (let i = 0; i < fields.length; i += 2) {
+    const pair = element("div", null, "pair");
+    pair.append(fields[i], fields[i + 1] ?? element("div"));
+    out.push(pair);
+  }
+  return out;
+}
+
+// A list of links to characters, each with what is said of them: [[id, text]].
+function characterLinks(list, files, href) {
+  const ul = element("ul", null, "relations");
+  for (const [id, said] of list) {
     const li = element("li");
-    li.append(link(href("story", "chapters", chapter.id), `${i + 1}. ${chapter.title ?? chapter.id}`));
-    arcs.append(li);
-  });
+    li.append(link(href("characters", id), data(files, `characters/${id}.json`).name ?? id));
+    const text = line(said);
+    if (text) li.append(text);
+    ul.append(li);
+  }
+  return ul;
+}
+
+// A character's screen: who they are, beside their portrait; their sheet,
+// group by group; how they stand with the others, and the others with them;
+// their arc, with the chapters that advance it; and their study.
+function characterScreen([path, { data: character }], files, href, asset, assetFiles) {
+  const id = characterId(path);
   const beside = element("div", null, "beside");
   const about = element("div");
   about.append(field("Role", character.role ? element("p", ROLE_NAMES[character.role]) : null, "No role yet."),
     field("Description", line(character.description), "No description yet."),
-    field("Character arc", arcs.children.length ? arcs : null, "No chapter advances their arc yet."));
-  beside.append(about, picture(null, "No portrait yet"));
-  return { workspace: [screenHead("Character", character.name), shows(path, panel(null, null, beside))],
-    crumbs: [[character.name]] };
+    field("Voice", text(character.voice), "No voice yet."));
+  beside.append(about, picture(character.portrait, "No portrait yet", asset, "upright"));
+
+  const sheet = SHEET.map(([key, name, fields]) => {
+    const group = character[key] ?? {};
+    const content = fields.some(([f]) => group[f])
+      ? pairs(fields.map(([f, n]) => field(n, text(group[f]), `No ${n.toLowerCase()} yet.`)))
+      : [element("p", `No ${name.toLowerCase()} yet.`, "none")];
+    return shows(path, panel(name, null, ...content));
+  });
+
+  const theirs = (character.relationships ?? []).map(({ character: other, relation }) => [other, relation]);
+  const others = ofPart(files, "character").flatMap(([p, file]) => (file.data.relationships ?? [])
+    .filter((r) => r.character === id).map((r) => [characterId(p), r.relation]));
+  const relationships = element("div", null, "pair");
+  relationships.append(
+    field(`${character.name} with the others`, theirs.length ? characterLinks(theirs, files, href) : null,
+      "No relationships yet."),
+    field(`The others with ${character.name}`, others.length ? characterLinks(others, files, href) : null,
+      "None with them yet."));
+
+  const chapters = Array.isArray(files["chapters.json"]?.data) ? files["chapters.json"].data : [];
+  const advancing = element("ul", null, "links");
+  chapters.forEach((chapter, i) => {
+    if (chapter.character_arc !== id) return;
+    const li = element("li");
+    li.append(link(href("story", "chapters", chapter.id), `${i + 1}. ${chapter.title ?? chapter.id}`));
+    advancing.append(li);
+  });
+  const arc = character.arc ?? {};
+  const ends = element("div", null, "pair");
+  ends.append(field("Start", text(arc.start), "No start yet."), field("End", text(arc.end), "No end yet."));
+
+  const study = character.study ?? {};
+  const sheetOf = (shown) => {
+    if (!shown) return null;
+    const held = assetFiles(shown);
+    return held.length ? gallery(held.map((p) => [p]), asset) : picture(shown, null, asset);
+  };
+  const details = (study.details ?? []).map(({ picture: shown, caption }) => [shown, caption]);
+  const studied = STUDY.map(([key, name]) => field(name, sheetOf(study[key]), `No ${name.toLowerCase()} yet.`));
+  studied.push(field("Details", details.length ? gallery(details, asset) : null, "No details yet."));
+
+  return {
+    workspace: [screenHead("Character", character.name), shows(path, panel(null, null, beside)), ...sheet,
+      shows(path, panel("Relationships", null, relationships)),
+      shows(path, panel("Arc", null, ends,
+        field("Chapters that advance it", advancing.children.length ? advancing : null, "No chapter advances it yet."))),
+      shows(path, panel("Study", null, ...studied))],
+    crumbs: [[character.name]],
+  };
 }
 
 const characters = {
@@ -379,7 +487,7 @@ const characters = {
   name: "Characters",
   parts: ["character"],
   count: (files) => ofPart(files, "character").length,
-  show({ files, at, href }) {
+  show({ files, at, href, asset, assetFiles }) {
     const [item] = at;
     const all = byRole(ofPart(files, "character"));
     // One group per role, in order, each a grid of cards; those without a role yet last.
@@ -393,7 +501,7 @@ const characters = {
         body.append(element("strong", file.data.name));
         const description = line(file.data.description);
         if (description) body.append(description);
-        li.append(link(href("characters", characterId(path)), element("i", null, "portrait"), body));
+        li.append(link(href("characters", characterId(path)), thumb(file.data.portrait, asset), body));
         grid.append(li);
       }
       const group = element("section", null, "group");
@@ -405,7 +513,7 @@ const characters = {
 
     const found = all.find(([path]) => characterId(path) === item);
     if (!found) return { workspace: [element("p", `There is no character ${item}.`, "notice"), ...list] };
-    return characterScreen(found, files, href);
+    return characterScreen(found, files, href, asset, assetFiles);
   },
   changes({ path, before, after, href }) {
     const id = characterId(path);
@@ -413,7 +521,10 @@ const characters = {
     const entry = { subject: name, section: "Character" };
     if (!before) return [{ ...entry, detail: "added", href: href("characters", id) }];
     if (!after) return [{ ...entry, detail: "removed", href: href("characters") }];
-    const detail = changed(before, after, { name: "name", description: "description", role: "role" });
+    const detail = changed(before, after, { name: "name", description: "description", role: "role",
+      identity: "identity", appearance: "appearance", voice: "voice", personality: "personality",
+      inner_life: "inner life", background: "background", abilities: "abilities", relationships: "relationships",
+      arc: "arc", portrait: "portrait", study: "study" });
     return detail ? [{ ...entry, detail, href: href("characters", id) }] : [];
   },
 };
@@ -470,7 +581,7 @@ function placeScreen(id, places, href, asset) {
   const beside = element("div", null, "beside");
   const about = element("div");
   about.append(field("Description", text(place.description), "No description yet."), where);
-  beside.append(about, picture(place.picture, "No picture yet", asset));
+  beside.append(about, picture(place.picture, "No picture yet", asset, "wide"));
 
   const senses = place.senses ?? {};
   const sense = (key, name) => field(name, text(senses[key]), `No ${name.toLowerCase()} yet.`);
@@ -481,18 +592,11 @@ function placeScreen(id, places, href, asset) {
     return pair;
   });
 
-  const gallery = element("ul", null, "gallery");
-  for (const { picture: shown, caption } of place.gallery ?? []) {
-    const li = element("li");
-    const figure = picture(shown, null, asset);
-    if (caption) figure.append(element("figcaption", caption));
-    li.append(figure);
-    gallery.append(li);
-  }
+  const pictures = gallery((place.gallery ?? []).map(({ picture: shown, caption }) => [shown, caption]), asset);
   return {
     workspace: [screenHead("Place", place.name), shows(path, panel(null, null, beside)),
       shows(path, panel("Senses", null, ...pairs)),
-      shows(path, panel("Gallery", null, gallery.children.length ? gallery : element("p", "No pictures yet.", "none")))],
+      shows(path, panel("Gallery", null, pictures.children.length ? pictures : element("p", "No pictures yet.", "none")))],
     crumbs: [...outer.map(([i, p]) => [p.name, href("places", i)]), [place.name]],
   };
 }
@@ -515,15 +619,7 @@ const places = {
       body.append(element("strong", place.name));
       const outer = within(all, place);
       if (outer.length) body.append(element("p", `in ${outer.map(([, p]) => p.name).reverse().join(", ")}`));
-      const src = place.picture ? asset(place.picture) : null;
-      let thumb = element("i", null, "portrait");
-      if (src) {
-        thumb = element("img", null, "thumb");
-        thumb.src = src;
-        thumb.alt = "";
-        thumb.dataset.asset = place.picture;
-      }
-      li.append(link(href("places", id), thumb, body));
+      li.append(link(href("places", id), thumb(place.picture, asset), body));
       grid.append(li);
     }
     const list = all.size ? [grid] : [element("p", "No places yet.", "none")];
