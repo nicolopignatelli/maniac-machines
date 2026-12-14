@@ -169,6 +169,39 @@ class CharacterSchemaTest(unittest.TestCase):
         self.assertIsNotNone(self.problem({"name": "Ada", "description": "The cook.\nWho visits by boat."}))
 
 
+class PlaceSchemaTest(unittest.TestCase):
+    def problem(self, data) -> str | None:
+        return schemas.problem("place", "places/the-rock.json", data)
+
+    def test_a_whole_place_and_a_bare_one_are_fine(self):
+        self.assertIsNone(self.problem({"name": "The Rock"}))
+        self.assertIsNone(self.problem({
+            "name": "The Lamp Room",
+            "description": "The top of the tower, *all glass*.\n\nWhere the keeper keeps watch.",
+            "within": "the-tower",
+            "senses": {"sight": "Glass.", "sound": "Wind.", "smell": "Paraffin.", "touch": "Cold brass.",
+                       "temperature": "Freezing.", "mood": "Watchful."},
+            "picture": "assets/places/the-lamp-room/picture.png",
+            "gallery": [{"picture": "assets/places/the-lamp-room/gallery/1.png", "caption": "At night."},
+                        {"picture": "assets/places/the-lamp-room/gallery/2.png"}],
+        }))
+
+    def test_a_place_has_a_name(self):
+        self.assertEqual(self.problem({}), "places/the-rock.json must contain ['name'] properties")
+        self.assertIsNotNone(self.problem({"name": ""}))
+
+    def test_what_isnt_in_the_schema_is_refused(self):
+        for place in ({"exits": ["north"]}, {"senses": {"taste": "Salt."}}, {"within": ""},
+                      {"gallery": [{"caption": "No picture."}]}, {"gallery": [{"picture": "x.png"}]},
+                      {"gallery": [{"picture": "assets/x.png", "caption": ""}]}, {"picture": "x.png"}):
+            self.assertIsNotNone(self.problem({"name": "The Rock", **place}), place)
+
+    def test_its_pictures_are_assets(self):
+        data = {"name": "The Rock", "picture": "assets/a.png", "gallery": [{"picture": "assets/b.png"}]}
+        self.assertEqual(schemas.assets("place", data), [(("picture",), "assets/a.png"),
+                                                         (("gallery", "0", "picture"), "assets/b.png")])
+
+
 class VisualsSchemaTest(unittest.TestCase):
     def problem(self, data) -> str | None:
         return schemas.problem("visuals", "visuals.json", data)

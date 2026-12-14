@@ -168,14 +168,14 @@ class StudioServerTest(unittest.TestCase):
         project = {"id": "the-lost-lighthouse", "title": None}
         self.assertEqual(page.next(), ("project", {"project": project, "files": {}, "assets": {}}))
         write(folder / "core.json", json.dumps({"premise": "A keeper who can't remember."}))
-        core = {"place": "core", "data": {"premise": "A keeper who can't remember."}}
+        core = {"part": "core", "data": {"premise": "A keeper who can't remember."}}
         self.assertEqual(page.next(), ("file.changed", {"path": "core.json", "file": core}))
         (folder / "characters").mkdir()
         write(folder / "characters" / "ada.json", json.dumps({"name": "Ada"}))
         self.assertEqual(page.next(), ("file.changed", {"path": "characters/ada.json", "file": {
-            "place": "character", "data": {"name": "Ada"}}}))
+            "part": "character", "data": {"name": "Ada"}}}))
         write(folder / "characters" / "ada.json", json.dumps({"name": ""}))
-        broken = {"place": "character",
+        broken = {"part": "character",
                   "problem": "characters/ada.json: name must be longer than or equal to 1 characters"}
         self.assertEqual(page.next(), ("file.changed", {"path": "characters/ada.json", "file": broken}))
         status, body = self.get("/api/projects/the-lost-lighthouse")
@@ -200,7 +200,7 @@ class StudioServerTest(unittest.TestCase):
         self.assertEqual(page.next(), ("project.changed", {"project": {
             "id": "the-lost-lighthouse", "title": "The Found Lighthouse"}}))
         self.assertEqual(page.next(), ("file.changed", {"path": "core.json", "file": {
-            "place": "core", "data": titled}}))
+            "part": "core", "data": titled}}))
         (folder / "core.json").unlink()
         self.assertEqual(page.next(), ("project.changed", {"project": project}))
         self.assertEqual(page.next(), ("file.changed", {"path": "core.json", "file": None}))

@@ -17,8 +17,8 @@ app, open in their browser: whatever changes here shows there at once.
 
 ## What is in a project
 
-A project has known places for its parts, each optional: the user sees each
-one in the app as soon as it is there. Each place has a schema in `schemas/`,
+A project has known parts, each optional: the user sees each one in the
+app as soon as it is there. Each part has a schema in `schemas/`,
 which says what it holds and which files of a project are its.
 
 After changing a project's files, check them and fix what the check

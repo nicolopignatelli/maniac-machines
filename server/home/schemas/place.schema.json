@@ -1,0 +1,91 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "place.schema.json",
+  "title": "Place",
+  "description": "One of the game's places, as the story has it: where things happen, never how they are played. Its file is places/ID.json in the project, ID naming the place in the Studio. Text is Markdown.",
+  "type": "object",
+  "definitions": {
+    "asset": {
+      "description": "One of the project's assets: the path, from the project's folder, of its file or of the folder of files that make it, in assets/. The assets skill says how assets are kept in order.",
+      "type": "string",
+      "pattern": "^assets(/(?!\\.\\.?(/|$))[^/]+)+$"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "description": "The place's name, as the game calls it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "description": "The place: what it is, what it looks like, what it is for, and what it means to the story and to those who live in it or pass through it.",
+      "type": "string"
+    },
+    "within": {
+      "description": "The id of the place it is in, if it is in one (a room is in a house, a house in a town): one of the project's places, never itself, nor one that is within it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "senses": {
+      "description": "The place to the senses, each sense on its own.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sight": {
+          "description": "What it looks like: its light and colours, its shapes, how it is laid out.",
+          "type": "string"
+        },
+        "sound": {
+          "description": "What is heard there: its ambient noises, its voices, its silences.",
+          "type": "string"
+        },
+        "smell": {
+          "description": "What it smells of.",
+          "type": "string"
+        },
+        "touch": {
+          "description": "How it feels to the touch: its textures and surfaces, what it does to the body.",
+          "type": "string"
+        },
+        "temperature": {
+          "description": "How warm or cold it is, and its weather.",
+          "type": "string"
+        },
+        "mood": {
+          "description": "How it feels to be there: what all of the above adds up to.",
+          "type": "string"
+        }
+      }
+    },
+    "picture": {
+      "description": "The place's main picture: an image, one of the project's assets.",
+      "$ref": "#/definitions/asset"
+    },
+    "gallery": {
+      "description": "More pictures of the place, beyond its main one, in the order they are shown.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "picture"
+        ],
+        "properties": {
+          "picture": {
+            "description": "An image, one of the project's assets.",
+            "$ref": "#/definitions/asset"
+          },
+          "caption": {
+            "description": "What the picture shows, if it needs saying.",
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    }
+  }
+}

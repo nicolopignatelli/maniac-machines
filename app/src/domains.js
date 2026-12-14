@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A project's domains, as the rail lists them: each shows the files of its
-// places (server/home/schemas/) in the workspace, and each thing in them
+// parts (server/home/schemas/) in the workspace, and each thing in them
 // (a chapter, a character) on a screen of its own.
 //
-// A domain is {id, name, places, count?(files), sections?, show(context),
-// changes?(change)}. Its sections, if it has them, are its parts the rail
+// A domain is {id, name, parts, count?(files), sections?, show(context),
+// changes?(change)}. Its sections, if it has them, are what the rail
 // lists under it, [{id, name, count?(files), sections?}], nested as deep as it needs: the
 // address of one is its id after its parents', and a part the address
 // lacks picks the first of its level. The context is
@@ -25,10 +25,10 @@
 import { element, link } from "./dom.js";
 import { rendered, renderedLine } from "./markdown.js";
 
-// The files of a place, by path: [[path, file]].
-function ofPlace(files, place) {
+// The files of a part, by path: [[path, file]].
+function ofPart(files, part) {
   return Object.entries(files)
-    .filter(([, file]) => file.place === place && file.data)
+    .filter(([, file]) => file.part === part && file.data)
     .sort(([a], [b]) => a.localeCompare(b));
 }
 
@@ -128,11 +128,11 @@ function characterId(path) {
 const overview = {
   id: "overview",
   name: "Overview",
-  places: ["core"],
+  parts: ["core"],
   show({ project, files, href, asset }) {
     const core = data(files, "core.json");
     const story = data(files, "story.json");
-    const characters = byRole(ofPlace(files, "character"));
+    const characters = byRole(ofPart(files, "character"));
 
     const hero = shows("core.json", element("section", null, "hero"));
     const about = element("div", null, "about");
@@ -289,7 +289,7 @@ function chaptersOf(files) {
 const story = {
   id: "story",
   name: "Story",
-  places: ["story", "chapters"],
+  parts: ["story", "chapters"],
   sections: [
     { id: "outline", name: "Outline" },
     { id: "world", name: "World" },
@@ -377,11 +377,11 @@ function characterScreen([path, { data: character }], files, href) {
 const characters = {
   id: "characters",
   name: "Characters",
-  places: ["character"],
-  count: (files) => ofPlace(files, "character").length,
+  parts: ["character"],
+  count: (files) => ofPart(files, "character").length,
   show({ files, at, href }) {
     const [item] = at;
-    const all = byRole(ofPlace(files, "character"));
+    const all = byRole(ofPart(files, "character"));
     // One group per role, in order, each a grid of cards; those without a role yet last.
     const groups = [...Object.entries(ROLES), [undefined, "No role yet"]].map(([role, name]) => {
       const members = all.filter(([, file]) => file.data.role === role);
@@ -415,6 +415,130 @@ const characters = {
     if (!after) return [{ ...entry, detail: "removed", href: href("characters") }];
     const detail = changed(before, after, { name: "name", description: "description", role: "role" });
     return detail ? [{ ...entry, detail, href: href("characters", id) }] : [];
+  },
+};
+
+function placeId(path) {
+  return path.replace(/^places\//, "").replace(/\.json$/, "");
+}
+
+// The places by id, each with its path and content.
+function placesOf(files) {
+  return new Map(ofPart(files, "place").map(([path, file]) => [placeId(path), { path, place: file.data }]));
+}
+
+// The places a place is within, from the outermost in: [[id, place]].
+function within(places, place) {
+  const outer = [];
+  for (let id = place.within; id && places.has(id) && !outer.some(([o]) => o === id); id = places.get(id).place.within)
+    outer.unshift([id, places.get(id).place]);
+  return outer;
+}
+
+// The places, each followed by those within it, by name at each level: [[id, path, place, depth]].
+function placesInOrder(places) {
+  const byName = (ids) => ids.sort((a, b) => places.get(a).place.name.localeCompare(places.get(b).place.name));
+  const inside = (id) => byName([...places.keys()].filter((i) => places.get(i).place.within === id));
+  const order = [];
+  const visit = (id, depth) => {
+    order.push([id, places.get(id).path, places.get(id).place, depth]);
+    for (const i of inside(id)) visit(i, depth + 1);
+  };
+  for (const id of byName([...places.keys()].filter((i) => !places.has(places.get(i).place.within ?? ""))))
+    visit(id, 0);
+  return order;
+}
+
+// A place's screen: what it is and where, to the senses, and its pictures.
+function placeScreen(id, places, href, asset) {
+  const { path, place } = places.get(id);
+  const outer = within(places, place);
+  const inside = placesInOrder(places).filter(([, , p]) => p.within === id).map(([i, , p]) => [i, p]);
+  const links = (list) => {   // [[id, place]]
+    const ul = element("ul", null, "links");
+    for (const [i, p] of list) {
+      const li = element("li");
+      li.append(link(href("places", i), p.name));
+      ul.append(li);
+    }
+    return ul;
+  };
+  const where = element("div", null, "pair");
+  where.append(
+    field("Within", outer.length ? links([outer.at(-1)]) : null, "Not within another place."),
+    field("Places within it", inside.length ? links(inside) : null, "No places within it."));
+  const beside = element("div", null, "beside");
+  const about = element("div");
+  about.append(field("Description", text(place.description), "No description yet."), where);
+  beside.append(about, picture(place.picture, "No picture yet", asset));
+
+  const senses = place.senses ?? {};
+  const sense = (key, name) => field(name, text(senses[key]), `No ${name.toLowerCase()} yet.`);
+  const pairs = [["sight", "Sight", "sound", "Sound"], ["smell", "Smell", "touch", "Touch"],
+    ["temperature", "Temperature", "mood", "Mood"]].map(([a, an, b, bn]) => {
+    const pair = element("div", null, "pair");
+    pair.append(sense(a, an), sense(b, bn));
+    return pair;
+  });
+
+  const gallery = element("ul", null, "gallery");
+  for (const { picture: shown, caption } of place.gallery ?? []) {
+    const li = element("li");
+    const figure = picture(shown, null, asset);
+    if (caption) figure.append(element("figcaption", caption));
+    li.append(figure);
+    gallery.append(li);
+  }
+  return {
+    workspace: [screenHead("Place", place.name), shows(path, panel(null, null, beside)),
+      shows(path, panel("Senses", null, ...pairs)),
+      shows(path, panel("Gallery", null, gallery.children.length ? gallery : element("p", "No pictures yet.", "none")))],
+    crumbs: [...outer.map(([i, p]) => [p.name, href("places", i)]), [place.name]],
+  };
+}
+
+// The game's places, each followed by those within it, as cards with
+// their pictures: #/projects/ID/places[/PLACE].
+const places = {
+  id: "places",
+  name: "Places",
+  parts: ["place"],
+  count: (files) => ofPart(files, "place").length,
+  show({ files, at, href, asset }) {
+    const [item] = at;
+    const all = placesOf(files);
+    if (item && all.has(item)) return placeScreen(item, all, href, asset);
+    const grid = element("ul", null, "cards");
+    for (const [id, path, place] of placesInOrder(all)) {
+      const li = shows(path, element("li", null, "card"));
+      const body = element("div", null, "card-text");
+      body.append(element("strong", place.name));
+      const outer = within(all, place);
+      if (outer.length) body.append(element("p", `in ${outer.map(([, p]) => p.name).reverse().join(", ")}`));
+      const src = place.picture ? asset(place.picture) : null;
+      let thumb = element("i", null, "portrait");
+      if (src) {
+        thumb = element("img", null, "thumb");
+        thumb.src = src;
+        thumb.alt = "";
+        thumb.dataset.asset = place.picture;
+      }
+      li.append(link(href("places", id), thumb, body));
+      grid.append(li);
+    }
+    const list = all.size ? [grid] : [element("p", "No places yet.", "none")];
+    if (item) return { workspace: [element("p", `There is no place ${item}.`, "notice"), ...list] };
+    return { workspace: list };
+  },
+  changes({ path, before, after, href }) {
+    const id = placeId(path);
+    const name = (after ?? before)?.name ?? id;
+    const entry = { subject: name, section: "Place" };
+    if (!before) return [{ ...entry, detail: "added", href: href("places", id) }];
+    if (!after) return [{ ...entry, detail: "removed", href: href("places") }];
+    const detail = changed(before, after, { name: "name", description: "description", within: "where it is",
+      senses: "senses", picture: "picture", gallery: "gallery" });
+    return detail ? [{ ...entry, detail, href: href("places", id) }] : [];
   },
 };
 
@@ -459,7 +583,7 @@ function artwork(visuals) {
 const visuals = {
   id: "visuals",
   name: "Visuals",
-  places: ["visuals"],
+  parts: ["visuals"],
   sections: [{ id: "direction", name: "Art direction" }, { id: "artwork", name: "Artwork" }],
   show({ files, at }) {
     const [section = "direction"] = at;
@@ -476,4 +600,4 @@ const visuals = {
   },
 };
 
-export const DOMAINS = [overview, story, characters, visuals];
+export const DOMAINS = [overview, story, characters, places, visuals];

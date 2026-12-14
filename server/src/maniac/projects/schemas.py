@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""The schemas a project's files are checked against, one per known place:
+"""The schemas a project's files are checked against, one per known part:
 home/schemas/NAME.schema.json (JSON Schema), which the Studio links into its
 home, so agents read the very definitions the Studio checks.
 

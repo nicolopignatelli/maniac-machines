@@ -3,7 +3,7 @@
 /* The theme: what dresses the Studio. Change these, and only these, to
    dress it differently. */
 :root {
-  --accent: #f0b84a;      /* what acts: links, the current place */
+  --accent: #f0b84a;      /* what acts: links, where you are */
   --tint: #6cc3d9;        /* what names: headings and labels */
   --display: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -17,9 +17,9 @@
    tools beside it (the rail) and, sunk into the rail, the well (the feed);
    the bar, the frame; the card, a thing shown; the raised, a thing hovered.
 
-   Places: a list shows things, and each thing has a screen of its own, at
+   Screens: a list shows things, and each thing has a screen of its own, at
    its own address; nothing slides in beside the work (no drawers). A
-   domain's parts are its sections, listed under it in the rail, all of them
+   domain's sections are listed under it in the rail, all of them
    always, so that the rail keeps its shape: no tabs.
 
    Lines: a line edges a region or a container (the frame, the rail, a
@@ -506,6 +506,7 @@ footer.status {
 .field + .field,
 .pair + .field,
 .field + .pair,
+.pair + .pair,
 .beside + .field {
   margin-top: 24px;
 }
@@ -736,6 +737,36 @@ footer.status {
 .card p {
   margin: 4px 0 0;
   line-height: 1.35;
+  color: var(--muted);
+}
+
+.card .thumb {
+  display: block;
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+}
+
+/* Places: a place's gallery */
+
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery .picture {
+  flex-direction: column;
+  align-items: stretch;
+}
+
+.gallery figcaption {
+  padding: 8px 0 0;
+  text-align: left;
+  font-size: 13px;
   color: var(--muted);
 }
 

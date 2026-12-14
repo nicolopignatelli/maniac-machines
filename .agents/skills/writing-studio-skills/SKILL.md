@@ -111,10 +111,10 @@ what it knows of its domain, a process skill's what it knows of its flow.
   belong to an art direction that pictures outside the game follow too);
   what belongs to one domain doesn't go into another's skill. A skill that
   needs another's knowledge points to it.
-* **Only what exists.** A skill covers what the Studio has a place for.
+* **Only what exists.** A skill covers what the Studio has a part for.
   No guidance for kinds, fields or tools that don't exist yet, and no
   hedges standing in for them ("only if the project has…"): the guidance
-  comes with the place.
+  comes with the part.
 * **Kinds of guidance kept apart.** What to aim for, how to do it, and how
   to check it are different kinds of guidance; a list that mixes them
   reads as one and directs badly. A check belongs in a skill only when

@@ -26,11 +26,11 @@ its title (`src/maniac/projects/model.py` says why). Agents make a project by
 making its folder; its files are read in `files.py`, its use cases are in
 `services.py`, and the command line and the API are thin layers over them.
 
-What is in a project has known places, each optional: a project can be
+What is in a project has known parts, each optional: a project can be
 incomplete at any time, and the work can start anywhere, from whatever the
 user brings. The Studio enforces the shape of what is there, not the order
-it is made in. Each place has a schema (`home/schemas/`), which agents read
-and `maniac check` checks against. The places are listed in the
+it is made in. Each part has a schema (`home/schemas/`), which agents read
+and `maniac check` checks against. The parts are listed in the
 guide for agents.
 
 The files a project's data holds by their path (its images) are its assets,

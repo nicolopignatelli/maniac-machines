@@ -29,7 +29,7 @@ def asset(files: ProjectFiles, id: str, path: str) -> Path | None:
 
 def check_project(files: ProjectFiles, id: str) -> list[str] | None:
     """What is wrong with the project `id`: its folder's name as a codename,
-    the files of every known place, as the Studio opens them
+    the files of every known part, as the Studio opens them
     (ProjectFiles.details), and files in its assets/ that no field holds,
     each problem naming its file. None if there is no such project."""
     details = files.details(id)

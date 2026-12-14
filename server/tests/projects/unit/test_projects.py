@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Projects: codenames, their files and places, listing, opening and
+"""Projects: codenames, their files and parts, listing, opening and
 checking them, and how their changes are told."""
 
 import json
@@ -14,6 +14,7 @@ from maniac.projects.model import (
     CHAPTERS,
     CHARACTERS,
     CORE,
+    PARTS,
     PLACES,
     STORY,
     VISUALS,
@@ -26,6 +27,7 @@ from maniac.projects.model import (
     changes,
     chapters_problem,
     codename_problem,
+    places_problem,
     stray_assets,
 )
 
@@ -83,7 +85,7 @@ class FilesTest(unittest.TestCase):
         for id in ("Night-Shift", ".git", "notes", "", ".", "..", "night-shift/..", "missing"):
             self.assertIsNone(self.files.folder(id), id)
 
-    def test_a_project_opens_with_the_files_of_its_places(self):
+    def test_a_project_opens_with_the_files_of_its_parts(self):
         folder = self.project("p")
         self.assertEqual(self.files.details("p"), Details(Project("p"), {}, {}))
         (folder / CORE.pattern).write_text(json.dumps({"title": "P", "premise": "A lighthouse keeper *who forgot*."}))
@@ -91,16 +93,19 @@ class FilesTest(unittest.TestCase):
         (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "the-wreck", "character_arc": "ada"}]))
         (folder / "characters").mkdir()
         (folder / "characters" / "ada.json").write_text(json.dumps({"name": "Ada", "description": "The cook."}))
+        (folder / "places").mkdir()
+        (folder / "places" / "the-rock.json").write_text(json.dumps({"name": "The Rock"}))
         (folder / VISUALS.pattern).write_text(json.dumps({"direction": "Fog in grey washes."}))
         self.assertEqual(self.files.details("p"), Details(Project("p", "P"), {
             "core.json": Entry("core", Document({"title": "P", "premise": "A lighthouse keeper *who forgot*."})),
             "story.json": Entry("story", Document({"goal": "Leave the rock."})),
             "chapters.json": Entry("chapters", Document([{"id": "the-wreck", "character_arc": "ada"}])),
             "characters/ada.json": Entry("character", Document({"name": "Ada", "description": "The cook."})),
+            "places/the-rock.json": Entry("place", Document({"name": "The Rock"})),
             "visuals.json": Entry("visuals", Document({"direction": "Fog in grey washes."})),
         }, {}))
         self.assertEqual(self.files.details("p").to_json()["files"]["chapters.json"],
-                         {"place": "chapters", "data": [{"id": "the-wreck", "character_arc": "ada"}]})
+                         {"part": "chapters", "data": [{"id": "the-wreck", "character_arc": "ada"}]})
         self.assertIsNone(self.files.details("q"))
 
     def test_a_project_opens_with_its_assets_and_their_versions(self):
@@ -138,12 +143,12 @@ class FilesTest(unittest.TestCase):
         (folder / CORE.pattern).mkdir()
         self.assertIsInstance(self.files.details("p").files["core.json"].document, BrokenDocument)
 
-    def test_every_place_has_its_schema(self):
-        self.assertEqual(PLACES, (CORE, STORY, CHAPTERS, CHARACTERS, VISUALS))
-        for place in PLACES:
-            self.assertTrue((schemas.SCHEMAS / f"{place.name}.schema.json").is_file(), place)
+    def test_every_part_has_its_schema(self):
+        self.assertEqual(PARTS, (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, VISUALS))
+        for part in PARTS:
+            self.assertTrue((schemas.SCHEMAS / f"{part.name}.schema.json").is_file(), part)
 
-    def test_a_places_files_are_found_by_its_pattern_hidden_ones_aside(self):
+    def test_a_parts_files_are_found_by_its_pattern_hidden_ones_aside(self):
         folder = self.project("p")
         (folder / "characters").mkdir()
         (folder / "characters" / "ada.json").write_text(json.dumps({"name": "Ada"}))
@@ -151,7 +156,7 @@ class FilesTest(unittest.TestCase):
         (folder / "characters" / "notes.txt").write_text("not a character")
         self.assertEqual(self.files.documents(folder, CHARACTERS),
                          {"characters/ada.json": Document({"name": "Ada"})})
-        self.assertEqual(self.files.place_folders(folder), [folder / "characters"])
+        self.assertEqual(self.files.part_folders(folder), [folder / "characters"])
 
     def test_a_file_not_as_its_schema_has_it_is_broken_with_where(self):
         folder = self.project("p")
@@ -175,6 +180,38 @@ class FilesTest(unittest.TestCase):
         (folder / "characters").mkdir()
         (folder / "characters" / "ada.json").write_text(json.dumps({"description": "No name yet."}))
         self.assertIsInstance(self.files.details("p").files["chapters.json"].document, Document)
+
+    def test_places_are_broken_by_what_isnt_there(self):
+        folder = self.project("p")
+        (folder / "places").mkdir()
+        (folder / "places" / "the-lamp-room.json").write_text(json.dumps({"name": "The Lamp Room",
+                                                                           "within": "the-tower"}))
+        self.assertEqual(self.files.details("p").files["places/the-lamp-room.json"].document, BrokenDocument(
+            "places/the-lamp-room.json: it is within 'the-tower', which isn't one of the places "
+            "(places/the-tower.json)"))
+        (folder / "places" / "the-tower.json").write_text(json.dumps({"description": "No name yet."}))
+        self.assertIsInstance(self.files.details("p").files["places/the-lamp-room.json"].document, Document)
+
+
+class PlacesTest(unittest.TestCase):
+    def test_a_place_may_be_within_another(self):
+        places = {"the-rock": {}, "the-tower": {"within": "the-rock"}, "the-lamp-room": {"within": "the-tower"}}
+        for id, place in places.items():
+            self.assertIsNone(places_problem(f"places/{id}.json", place, places), id)
+
+    def test_within_a_place_there_is(self):
+        self.assertEqual(places_problem("places/a.json", {"within": "b"}, {"a": {"within": "b"}}),
+                         "places/a.json: it is within 'b', which isn't one of the places (places/b.json)")
+        self.assertEqual(places_problem("places/a.json", {"within": "b"}, {"a": {}, "b": {"within": "c"}}),
+                         "places/a.json: it is within 'c', which isn't one of the places (places/c.json)")
+
+    def test_never_within_itself(self):
+        self.assertEqual(places_problem("places/a.json", {"within": "a"}, {"a": {"within": "a"}}),
+                         "places/a.json: it is within itself")
+        places = {"a": {"within": "b"}, "b": {"within": "c"}, "c": {"within": "a"}}
+        self.assertEqual(places_problem("places/a.json", places["a"], places),
+                         "places/a.json: it is within itself, through 'b' in 'c'")
+        self.assertIsNone(places_problem("places/d.json", {"within": "a"}, {**places, "d": {"within": "a"}}))
 
 
 class ChaptersTest(unittest.TestCase):
@@ -324,14 +361,14 @@ class ProjectScopeTest(unittest.TestCase):
                          {"assets/a.png": "2", "assets/b/c.png": "1"})
         self.assertEqual(self.scope.changes(before, before), [])
         self.assertEqual(self.scope.changes(before, started), [
-            ("file.changed", {"path": "characters/ada.json", "file": {"place": "character", "data": {"name": "Ada"}}}),
-            ("file.changed", {"path": "core.json", "file": {"place": "core", "data": {"premise": "A night guard."}}}),
+            ("file.changed", {"path": "characters/ada.json", "file": {"part": "character", "data": {"name": "Ada"}}}),
+            ("file.changed", {"path": "core.json", "file": {"part": "core", "data": {"premise": "A night guard."}}}),
             ("asset.changed", {"path": "assets/a.png", "version": "1"}),
         ])
         self.assertEqual(self.scope.changes(started, titled), [
             ("project.changed", {"project": {"id": "night-shift", "title": "Graveyard Shift"}}),
             ("file.changed", {"path": "characters/ada.json", "file": None}),
-            ("file.changed", {"path": "core.json", "file": {"place": "core", "data": {
+            ("file.changed", {"path": "core.json", "file": {"part": "core", "data": {
                 "title": "Graveyard Shift", "premise": "A night guard."}}}),
             ("asset.changed", {"path": "assets/a.png", "version": "2"}),
             ("asset.changed", {"path": "assets/b/c.png", "version": "1"}),

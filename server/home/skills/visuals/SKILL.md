@@ -7,7 +7,7 @@ description: Use when working out or changing how a Maniac Machines game looks w
 
 What the visuals hold, field by field, is in the Studio's
 `schemas/visuals.schema.json`; which pictures a project has room for, and
-where, is in the schemas of the places they belong to. The director
+where, is in the schemas of the parts they belong to. The director
 decides how the game looks: you propose, show and make; they choose.
 
 The visuals come in layers. The art direction holds what is true of every
@@ -197,7 +197,9 @@ a tool of theirs or have it drawn.
    games in it.
 2. **Keep the pictures alike.** Word the rendering the same way in every
    prompt, and where the tool takes reference images, give it the artwork
-   the director has already accepted.
+   the director has already accepted. A reference image lends its
+   technique, never its composition: say so in the prompt, and leave it
+   out when what it shows would pull the new picture toward itself.
 3. **Look at the result** against the brief: does it show the concept,
    composed as planned, the way the directions say? If not, change the
    prompt and make it again rather than settling.

@@ -22,9 +22,9 @@ change:
 and "project" again if the project comes back (a git checkout, say).
 
 PROJECT is {"id", "title"}: its codename, and its title or null. PATH is a
-file of one of the project's places (model.PLACES), from its folder; FILE is
-{"place", "data"}, its place and content (home/schemas/PLACE.schema.json), or
-{"place", "problem"} if it isn't as its schema has it. ASSET is a file in
+file of one of the project's parts (model.PARTS), from its folder; FILE is
+{"part", "data"}, its part and content (home/schemas/PART.schema.json), or
+{"part", "problem"} if it isn't as its schema has it. ASSET is a file in
 the project's assets/, from its folder (/api/projects/ID/ASSET serves it),
 and VERSION a string that changes whenever the file does.
 """
@@ -74,12 +74,12 @@ class ProjectScope:
 
     def watched(self) -> list[Path]:
         """The home, where the project's folder may go and come back, and
-        while it is there the folder, its places' folders, and its assets/
+        while it is there the folder, its parts' folders, and its assets/
         with every folder in it."""
         folder = self.files.folder(self.id)
         if folder is None:
             return [self.files.home]
-        return [self.files.home, folder, *self.files.place_folders(folder), *self.files.asset_folders(folder)]
+        return [self.files.home, folder, *self.files.part_folders(folder), *self.files.asset_folders(folder)]
 
     def state(self) -> Details | None:
         return self.files.details(self.id)

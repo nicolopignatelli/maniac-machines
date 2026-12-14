@@ -7,9 +7,9 @@ command line refer to the project (its id). Like a studio's codename, it is
 not the game's title: the title is a creative decision, part of its core,
 and may change, or not be there yet.
 
-What is in a project has known places (PLACES), each optional, so that a
+What is in a project has known parts (PARTS), each optional, so that a
 project can be incomplete at any time and the work can start anywhere: the
-files of a place are JSON documents, each checked against the place's schema
+files of a part are JSON documents, each checked against the part's schema
 (maniac.projects.schemas), and where one refers to another's (a chapter to a
 character), against what is there (chapters_problem).
 
@@ -39,25 +39,52 @@ class Project:
 
 
 @dataclass(frozen=True)
-class Place:
-    """A known place in a project: the files in its folder matching
+class Part:
+    """A known part of a project: the files in its folder matching
     `pattern`, each checked against the schema called `name`."""
     name: str
     pattern: str
 
 
-CORE = Place("core", "core.json")                   # what the game is, in a nutshell: title, premise
-STORY = Place("story", "story.json")                # its story's foundation: outline, world, goal, conflict
-CHAPTERS = Place("chapters", "chapters.json")       # the story's chapters, in order
-CHARACTERS = Place("character", "characters/*.json")   # one file per character
-VISUALS = Place("visuals", "visuals.json")          # how it looks: its art direction
-PLACES = (CORE, STORY, CHAPTERS, CHARACTERS, VISUALS)
+CORE = Part("core", "core.json")                    # what the game is, in a nutshell: title, premise
+STORY = Part("story", "story.json")                 # its story's foundation: outline, world, goal, conflict
+CHAPTERS = Part("chapters", "chapters.json")        # the story's chapters, in order
+CHARACTERS = Part("character", "characters/*.json")    # one file per character
+PLACES = Part("place", "places/*.json")                # one file per place
+VISUALS = Part("visuals", "visuals.json")           # how it looks: its art direction
+PARTS = (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, VISUALS)
 ASSETS = "assets"
 
 
 def character_id(path: str) -> str:
     """The id of the character whose file is `path` (characters/ID.json)."""
     return path.removeprefix("characters/").removesuffix(".json")
+
+
+def place_id(path: str) -> str:
+    """The id of the place whose file is `path` (places/ID.json)."""
+    return path.removeprefix("places/").removesuffix(".json")
+
+
+def places_problem(file: str, place: dict, places: dict[str, dict]) -> str | None:
+    """What is wrong with `place`, the content of `file`, as its schema has
+    it, that the schema can't tell: being within a place the project
+    doesn't have, or within itself, directly or through the places it is
+    in (`places`: every place's content, by its id). A place within a loop
+    it isn't part of is fine: the loop's places tell of it."""
+    id, within = place_id(file), place.get("within")
+    seen = [id]
+    while within is not None:
+        if within not in places:
+            return f"{file}: it is within {within!r}, which isn't one of the places (places/{within}.json)"
+        if within in seen[1:]:
+            return None
+        if within == id:
+            through = " in ".join(repr(p) for p in seen[1:])
+            return f"{file}: it is within itself" + (f", through {through}" if through else "")
+        seen.append(within)
+        within = places[within].get("within")
+    return None
 
 
 def chapters_problem(file: str, chapters: list[dict], characters: set[str]) -> str | None:
@@ -104,7 +131,7 @@ def stray_assets(present: set[str], held: set[str]) -> list[str]:
 
 @dataclass(frozen=True)
 class Document:
-    """A file of a place, as its schema has it: an object, or a list (the
+    """A file of a part, as its schema has it: an object, or a list (the
     chapters)."""
     data: dict | list
 
@@ -114,7 +141,7 @@ class Document:
 
 @dataclass(frozen=True)
 class BrokenDocument:
-    """A file of a place that can't be read or isn't as its schema has it."""
+    """A file of a part that can't be read or isn't as its schema has it."""
     problem: str
 
     def to_json(self) -> dict:
@@ -123,17 +150,17 @@ class BrokenDocument:
 
 @dataclass(frozen=True)
 class Entry:
-    """A file of a project, with the place it is in."""
-    place: str
+    """A file of a project, with the part it belongs to."""
+    part: str
     document: Document | BrokenDocument
 
     def to_json(self) -> dict:
-        return {"place": self.place, **self.document.to_json()}
+        return {"part": self.part, **self.document.to_json()}
 
 
 @dataclass(frozen=True)
 class Details:
-    """A project with what is in it: the files of its places, and the files
+    """A project with what is in it: the files of its parts, and the files
     in its assets/ with their versions (which change whenever a file does),
     each by its path in its folder."""
     project: Project

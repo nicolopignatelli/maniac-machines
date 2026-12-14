@@ -22,7 +22,7 @@ export function showProject(view, id, domain, at) {
 
   let where = { domain, at };
   let project = { id, title: null };
-  let files = null;      // path -> {place, data} or {place, problem}, once loaded
+  let files = null;      // path -> {part, data} or {part, problem}, once loaded
   let assets = {};       // path -> version: the files in the project's assets/
   let notice = null;     // why there is nothing to show, if so
   let entries = [];      // the feed, newest first: {subject, section, detail?, href, time, fresh}
@@ -33,8 +33,8 @@ export function showProject(view, id, domain, at) {
     ? `/api/projects/${encodeURIComponent(id)}/${path.split("/").map(encodeURIComponent).join("/")}`
       + `?v=${encodeURIComponent(assets[path])}`
     : null;
-  const domainOf = (place) => DOMAINS.find((d) => d.places.includes(place));
-  const problemsIn = (d) => Object.values(files ?? {}).filter((f) => f.problem && d.places.includes(f.place));
+  const domainOf = (part) => DOMAINS.find((d) => d.parts.includes(part));
+  const problemsIn = (d) => Object.values(files ?? {}).filter((f) => f.problem && d.parts.includes(f.part));
 
   // The sections of a domain that has them, all of them, nested as deep as
   // it nests them, so that the rail keeps its shape wherever the address
@@ -102,7 +102,7 @@ export function showProject(view, id, domain, at) {
   // What the feed says of a file's change, by its domain (domains.js): a file
   // that broke, or was fixed, says just that.
   function told(path, before, file) {
-    const d = domainOf(file?.place ?? before?.place);
+    const d = domainOf(file?.part ?? before?.part);
     if (!d) return [];
     const at = href(d.id === "overview" ? null : d.id);
     if (file?.problem) return [{ subject: path, section: d.name, detail: "has a problem", href: at }];
@@ -139,11 +139,11 @@ export function showProject(view, id, domain, at) {
 
   // Points out what shows a changed file: where it is on the page, or its
   // domain in the rail.
-  function pointOut(path, place) {
+  function pointOut(path, part) {
     const shown = view.querySelectorAll(`[data-path="${CSS.escape(path)}"]`);
     if (shown.length) shown.forEach(flash);
     else {
-      const d = domainOf(place);
+      const d = domainOf(part);
       const a = d && rail.querySelector(`[data-domain="${d.id}"]`);
       if (a) flash(a);
     }
@@ -175,14 +175,14 @@ export function showProject(view, id, domain, at) {
     },
     "file.changed": ({ path, file }) => {
       const before = files[path];
-      const place = file?.place ?? before?.place;
+      const part = file?.part ?? before?.part;
       if (file) files[path] = file;
       else delete files[path];
       const time = Date.now();
       entries = [...told(path, before, file).map((e) => ({ ...e, time, fresh: true })), ...entries].slice(0, 100);
       render();
       renderFeed();
-      pointOut(path, place);
+      pointOut(path, part);
     },
     "asset.changed": ({ path, version }) => {
       if (version) assets[path] = version;
