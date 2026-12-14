@@ -697,4 +697,4 @@ const visuals = {
   },
 };
 
-export const DOMAINS = [overview, story, characters, places, visuals];
+export const DOMAINS = [overview, story, visuals, characters, places];
