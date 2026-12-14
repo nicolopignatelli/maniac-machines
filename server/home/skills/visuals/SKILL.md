@@ -11,10 +11,13 @@ where, is in the schemas of the parts they belong to. The director
 decides how the game looks: you propose, show and make; they choose.
 
 The visuals come in layers. The art direction holds what is true of every
-image of the game. Each kind of image adds to it what is true of that
-kind: the artwork's direction, for the pictures made outside the game, is
-the first. A layer never contradicts the one under it: if it has to, the
-art direction changes first, with the director.
+image of the game, whatever it is made with: a painted picture and a room
+on the game's screen follow it alike. So it says what the images are and
+how they read (their idea, shapes, light, colour, framing), never how they
+are made. Each kind of image adds to it what is true of that kind, its
+technique first: the artwork's direction, for the pictures made outside
+the game, is the first. A layer never contradicts the one under it: if it
+has to, the art direction changes first, with the director.
 
 ## Working it out with the director
 
@@ -82,7 +85,10 @@ covers, in this order:
 
 What the look draws on: art movements, periods, media, illustration
 traditions, kinds of photography or film. Each says what the look takes
-from it; a name alone directs nothing. Two or three influences, each
+from it; a name alone directs nothing. What it takes holds in any medium
+(a way of shaping, lighting, colouring or staging things); where the look
+also borrows a tradition's technique, that goes to the direction of the
+kind of image that uses it. Two or three influences, each
 lending one thing, make a look of its own; one influence taken whole
 makes a copy. Draw on traditions rather than on a single artist's hand,
 and never on existing games: the look must be the game's own.
@@ -197,9 +203,7 @@ a tool of theirs or have it drawn.
    games in it.
 2. **Keep the pictures alike.** Word the rendering the same way in every
    prompt, and where the tool takes reference images, give it the artwork
-   the director has already accepted. A reference image lends its
-   technique, never its composition: say so in the prompt, and leave it
-   out when what it shows would pull the new picture toward itself.
+   the director has already accepted.
 3. **Look at the result** against the brief: does it show the concept,
    composed as planned, the way the directions say? If not, change the
    prompt and make it again rather than settling.

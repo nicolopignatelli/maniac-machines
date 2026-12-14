@@ -35,18 +35,6 @@ the genre and the tone in one picture.
 * **Its concept comes from the core:** before any picture, say in a
   sentence what the game promises, from its premise, genre and tone: the
   picture carries that promise, not a summary of the story.
-* **It is a sign, not a scene.** It stands for the game the way a poster
-  stands for a film: one image, a few big shapes, room around them. A
-  moment of the story, however good, shows one place at one time; the
-  cover shows what the whole game is about.
-* **It reads small.** It is met first at the size of a thumbnail, beside
-  other covers: its idea comes across at a glance, from its silhouettes
-  and its strongest colours, before any detail is seen.
-* **Fewer things, each doing work.** Everything on it serves its one idea;
-  what only makes it look like a real place or a real day can go.
-* **The title is part of it.** The cover carries the game's title, and
-  the picture either leaves it room or makes it part of the image: the
-  two together make the promise.
 * **The angles to come at it from,** when proposing concepts: the
   premise's hook, the protagonists, the world, what stands against them,
   the tone.
