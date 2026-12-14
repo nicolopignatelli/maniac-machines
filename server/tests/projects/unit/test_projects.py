@@ -22,9 +22,11 @@ from maniac.projects.model import (
     Document,
     Entry,
     Project,
+    assets_problem,
     changes,
     chapters_problem,
     codename_problem,
+    stray_assets,
 )
 
 
@@ -83,7 +85,7 @@ class FilesTest(unittest.TestCase):
 
     def test_a_project_opens_with_the_files_of_its_places(self):
         folder = self.project("p")
-        self.assertEqual(self.files.details("p"), Details(Project("p"), {}))
+        self.assertEqual(self.files.details("p"), Details(Project("p"), {}, {}))
         (folder / CORE.pattern).write_text(json.dumps({"title": "P", "premise": "A lighthouse keeper *who forgot*."}))
         (folder / STORY.pattern).write_text(json.dumps({"goal": "Leave the rock."}))
         (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "the-wreck", "character_arc": "ada"}]))
@@ -96,10 +98,33 @@ class FilesTest(unittest.TestCase):
             "chapters.json": Entry("chapters", Document([{"id": "the-wreck", "character_arc": "ada"}])),
             "characters/ada.json": Entry("character", Document({"name": "Ada", "description": "The cook."})),
             "visuals.json": Entry("visuals", Document({"direction": "Fog in grey washes."})),
-        }))
+        }, {}))
         self.assertEqual(self.files.details("p").to_json()["files"]["chapters.json"],
                          {"place": "chapters", "data": [{"id": "the-wreck", "character_arc": "ada"}]})
         self.assertIsNone(self.files.details("q"))
+
+    def test_a_project_opens_with_its_assets_and_their_versions(self):
+        folder = self.project("p")
+        (folder / "assets" / "walk").mkdir(parents=True)
+        (folder / "assets" / "walk" / "1.png").write_bytes(b"one")
+        (folder / "assets" / "walk" / ".DS_Store").write_bytes(b"")
+        (folder / "assets" / "elsewhere.png").symlink_to(folder.parent)
+        (folder / "cover.png").write_bytes(b"")
+        assets = self.files.details("p").assets
+        self.assertEqual(list(assets), ["assets/walk/1.png"])
+        version = assets["assets/walk/1.png"]
+        (folder / "assets" / "walk" / "1.png").write_bytes(b"one, again")
+        self.assertNotEqual(self.files.details("p").assets["assets/walk/1.png"], version)
+
+    def test_an_asset_is_found_only_in_assets(self):
+        folder = self.project("p")
+        (folder / "assets").mkdir()
+        (folder / "assets" / "cover.png").write_bytes(b"")
+        (folder / "core.json").write_text("{}")
+        self.assertEqual(self.files.asset("p", "assets/cover.png"), folder / "assets" / "cover.png")
+        for path in ("core.json", "assets", "assets/../core.json", "assets/none.png", "/etc/passwd"):
+            self.assertIsNone(self.files.asset("p", path), path)
+        self.assertIsNone(self.files.asset("q", "assets/cover.png"))
 
     def test_a_file_that_cant_be_read_is_broken(self):
         folder = self.project("p")
@@ -171,6 +196,22 @@ class ChaptersTest(unittest.TestCase):
                          "(characters/bo.json)")
 
 
+class AssetsTest(unittest.TestCase):
+    def test_an_asset_is_a_file_or_a_folder_with_files_that_is_there(self):
+        present = {"assets/core/cover.png", "assets/walk/1.png", "assets/walk/2.png"}
+        for asset in ("assets/core/cover.png", "assets/walk", "assets/core"):
+            self.assertIsNone(assets_problem("core.json", [(("cover",), asset)], present), asset)
+        for asset in ("assets/core/cover.jpg", "assets/wal", "assets/walk/3.png"):
+            self.assertEqual(assets_problem("core.json", [(("cover",), asset)], present),
+                             f"core.json: cover is {asset!r}, which isn't there")
+        self.assertEqual(assets_problem("chapters.json", [(("the-wreck", "picture"), "assets/x.png")], present),
+                         "chapters.json: the-wreck.picture is 'assets/x.png', which isn't there")
+
+    def test_only_what_a_field_holds_is_in_assets(self):
+        present = {"assets/core/cover.png", "assets/core/cover-2.png", "assets/walk/1.png", "assets/walker.png"}
+        self.assertEqual(stray_assets(present, {"assets/core/cover.png", "assets/walk"}),
+                         ["assets/core/cover-2.png: no field holds it", "assets/walker.png: no field holds it"])
+
 
 class ServicesTest(unittest.TestCase):
     def setUp(self):
@@ -187,7 +228,7 @@ class ServicesTest(unittest.TestCase):
     def test_a_new_project_opens_empty(self):
         (self.files.home / "night-shift").mkdir(parents=True)
         self.assertEqual(services.open_project(self.files, "night-shift").to_json(),
-                         {"project": {"id": "night-shift", "title": None}, "files": {}})
+                         {"project": {"id": "night-shift", "title": None}, "files": {}, "assets": {}})
         self.assertIsNone(services.open_project(self.files, "day-shift"))
 
     def test_checking_a_project_tells_whats_wrong_with_it(self):
@@ -199,6 +240,17 @@ class ServicesTest(unittest.TestCase):
         (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "a"}, {"id": "a"}]))
         self.assertEqual(services.check_project(self.files, "night-shift"),
                          ["core.json: premise must be string", "chapters.json: two chapters are called 'a'"])
+        (folder / CHAPTERS.pattern).unlink()
+        (folder / CORE.pattern).write_text(json.dumps({"cover": "assets/core/cover.png"}))
+        self.assertEqual(services.check_project(self.files, "night-shift"),
+                         ["core.json: cover is 'assets/core/cover.png', which isn't there"])
+        (folder / "assets" / "core").mkdir(parents=True)
+        (folder / "assets" / "core" / "cover.png").write_bytes(b"")
+        (folder / "assets" / "core" / ".DS_Store").write_bytes(b"")
+        self.assertEqual(services.check_project(self.files, "night-shift"), [])
+        (folder / "assets" / "core" / "cover-old.png").write_bytes(b"")
+        self.assertEqual(services.check_project(self.files, "night-shift"),
+                         ["assets/core/cover-old.png: no field holds it"])
         (self.files.home / "Night Shift").mkdir()
         self.assertEqual(services.check_project(self.files, "Night Shift"), [codename_problem("Night Shift")])
         self.assertIsNone(services.check_project(self.files, "day-shift"))
@@ -252,29 +304,41 @@ class ProjectScopeTest(unittest.TestCase):
 
     def test_it_starts_with_the_whole_project(self):
         self.assertEqual(self.scope.snapshot(self.scope.state()), ("project", {
-            "project": {"id": "night-shift", "title": None}, "files": {}}))
+            "project": {"id": "night-shift", "title": None}, "files": {}, "assets": {}}))
         self.assertEqual(self.scope.watched(), [self.home, self.home / "night-shift"])
         (self.home / "night-shift" / "characters").mkdir()
         self.assertEqual(self.scope.watched(),
                          [self.home, self.home / "night-shift", self.home / "night-shift" / "characters"])
+        assets = self.home / "night-shift" / "assets"
+        (assets / "chapters" / "the-wreck").mkdir(parents=True)
+        (assets / ".cache").mkdir()
+        self.assertEqual(self.scope.watched()[3:], [assets, assets / "chapters", assets / "chapters" / "the-wreck"])
 
     def test_each_part_that_changes_has_its_event(self):
-        before = Details(self.project, {})
+        before = Details(self.project, {}, {})
         core = Entry("core", Document({"premise": "A night guard."}))
         ada = Entry("character", Document({"name": "Ada"}))
-        started = Details(self.project, {"core.json": core, "characters/ada.json": ada})
+        started = Details(self.project, {"core.json": core, "characters/ada.json": ada}, {"assets/a.png": "1"})
         titled_core = Entry("core", Document({"title": "Graveyard Shift", "premise": "A night guard."}))
-        titled = Details(Project("night-shift", "Graveyard Shift"), {"core.json": titled_core})
+        titled = Details(Project("night-shift", "Graveyard Shift"), {"core.json": titled_core},
+                         {"assets/a.png": "2", "assets/b/c.png": "1"})
         self.assertEqual(self.scope.changes(before, before), [])
         self.assertEqual(self.scope.changes(before, started), [
             ("file.changed", {"path": "characters/ada.json", "file": {"place": "character", "data": {"name": "Ada"}}}),
             ("file.changed", {"path": "core.json", "file": {"place": "core", "data": {"premise": "A night guard."}}}),
+            ("asset.changed", {"path": "assets/a.png", "version": "1"}),
         ])
         self.assertEqual(self.scope.changes(started, titled), [
             ("project.changed", {"project": {"id": "night-shift", "title": "Graveyard Shift"}}),
             ("file.changed", {"path": "characters/ada.json", "file": None}),
             ("file.changed", {"path": "core.json", "file": {"place": "core", "data": {
                 "title": "Graveyard Shift", "premise": "A night guard."}}}),
+            ("asset.changed", {"path": "assets/a.png", "version": "2"}),
+            ("asset.changed", {"path": "assets/b/c.png", "version": "1"}),
+        ])
+        self.assertEqual(self.scope.changes(titled, Details(titled.project, titled.files, {})), [
+            ("asset.changed", {"path": "assets/a.png", "version": None}),
+            ("asset.changed", {"path": "assets/b/c.png", "version": None}),
         ])
 
     def test_a_project_removed_and_back(self):

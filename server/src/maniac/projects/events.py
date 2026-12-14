@@ -13,9 +13,10 @@ subscriber first gets the whole list, then the list's changes:
 shows it. A subscriber first gets the whole project, then an event for each
 change:
 
-    project           {"project": PROJECT, "files": {PATH: FILE, ...}}
+    project           {"project": PROJECT, "files": {PATH: FILE, ...}, "assets": {ASSET: VERSION, ...}}
     project.changed   {"project": PROJECT}       its title changed
     file.changed      {"path": PATH, "file": FILE or null}   added, changed or removed
+    asset.changed     {"path": ASSET, "version": VERSION or null}   added, changed or removed
     project.removed   {"id": ID}                 its folder is gone
 
 and "project" again if the project comes back (a git checkout, say).
@@ -23,7 +24,9 @@ and "project" again if the project comes back (a git checkout, say).
 PROJECT is {"id", "title"}: its codename, and its title or null. PATH is a
 file of one of the project's places (model.PLACES), from its folder; FILE is
 {"place", "data"}, its place and content (home/schemas/PLACE.schema.json), or
-{"place", "problem"} if it isn't as its schema has it.
+{"place", "problem"} if it isn't as its schema has it. ASSET is a file in
+the project's assets/, from its folder (/api/projects/ID/ASSET serves it),
+and VERSION a string that changes whenever the file does.
 """
 
 from __future__ import annotations
@@ -71,11 +74,12 @@ class ProjectScope:
 
     def watched(self) -> list[Path]:
         """The home, where the project's folder may go and come back, and
-        while it is there the folder and its places' folders."""
+        while it is there the folder, its places' folders, and its assets/
+        with every folder in it."""
         folder = self.files.folder(self.id)
         if folder is None:
             return [self.files.home]
-        return [self.files.home, folder, *self.files.place_folders(folder)]
+        return [self.files.home, folder, *self.files.place_folders(folder), *self.files.asset_folders(folder)]
 
     def state(self) -> Details | None:
         return self.files.details(self.id)
@@ -95,4 +99,8 @@ class ProjectScope:
             old, new = before.files.get(path), after.files.get(path)
             if old != new:
                 events.append(("file.changed", {"path": path, "file": None if new is None else new.to_json()}))
+        for path in sorted(before.assets.keys() | after.assets.keys()):
+            version = after.assets.get(path)
+            if before.assets.get(path) != version:
+                events.append(("asset.changed", {"path": path, "version": version}))
         return events

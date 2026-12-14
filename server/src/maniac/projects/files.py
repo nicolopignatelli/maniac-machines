@@ -17,6 +17,7 @@ from pathlib import Path
 
 from . import schemas
 from .model import (
+    ASSETS,
     CHAPTERS,
     CHARACTERS,
     CORE,
@@ -27,9 +28,11 @@ from .model import (
     Entry,
     Place,
     Project,
+    assets_problem,
     chapters_problem,
     character_id,
     sort_key,
+    stray_assets,
 )
 
 
@@ -75,11 +78,45 @@ class ProjectFiles:
             found[name] = Document(data) if problem is None else BrokenDocument(problem)
         return found
 
+    def assets(self, folder: Path) -> dict[str, str]:
+        """The files in a project's assets/ folder, at any depth, by their
+        path from the project's folder, with their versions: hidden ones
+        and links aside (a link could lead out of the project)."""
+        root = folder / ASSETS
+        if not root.is_dir():
+            return {}
+        found = {}
+        for path in root.rglob("*"):
+            name = path.relative_to(folder)
+            if path.is_symlink() or not path.is_file() or any(part.startswith(".") for part in name.parts):
+                continue
+            stat = path.stat()
+            found[name.as_posix()] = f"{stat.st_mtime_ns}-{stat.st_size}"
+        return found
+
+    def asset(self, id: str, path: str) -> Path | None:
+        """The file at `path` in the project `id`'s assets/, or None if it
+        isn't one (see assets)."""
+        folder = self.folder(id)
+        if folder is None or path not in self.assets(folder):
+            return None
+        return folder / path
+
+    def asset_folders(self, folder: Path) -> list[Path]:
+        """A project's assets/ folder and every folder in it, those there
+        are, hidden ones and links aside."""
+        root = folder / ASSETS
+        if not root.is_dir() or root.is_symlink():
+            return []
+        return [root, *sorted(p for p in root.rglob("*") if p.is_dir() and not p.is_symlink()
+                              and not any(part.startswith(".") for part in p.relative_to(folder).parts))]
+
     def details(self, id: str) -> Details | None:
         """The project `id` with what is in it, or None if there is none.
         Its files are checked against their schemas, then against each
-        other: chapters advancing the arc of a character there isn't are
-        broken, for instance."""
+        other and against what is in assets/: chapters advancing the arc of
+        a character there isn't are broken, for instance, and so is a file
+        holding an asset that isn't where it goes, or isn't there."""
         folder = self.folder(id)
         if folder is None:
             return None
@@ -90,8 +127,31 @@ class ProjectFiles:
                 problem = chapters_problem(path, document.data, characters)
                 if problem is not None:
                     found[CHAPTERS][path] = BrokenDocument(problem)
+        assets = self.assets(folder)
+        present = set(assets)
+        for place in PLACES:
+            for path, document in found[place].items():
+                if isinstance(document, Document):
+                    problem = assets_problem(path, schemas.assets(place.name, document.data), present)
+                    if problem is not None:
+                        found[place][path] = BrokenDocument(problem)
         return Details(self.read(folder), {path: Entry(place.name, document) for place in PLACES
-                                           for path, document in found[place].items()})
+                                           for path, document in found[place].items()}, assets)
+
+    def stray_assets(self, id: str) -> list[str]:
+        """What is wrong with the files in the project `id`'s assets/ that
+        no field holds, while every file of its places is as its schema has
+        it (a file that isn't may hold any of them)."""
+        folder = self.folder(id)
+        if folder is None:
+            return []
+        found = {place: self.documents(folder, place) for place in PLACES}
+        documents = [(place, d) for place in PLACES for d in found[place].values()]
+        if any(isinstance(d, BrokenDocument) for _, d in documents):
+            return []
+        held = {path for place, d in documents if isinstance(d, Document)
+                for _, path in schemas.assets(place.name, d.data)}
+        return stray_assets(set(self.assets(folder)), held)
 
     def place_folders(self, folder: Path) -> list[Path]:
         """The folders in a project's folder where its places keep files

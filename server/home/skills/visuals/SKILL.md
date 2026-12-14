@@ -201,14 +201,15 @@ a tool of theirs or have it drawn.
 3. **Look at the result** against the brief: does it show the concept,
    composed as planned, the way the directions say? If not, change the
    prompt and make it again rather than settling.
-4. **Save it** in the project's folder, set the field that holds it, check
-   the project, and show it to the director. They decide whether it
-   stays.
+4. **Show it to the director.** They decide whether it stays; until they
+   accept it, it is not the project's.
+5. **Save it** once accepted, as one of the project's assets: the assets
+   skill says where it goes and how its field holds it.
 
 ## In the Studio
 
 * The art direction and the artwork's direction are the project's
-  `visuals.json`; each picture's place is in the schema of what it
-  depicts.
+  `visuals.json`; the field that holds each picture is in the schema of
+  what it depicts.
 * After changing them, check the project (see the Studio's guide).
 * The director sees them in the Studio's app, as they change.

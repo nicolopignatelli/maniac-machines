@@ -8,11 +8,12 @@
 // lists under it, [{id, name, count?(files), sections?}], nested as deep as it needs: the
 // address of one is its id after its parents', and a part the address
 // lacks picks the first of its level. The context is
-// {project, files, at, href(domain, ...parts)}, `at`
+// {project, files, at, href(domain, ...parts), asset(path)}, `at`
 // being where in the domain the address points (its parts after the
 // domain's: a section, a thing...), and show returns {workspace: [elements],
 // crumbs?: [[text, href?], ...]}, the crumbs after the
-// domain's. Elements showing a file carry its path in data-path, so a change
+// domain's; asset gives the address of one of the project's assets, or
+// null if it isn't there. Elements showing a file carry its path in data-path, so a change
 // can point them out.
 //
 // A change is {path, before, after, files, href}: a file's content before and
@@ -74,11 +75,19 @@ function panel(heading, more, ...content) {
   return section;
 }
 
-// A picture in the project. The API doesn't serve the project's files yet,
-// so its frame shows where the picture is.
-function picture(path, none) {
-  const figure = element("figure", null, path ? "picture" : "picture missing");
-  figure.append(path ? element("code", path) : element("span", none));
+// A picture in the project: its image, or what stands in for it: `none`
+// when there is none yet, its path when it isn't one of the project's
+// assets. It carries its path in data-asset, so a change can point it out.
+function picture(path, none, asset) {
+  const src = path ? asset(path) : null;
+  const figure = element("figure", null, src ? "picture" : "picture missing");
+  if (src) {
+    const img = element("img");
+    img.src = src;
+    img.alt = "";
+    figure.append(img);
+    figure.dataset.asset = path;
+  } else figure.append(path ? element("code", path) : element("span", none));
   return figure;
 }
 
@@ -120,7 +129,7 @@ const overview = {
   id: "overview",
   name: "Overview",
   places: ["core"],
-  show({ project, files, href }) {
+  show({ project, files, href, asset }) {
     const core = data(files, "core.json");
     const story = data(files, "story.json");
     const characters = byRole(ofPlace(files, "character"));
@@ -132,7 +141,7 @@ const overview = {
     const feel = element("div", null, "pair");
     feel.append(field("Genre", text(core.genre), "No genre yet."), field("Tone", text(core.tone), "No tone yet."));
     about.append(title, field("Premise", text(core.premise), "No premise yet."), feel);
-    hero.append(picture(core.cover, "No cover yet"), about);
+    hero.append(picture(core.cover, "No cover yet", asset), about);
 
     const world = shows("story.json", panel("World", link(href("story", "world"), "Story →"),
       text(story.world?.description) ?? element("p", "No world yet.", "none")));
@@ -184,7 +193,7 @@ function outlineSection(story) {
   return [shows("story.json", panel(null, null, stages))];
 }
 
-function worldSection(story) {
+function worldSection(story, asset) {
   const world = story.world ?? {};
   const beside = element("div", null, "beside");
   const about = element("div");
@@ -192,7 +201,7 @@ function worldSection(story) {
   kind.append(field("Type", text(world.type), "No type yet."), field("Time", text(world.time), "No time yet."));
   about.append(field("Description", text(world.description), "No description yet."), kind,
     field("Society", text(world.society), "No society yet."));
-  beside.append(about, picture(world.image, "No picture yet"));
+  beside.append(about, picture(world.image, "No picture yet", asset));
 
   const rules = element("ul", null, "named");
   for (const rule of world.rules ?? []) {
@@ -221,7 +230,7 @@ function screenHead(overline, title, untitled) {
   return head;
 }
 
-function chaptersSection(chapters, files, href) {
+function chaptersSection(chapters, files, href, asset) {
   const list = element("ol", null, "chapters");
   for (const chapter of chapters) {
     const li = element("li");
@@ -240,7 +249,7 @@ function chaptersSection(chapters, files, href) {
       head.append(where);
     }
     li.append(head, text(chapter.synopsis) ?? element("p", "No synopsis yet.", "none"),
-      picture(chapter.picture, "No picture yet"));
+      picture(chapter.picture, "No picture yet", asset));
     list.append(li);
   }
   return [shows("chapters.json", panel(null, null,
@@ -249,7 +258,7 @@ function chaptersSection(chapters, files, href) {
 
 // A chapter's screen: its synopsis to be read, beside its picture and what
 // frames it, and the chapters before and after it.
-function chapterScreen(chapters, i, files, href) {
+function chapterScreen(chapters, i, files, href, asset) {
   const chapter = chapters[i];
   const name = (c) => `${chapters.indexOf(c) + 1}. ${c.title ?? c.id}`;
   const reading = element("div", null, "reading");
@@ -260,7 +269,7 @@ function chapterScreen(chapters, i, files, href) {
     field("Goal", text(chapter.goal), "No goal yet."),
     field("End", text(chapter.end), "No end yet.")));
   const aside = element("div", null, "column");   // its picture, above what frames it
-  aside.append(shows("chapters.json", picture(chapter.picture, "No picture yet")), frame);
+  aside.append(shows("chapters.json", picture(chapter.picture, "No picture yet", asset)), frame);
   reading.append(shows("chapters.json", panel("Synopsis", null,
     text(chapter.synopsis) ?? element("p", "No synopsis yet.", "none"))), aside);
   const turn = element("nav", null, "turn");
@@ -287,7 +296,7 @@ const story = {
     { id: "goal", name: "Goal and conflict" },
     { id: "chapters", name: "Chapters", count: (files) => chaptersOf(files).length },
   ],
-  show({ files, at, href }) {
+  show({ files, at, href, asset }) {
     const story = data(files, "story.json");
     const chapters = chaptersOf(files);
     const [section = "outline"] = at;
@@ -296,18 +305,18 @@ const story = {
     const head = screenHead(null, name);
 
     if (section === "outline") return { workspace: [head, ...outlineSection(story)], crumbs: [[name]] };
-    if (section === "world") return { workspace: [head, ...worldSection(story)], crumbs: [[name]] };
+    if (section === "world") return { workspace: [head, ...worldSection(story, asset)], crumbs: [[name]] };
     if (section === "goal") return { workspace: [head, ...goalSection(story)], crumbs: [[name]] };
 
-    if (!at[1]) return { workspace: [head, ...chaptersSection(chapters, files, href)], crumbs: [[name]] };
+    if (!at[1]) return { workspace: [head, ...chaptersSection(chapters, files, href, asset)], crumbs: [[name]] };
     const crumbs = [[name, href("story", "chapters")]];
     const i = chapters.findIndex((c) => c.id === at[1]);
     if (i < 0) {
       return { workspace: [head, element("p", `There is no chapter ${at[1]}.`, "notice"),
-        ...chaptersSection(chapters, files, href)], crumbs };
+        ...chaptersSection(chapters, files, href, asset)], crumbs };
     }
     const chapter = chapters[i];
-    return { workspace: chapterScreen(chapters, i, files, href), crumbs: [...crumbs, [chapter.title ?? chapter.id]] };
+    return { workspace: chapterScreen(chapters, i, files, href, asset), crumbs: [...crumbs, [chapter.title ?? chapter.id]] };
   },
   changes({ path, before, after, href }) {
     if (path === "chapters.json") return chapterChanges(before, after, href);

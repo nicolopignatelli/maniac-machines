@@ -4,6 +4,13 @@
   "title": "Chapters",
   "description": "The game's chapters, in the story's order: slices of the story built on its foundation (story.schema.json), each told in its synopsis, with a clear start and end, each telling a stretch of a stage of the plot, and some advancing a character's arc too. Their file is the project's chapters.json. Every field but a chapter's id is optional; text is Markdown.",
   "type": "array",
+  "definitions": {
+    "asset": {
+      "description": "One of the project's assets: the path, from the project's folder, of its file or of the folder of files that make it, in assets/. The assets skill says how assets are kept in order.",
+      "type": "string",
+      "pattern": "^assets(/(?!\\.\\.?(/|$))[^/]+)+$"
+    }
+  },
   "items": {
     "type": "object",
     "additionalProperties": false,
@@ -54,9 +61,8 @@
         "minLength": 1
       },
       "picture": {
-        "description": "A picture of the chapter: the path of an image file in the project, from the project's folder.",
-        "type": "string",
-        "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$"
+        "description": "A picture of the chapter: an image, one of the project's assets.",
+        "$ref": "#/definitions/asset"
       }
     }
   }

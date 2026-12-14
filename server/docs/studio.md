@@ -33,6 +33,13 @@ it is made in. Each place has a schema (`home/schemas/`), which agents read
 and `maniac check` checks against. The places are listed in the
 guide for agents.
 
+The files a project's data holds by their path (its images) are its assets,
+all in its `assets/` folder, each a file or a folder of files. The Studio
+checks only that each is there and that nothing is there that no field
+holds: how they are laid out is the agent's, by a method (the `assets`
+skill) rather than a fixed scheme, so that the layout can follow kinds of
+asset the Studio doesn't know yet.
+
 ## The server
 
 `src/maniac/studio/app.py` puts it together: the app's files, each domain's

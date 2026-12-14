@@ -4,6 +4,13 @@
   "title": "Core",
   "description": "What the game is, in a nutshell. Its file is the project's core.json. Every field is optional; text is Markdown.",
   "type": "object",
+  "definitions": {
+    "asset": {
+      "description": "One of the project's assets: the path, from the project's folder, of its file or of the folder of files that make it, in assets/. The assets skill says how assets are kept in order.",
+      "type": "string",
+      "pattern": "^assets(/(?!\\.\\.?(/|$))[^/]+)+$"
+    }
+  },
   "additionalProperties": false,
   "properties": {
     "title": {
@@ -24,9 +31,8 @@
       "type": "string"
     },
     "cover": {
-      "description": "The game's cover art: the path of an image file in the project, from the project's folder.",
-      "type": "string",
-      "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$)).+$"
+      "description": "The game's cover art: an image, one of the project's assets.",
+      "$ref": "#/definitions/asset"
     }
   }
 }

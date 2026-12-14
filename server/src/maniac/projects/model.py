@@ -12,6 +12,11 @@ project can be incomplete at any time and the work can start anywhere: the
 files of a place are JSON documents, each checked against the place's schema
 (maniac.projects.schemas), and where one refers to another's (a chapter to a
 character), against what is there (chapters_problem).
+
+A project's assets (the files its data holds by their path: its images) are
+all in its assets/ folder, each a file or a folder of files, and nothing is
+there that no field holds; how they are laid out in it is the agent's, by
+the assets skill's method.
 """
 
 from __future__ import annotations
@@ -47,6 +52,7 @@ CHAPTERS = Place("chapters", "chapters.json")       # the story's chapters, in o
 CHARACTERS = Place("character", "characters/*.json")   # one file per character
 VISUALS = Place("visuals", "visuals.json")          # how it looks: its art direction
 PLACES = (CORE, STORY, CHAPTERS, CHARACTERS, VISUALS)
+ASSETS = "assets"
 
 
 def character_id(path: str) -> str:
@@ -70,6 +76,30 @@ def chapters_problem(file: str, chapters: list[dict], characters: set[str]) -> s
             return (f"{file}: chapter {id!r} advances the arc of {arc!r}, who isn't one of the characters "
                     f"(characters/{arc}.json)")
     return None
+
+
+def holds(asset: str, path: str) -> bool:
+    """Whether the asset `asset` (a file, or a folder of files) holds the
+    file at `path`."""
+    return path == asset or path.startswith(f"{asset}/")
+
+
+def assets_problem(file: str, assets: list[tuple[tuple[str, ...], str]], present: set[str]) -> str | None:
+    """What is wrong with the assets `file` holds (where each is, its path),
+    that its schema can't tell: an asset that isn't there, as a file or a
+    folder with files in it (`present`: the files in assets/). One problem
+    at a time, as the schema's."""
+    for where, asset in assets:
+        if not any(holds(asset, path) for path in present):
+            return f"{file}: {'.'.join(where)} is {asset!r}, which isn't there"
+    return None
+
+
+def stray_assets(present: set[str], held: set[str]) -> list[str]:
+    """What is wrong with the files in assets/ (`present`) that no asset
+    the project's data holds (`held`) holds."""
+    return [f"{path}: no field holds it" for path in sorted(present)
+            if not any(holds(asset, path) for asset in held)]
 
 
 @dataclass(frozen=True)
@@ -103,13 +133,16 @@ class Entry:
 
 @dataclass(frozen=True)
 class Details:
-    """A project with what is in it: the files of its places, by their path
-    in its folder."""
+    """A project with what is in it: the files of its places, and the files
+    in its assets/ with their versions (which change whenever a file does),
+    each by its path in its folder."""
     project: Project
     files: dict[str, Entry]
+    assets: dict[str, str]
 
     def to_json(self) -> dict:
-        return {"project": self.project.to_json(), "files": {path: e.to_json() for path, e in self.files.items()}}
+        return {"project": self.project.to_json(), "files": {path: e.to_json() for path, e in self.files.items()},
+                "assets": self.assets}
 
 
 def codename_problem(codename: str) -> str | None:

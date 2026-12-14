@@ -23,9 +23,16 @@ export function showProject(view, id, domain, at) {
   let where = { domain, at };
   let project = { id, title: null };
   let files = null;      // path -> {place, data} or {place, problem}, once loaded
+  let assets = {};       // path -> version: the files in the project's assets/
   let notice = null;     // why there is nothing to show, if so
   let entries = [];      // the feed, newest first: {subject, section, detail?, href, time, fresh}
 
+  // The address of one of the project's assets, as its version is: a new
+  // version is a new address, which the browser loads again. Null if it isn't there.
+  const asset = (path) => path in assets
+    ? `/api/projects/${encodeURIComponent(id)}/${path.split("/").map(encodeURIComponent).join("/")}`
+      + `?v=${encodeURIComponent(assets[path])}`
+    : null;
   const domainOf = (place) => DOMAINS.find((d) => d.places.includes(place));
   const problemsIn = (d) => Object.values(files ?? {}).filter((f) => f.problem && d.places.includes(f.place));
 
@@ -114,7 +121,7 @@ export function showProject(view, id, domain, at) {
       workspace.replaceChildren(...(notice ? [element("p", notice, "notice")] : []));
       return;
     }
-    const shown = current.show({ project, files, at: where.at ?? [], href });
+    const shown = current.show({ project, files, at: where.at ?? [], href, asset });
     const top = [];   // the domain's name (the overview has its own heading), then its problems
     if (current !== DOMAINS[0]) top.push(element("h2", current.name, "domain-header"));
     const problems = problemsIn(current);
@@ -151,6 +158,7 @@ export function showProject(view, id, domain, at) {
       notice = null;
       project = data.project;
       files = data.files;
+      assets = data.assets;
       if (before) {
         const time = Date.now();
         const missed = [...new Set([...Object.keys(before), ...Object.keys(files)])].sort()
@@ -175,6 +183,12 @@ export function showProject(view, id, domain, at) {
       render();
       renderFeed();
       pointOut(path, place);
+    },
+    "asset.changed": ({ path, version }) => {
+      if (version) assets[path] = version;
+      else delete assets[path];
+      render();
+      view.querySelectorAll(`[data-asset="${CSS.escape(path)}"]`).forEach(flash);
     },
     "project.removed": () => {
       notice = "This project's folder is gone from the Studio's home.";

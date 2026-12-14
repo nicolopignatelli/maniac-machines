@@ -18,6 +18,27 @@ class SchemasTest(unittest.TestCase):
             fastjsonschema.compile(json.loads(path.read_text()))
 
 
+class AssetsTest(unittest.TestCase):
+    def test_an_asset_is_a_path_in_assets(self):
+        for path in ("cover.png", "art/cover.png", "/assets/core/cover.png", "assets", "assets/",
+                     "assets/../cover.png", "assets/core/../../cover.png", "assets/./cover.png",
+                     "assets//cover.png", "assets/core/", ""):
+            self.assertIsNotNone(schemas.problem("core", "core.json", {"cover": path}), path)
+        for path in ("assets/core/cover.png", "assets/Cover Art.PNG", "assets/core/walk", "assets/a/..b"):
+            self.assertIsNone(schemas.problem("core", "core.json", {"cover": path}), path)
+
+    def test_the_assets_a_file_holds_with_where_their_fields_are(self):
+        self.assertEqual(schemas.assets("core", {"title": "T", "cover": "assets/core/cover.png"}),
+                         [(("cover",), "assets/core/cover.png")])
+        self.assertEqual(schemas.assets("story", {"world": {"image": "x.png", "type": "y"}, "goal": "z"}),
+                         [(("world", "image"), "x.png")])
+        self.assertEqual(schemas.assets("chapters", [{"id": "a", "picture": "x.png"}, {"id": "b"},
+                                                     {"id": "c", "picture": "y.png"}]),
+                         [(("a", "picture"), "x.png"), (("c", "picture"), "y.png")])
+        self.assertEqual(schemas.assets("visuals", {"palette": {"colours": [{"name": "n", "rgb": "#000000"}]}}),
+                         [])
+
+
 class CoreSchemaTest(unittest.TestCase):
     def problem(self, data) -> str | None:
         return schemas.problem("core", "core.json", data)
@@ -29,18 +50,16 @@ class CoreSchemaTest(unittest.TestCase):
             "premise": "Film noir in a *lighthouse*.",
             "genre": "A noir mystery, played straight.",
             "tone": "Bleak, rain-soaked, quietly funny.",
-            "cover": "art/cover.png",
+            "cover": "assets/core/cover.png",
         }))
 
     def test_what_isnt_in_the_schema_is_refused(self):
         self.assertEqual(self.problem({"themes": "loss"}), "core.json must not contain {'themes'} properties")
         self.assertIsNotNone(self.problem({"title": ""}))
 
-    def test_the_cover_is_a_path_in_the_project(self):
-        for path in ("/etc/cover.png", "../cover.png", "art/../../cover.png", ""):
-            self.assertIsNotNone(self.problem({"cover": path}), path)
-        for path in ("cover.png", "art/cover.png", "art/..cover.png"):
-            self.assertIsNone(self.problem({"cover": path}), path)
+    def test_the_cover_is_an_asset(self):
+        self.assertIsNotNone(self.problem({"cover": "cover.png"}))
+        self.assertIsNone(self.problem({"cover": "assets/core/cover.png"}))
 
 
 class StorySchemaTest(unittest.TestCase):
@@ -60,7 +79,7 @@ class StorySchemaTest(unittest.TestCase):
             },
             "world": {
                 "description": "A rock in the fog.",
-                "image": "pictures/world.png",
+                "image": "assets/story/world/image.png",
                 "type": "Realistic, with one ghost.",
                 "time": "1912, the winter the light was automated.",
                 "society": "The lighthouse board, far away, decides who keeps the light.",
@@ -85,11 +104,9 @@ class StorySchemaTest(unittest.TestCase):
         self.assertEqual(self.problem({"world": {"rules": [{"description": "No name."}]}}),
                          "story.json: world.rules[0] must contain ['name'] properties")
 
-    def test_the_worlds_picture_is_a_path_in_the_project(self):
-        for path in ("/etc/world.png", "../world.png", "pictures/../../world.png", ""):
-            self.assertIsNotNone(self.problem({"world": {"image": path}}), path)
-        for path in ("world.png", "pictures/world.png", "pictures/..world.png"):
-            self.assertIsNone(self.problem({"world": {"image": path}}), path)
+    def test_the_worlds_picture_is_an_asset(self):
+        self.assertIsNotNone(self.problem({"world": {"image": "world.png"}}))
+        self.assertIsNone(self.problem({"world": {"image": "assets/story/world/image.png"}}))
 
 
 class ChaptersSchemaTest(unittest.TestCase):
@@ -120,11 +137,9 @@ class ChaptersSchemaTest(unittest.TestCase):
         for stage in ("exposition", "inciting_event", "rising_action", "dilemma", "climax", "denouement"):
             self.assertIsNone(self.problem([{"id": "a", "stage": stage}]), stage)
 
-    def test_a_chapters_picture_is_a_path_in_the_project(self):
-        for path in ("/etc/wreck.png", "../wreck.png", "pictures/../../wreck.png", ""):
-            self.assertIsNotNone(self.problem([{"id": "a", "picture": path}]), path)
-        for path in ("wreck.png", "pictures/wreck.png", "pictures/..wreck.png"):
-            self.assertIsNone(self.problem([{"id": "a", "picture": path}]), path)
+    def test_a_chapters_picture_is_an_asset(self):
+        self.assertIsNotNone(self.problem([{"id": "a", "picture": "wreck.png"}]))
+        self.assertIsNone(self.problem([{"id": "a", "picture": "assets/chapters/a/picture.png"}]))
 
     def test_the_stages_are_the_outlines(self):
         story = json.loads((schemas.SCHEMAS / "story.schema.json").read_text())

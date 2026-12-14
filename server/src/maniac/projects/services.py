@@ -5,6 +5,8 @@ wrong with it."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from .files import ProjectFiles
 from .model import BrokenDocument, Details, Project, codename_problem
 
@@ -19,13 +21,20 @@ def open_project(files: ProjectFiles, id: str) -> Details | None:
     return files.details(id)
 
 
+def asset(files: ProjectFiles, id: str, path: str) -> Path | None:
+    """The file at `path` (from the project's folder) in the project `id`'s
+    assets/, or None if there is none."""
+    return files.asset(id, path)
+
+
 def check_project(files: ProjectFiles, id: str) -> list[str] | None:
     """What is wrong with the project `id`: its folder's name as a codename,
-    and the files of every known place, as the Studio opens them
-    (ProjectFiles.details), each problem naming its file. None if there is
-    no such project."""
+    the files of every known place, as the Studio opens them
+    (ProjectFiles.details), and files in its assets/ that no field holds,
+    each problem naming its file. None if there is no such project."""
     details = files.details(id)
     if details is None:
         return None
     problems = [p for p in [codename_problem(id)] if p]
-    return problems + [e.document.problem for e in details.files.values() if isinstance(e.document, BrokenDocument)]
+    problems += [e.document.problem for e in details.files.values() if isinstance(e.document, BrokenDocument)]
+    return problems + files.stray_assets(id)
