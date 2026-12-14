@@ -801,6 +801,13 @@ footer.status {
   object-fit: cover;
 }
 
+/* A character's card shows their portrait whole, upright as it is drawn */
+.card .thumb.upright,
+.card .portrait.upright {
+  height: auto;
+  aspect-ratio: 3 / 4;
+}
+
 /* Pictures in a grid, with their captions: a place's gallery, a character's study */
 
 .gallery {

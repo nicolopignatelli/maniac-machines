@@ -95,10 +95,11 @@ function picture(path, none, asset, shape) {
 }
 
 // A card's or the cast's small picture: the image, or the stripes when there is none.
-function thumb(path, asset) {
+// Its shape, if given, frames it whole: "upright" (3:4).
+function thumb(path, asset, shape) {
   const src = path ? asset(path) : null;
-  if (!src) return element("i", null, "portrait");
-  const img = element("img", null, "thumb");
+  if (!src) return element("i", null, ["portrait", shape].filter(Boolean).join(" "));
+  const img = element("img", null, ["thumb", shape].filter(Boolean).join(" "));
   img.src = src;
   img.alt = "";
   img.dataset.asset = path;
@@ -501,7 +502,7 @@ const characters = {
         body.append(element("strong", file.data.name));
         const description = line(file.data.description);
         if (description) body.append(description);
-        li.append(link(href("characters", characterId(path)), thumb(file.data.portrait, asset), body));
+        li.append(link(href("characters", characterId(path)), thumb(file.data.portrait, asset, "upright"), body));
         grid.append(li);
       }
       const group = element("section", null, "group");
