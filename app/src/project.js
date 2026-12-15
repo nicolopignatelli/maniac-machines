@@ -3,7 +3,9 @@
 // (server/src/maniac/projects/events.py): the rail of its domains
 // (domains.js), the domain picked in the workspace, where in it (a tab, a
 // thing's own screen), the feed of what changed since the page opened,
-// under the rail, and in the status line its problems.
+// under the rail, and in the status line its problems. Following the
+// agent (a choice kept across pages and visits), the view goes wherever the
+// feed's newest entry points, as each change comes in.
 
 import { DOMAINS } from "./domains.js";
 import { ago, crumbs, element, flash, link, page, status } from "./dom.js";
@@ -14,6 +16,7 @@ export function showProject(view, id, domain, at) {
   const rail = $(".domains");
   const feed = $(".feed .entries");
   const feedEmpty = $(".feed .none");
+  const following = $(".feed .follow input");
   const workspace = $(".workspace");
   const base = `#/projects/${encodeURIComponent(id)}`;
   // The address of a domain, and of where in it (parts: a tab, a thing...).
@@ -27,6 +30,23 @@ export function showProject(view, id, domain, at) {
   let puzzles = { chapters: [] };   // the puzzles' map, as the server plays them
   let notice = null;     // why there is nothing to show, if so
   let entries = [];      // the feed, newest first: {subject, section, detail?, href, time, fresh}
+  let pointing = null;   // the change to point out once the view has followed the agent to it: {path, part}
+
+  // Follow the agent: go where the feed's newest entry points, then point
+  // out what changed there. False if the view is there already, or isn't
+  // following.
+  const FOLLOW = "maniac.follow-the-agent";
+  following.checked = localStorage.getItem(FOLLOW) === "yes";
+  function follows(entry, path, part) {
+    if (!following.checked || !entry || location.hash === entry.href) return false;
+    pointing = path ? { path, part } : null;
+    location.hash = entry.href;
+    return true;
+  }
+  following.addEventListener("change", () => {
+    localStorage.setItem(FOLLOW, following.checked ? "yes" : "no");
+    follows(entries[0]);
+  });
 
   // The address of one of the project's assets, as its version is: a new
   // version is a new address, which the browser loads again. Null if it isn't there.
@@ -171,6 +191,7 @@ export function showProject(view, id, domain, at) {
           .flatMap((path) => told(path, before[path], files[path]));
         entries = [...missed.map((e) => ({ ...e, time, fresh: true })), ...entries].slice(0, 100);
         renderFeed();
+        follows(missed[0]);
       }
       render();
     },
@@ -184,10 +205,11 @@ export function showProject(view, id, domain, at) {
       if (file) files[path] = file;
       else delete files[path];
       const time = Date.now();
-      entries = [...told(path, before, file).map((e) => ({ ...e, time, fresh: true })), ...entries].slice(0, 100);
+      const news = told(path, before, file);
+      entries = [...news.map((e) => ({ ...e, time, fresh: true })), ...entries].slice(0, 100);
       render();
       renderFeed();
-      pointOut(path, part);
+      if (!follows(news[0], path, part)) pointOut(path, part);
     },
     "puzzles.changed": (data) => {
       puzzles = data.puzzles;
@@ -215,6 +237,11 @@ export function showProject(view, id, domain, at) {
       where = { domain, at };
       render();
       workspace.scrollTop = 0;   // another screen starts at its top; a change to this one keeps the place
+      if (pointing) {            // followed the agent here: show what it changed
+        view.querySelector(`[data-path="${CSS.escape(pointing.path)}"]`)?.scrollIntoView({ block: "nearest" });
+        pointOut(pointing.path, pointing.part);
+        pointing = null;
+      }
     },
     leave() {
       clearInterval(ticking);
