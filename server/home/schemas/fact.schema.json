@@ -1,0 +1,56 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "fact.schema.json",
+  "title": "Fact",
+  "description": "One of the game's facts: something that is so without being an item held, a place open or a character there, which puzzles can need, make so and make no longer so (puzzles.schema.json). Its file is facts/ID.json in the project, ID naming the fact in the Studio. A puzzle may bring a fact in with nothing but its name, to be worked out later. Text is Markdown.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "description": "The fact in a few words, as the Studio labels it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "says": {
+      "description": "What is true once the fact is so, in a sentence.",
+      "type": "string",
+      "minLength": 1
+    },
+    "kind": {
+      "description": "What kind of fact it is: knowledge, what the protagonists have learned; mind, what a character believes, has agreed to or feels; state, how a place or a thing that stays where it is stands; event, something that has happened. Knowledge and events, once so, stay so: no puzzle takes them. Until it is decided, there is none.",
+      "enum": [
+        "knowledge",
+        "mind",
+        "state",
+        "event"
+      ]
+    },
+    "about": {
+      "description": "What the fact is about, by its id, one of the project's: a character (a mind is always about one), a place or an item (a state is always about one of them). Knowledge and events may be about something, or not.",
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "character": {
+          "description": "A character's id (characters/ID.json).",
+          "type": "string",
+          "minLength": 1
+        },
+        "place": {
+          "description": "A place's id (places/ID.json).",
+          "type": "string",
+          "minLength": 1
+        },
+        "item": {
+          "description": "An item's id (items/ID.json).",
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

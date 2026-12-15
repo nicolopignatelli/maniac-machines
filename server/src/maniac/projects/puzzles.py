@@ -1,0 +1,258 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A project's puzzles, chapter by chapter (puzzles.schema.json), checked
+against each other and against what is in the project, and mapped over the
+story.
+
+Each chapter's chart (puzzles/CHAPTER.json) has a start, which changes what
+is so when the chapter begins, its puzzles, each needing things to be so and
+making things so or no longer so, and a goal, the puzzle that completes the
+chapter. What can be so is an item held, a place open, a character there or
+a fact true (facts/ID.json): a condition, (kind, id). Nothing is so that
+nothing made so, and what has been learned or has happened (a fact of the
+kind knowledge or event) is never taken back.
+
+Charts are checked first for what they refer to, then played: every order
+the player could solve a chapter's puzzles in is tried, from every way the
+chapters before it can end, the way the solver tries a built game's moves.
+A puzzle that can never be solved, a chapter whose goal can't be reached
+and an order of play that leaves the goal out of reach (a dead end) are
+problems of the chart they are in. A chapter's ways of ending are where the
+next chapter starts from; after a chapter without a goal, or one with a
+problem, where the later ones start from isn't known, and they aren't
+played.
+
+The same play makes the puzzles' map (analyse), for the app and for agents:
+chapter by chapter, each puzzle with what it comes after and how it is
+solved, and each condition with whether it is so when the chapter starts and
+ends and what makes it so, needs it and takes it. `maniac puzzles --help`
+says its shape, for the agents who read it.
+"""
+
+from __future__ import annotations
+
+from collections import deque
+
+KINDS = ("items", "places", "characters", "facts")
+NAMES = {"items": "item", "places": "place", "characters": "character", "facts": "fact"}
+CHANGES = ("needs", "gives", "takes")
+LASTING = {"knowledge": "what has been learned stays learned", "event": "what has happened stays happened"}
+LIMIT = 20_000   # the most situations one chart's play may reach before the check gives up on it
+
+Condition = tuple[str, str]
+State = frozenset[Condition]
+
+
+def conditions(changes: dict | None) -> State:
+    """The conditions a puzzle's (or a start's) needs, gives or takes."""
+    return frozenset((kind, id) for kind in KINDS for id in (changes or {}).get(kind, []))
+
+
+def named(condition: Condition) -> str:
+    kind, id = condition
+    return f"the {NAMES[kind]} {id!r}"
+
+
+def file(chapter: str) -> str:
+    return f"puzzles/{chapter}.json"
+
+
+def how(states, condition: Condition) -> str | None:
+    """Whether `condition` is so in all of `states`, some or none (None if they aren't known)."""
+    if states is None:
+        return None
+    holding = [condition in state for state in states]
+    return "always" if holding and all(holding) else "some" if any(holding) else "never"
+
+
+def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: dict[str, set[str]],
+            kinds: dict[str, str]) -> tuple[dict[str, str], dict]:
+    """What is wrong with the charts, and their map. `charts` is each
+    chart's content by its chapter's id (None if its file is broken),
+    `chapters` the chapters' ids in order (None if they can't be told),
+    `things` the project's items, places, characters and facts, their ids
+    by kind, and `kinds` the facts' kinds, by id. One problem per chart, by
+    its chapter's id."""
+    found: dict[str, str] = {}
+    for chapter, chart in charts.items():
+        if chart is not None:
+            problem = references(chapter, chart, chapters, things, kinds)
+            if problem is not None:
+                found[chapter] = problem
+    mapped = []
+    entries: set[State] | None = {frozenset()}
+    for chapter in chapters or []:
+        chart = charts.get(chapter, {}) or {}
+        playable = chapter not in charts or (charts[chapter] is not None and chapter not in found)
+        played = play(chapter, chart, entries) if playable and entries is not None else None
+        if played is not None and played["problem"] is not None:
+            found[chapter] = played["problem"]
+        mapped.append(chart_map(chapter, chart, played))
+        entries = played["ends"] if played is not None else None
+    return found, {"chapters": mapped}
+
+
+def references(chapter: str, chart: dict, chapters: list[str] | None, things: dict[str, set[str]],
+               kinds: dict[str, str]) -> str | None:
+    """What is wrong with what the chart refers to: its chapter, its
+    puzzles' ids, its goal, and the items, places, characters and facts its
+    start and puzzles need, give and take; and facts taken that last."""
+    where = file(chapter)
+    if chapters is not None and chapter not in chapters:
+        return f"{where}: there is no chapter {chapter!r} (chapters.json) for it to be the puzzles of"
+    seen = set()
+    for puzzle in chart.get("puzzles", []):
+        if puzzle["id"] in seen:
+            return f"{where}: two puzzles are called {puzzle['id']!r}"
+        seen.add(puzzle["id"])
+    goal = chart.get("goal")
+    if goal is not None and goal not in seen:
+        return f"{where}: its goal is {goal!r}, which isn't one of its puzzles"
+    sources = [("its start", chart.get("start", {}), ("gives", "takes"))]
+    sources += [(f"puzzle {p['id']!r}", p, CHANGES) for p in chart.get("puzzles", [])]
+    for who, what, changes in sources:
+        for change in changes:
+            for kind, id in sorted(conditions(what.get(change))):
+                if id not in things[kind]:
+                    return (f"{where}: {who} {change} {named((kind, id))}, which isn't one of the {kind} "
+                            f"({kind}/{id}.json)")
+                if change == "takes" and kind == "facts" and kinds.get(id) in LASTING:
+                    return (f"{where}: {who} takes {named((kind, id))}, which is {kinds[id]}: "
+                            f"{LASTING[kinds[id]]}")
+    return None
+
+
+def play(chapter: str, chart: dict, entries: set[State]) -> dict:
+    """Every order the chart's puzzles can be solved in, from each of the
+    states the chapter can begin in (`entries`): {"problem", "begins",
+    "ends", "solved"}: its problem, if it has one; the states it begins in,
+    once its start has changed them; the states it can end in (None if it
+    has no goal, or a problem that leaves where it ends unknown); and how
+    each puzzle is solved on the ways through it ("always", "some",
+    "never")."""
+    where = file(chapter)
+    start = chart.get("start", {})
+    gives, takes = conditions(start.get("gives")), conditions(start.get("takes"))
+    puzzles = {p["id"]: (conditions(p.get("needs")), conditions(p.get("gives")), conditions(p.get("takes")))
+               for p in chart.get("puzzles", [])}
+    order = [p["id"] for p in chart.get("puzzles", [])]
+    goal = chart.get("goal")
+    begins = {(entry - takes) | gives for entry in entries}
+    result = {"problem": None, "begins": begins, "ends": None, "solved": {id: "never" for id in order}}
+    if not order:   # a chapter without puzzles goes on as it begins
+        result["ends"] = begins
+        return result
+
+    # Situations: what is so, and which puzzles are solved. Each one's way in: the one before, and the puzzle solved.
+    begin = [(state, frozenset()) for state in sorted(begins, key=sorted)]
+    came: dict = {situation: None for situation in begin}
+    queue = deque(begin)
+    ending: list = []            # the situations the goal is solved in
+    onward: dict = {}            # each situation's next ones
+    while queue:
+        situation = queue.popleft()
+        state, solved = situation
+        onward[situation] = []
+        if goal in solved:
+            ending.append(situation)
+            continue
+        for id in order:
+            needs, adds, removes = puzzles[id]
+            if id in solved or not needs <= state:
+                continue
+            after = ((state - removes) | adds, solved | {id})
+            onward[situation].append(after)
+            if after not in came:
+                if len(came) >= LIMIT:
+                    result["problem"] = (f"{where}: its puzzles can be solved in too many orders to check them all "
+                                         f"(more than {LIMIT} situations)")
+                    result["solved"] = {id: None for id in order}
+                    return result
+                came[after] = (situation, id)
+                queue.append(after)
+
+    reached = set().union(*(solved for _, solved in came))
+    for id in order:
+        if id in reached:
+            everywhere = ending and all(id in solved for _, solved in ending)
+            result["solved"][id] = "always" if everywhere else "some"
+    for id in ([goal] if goal else []) + [i for i in order if i != goal]:
+        if id not in reached:
+            needs = puzzles[id][0]
+            ever = set().union(*(state for state, _ in came))
+            never = sorted(needs - ever)
+            why = (f"nothing makes {named(never[0])} so in time" if never
+                   else "what it needs is never all so at once")
+            if id == goal:
+                result["problem"] = f"{where}: its goal, {id!r}, can never be solved: {why}"
+                return result
+            result["problem"] = f"{where}: puzzle {id!r} can never be solved: {why}"
+            break
+    if not goal:
+        return result
+
+    # Dead ends: situations the goal can't be reached from, the first found by the fewest puzzles solved.
+    reach = set(ending)
+    before: dict = {}
+    for situation, nexts in onward.items():
+        for after in nexts:
+            before.setdefault(after, []).append(situation)
+    queue = deque(ending)
+    while queue:
+        for situation in before.get(queue.popleft(), []):
+            if situation not in reach:
+                reach.add(situation)
+                queue.append(situation)
+    dead = next((s for s in came if s not in reach), None)   # in the order they were found: fewest puzzles first
+    if dead is not None:
+        steps = []
+        while came[dead] is not None:
+            dead, id = came[dead]
+            steps.append(repr(id))
+        result["problem"] = (f"{where}: solving {', then '.join(reversed(steps))} leaves its goal out of reach"
+                             if steps else
+                             f"{where}: from one of the ways the chapters before it can end, its goal is out of reach")
+        return result
+    result["ends"] = {state for state, _ in ending}
+    return result
+
+
+def chart_map(chapter: str, chart: dict, played: dict | None) -> dict:
+    """The chapter's part of the map (see the module's doc), from its chart
+    and how it was played (None if it wasn't)."""
+    start = chart.get("start", {})
+    start_gives = conditions(start.get("gives"))
+    givers: dict[Condition, list[str]] = {}
+    for puzzle in chart.get("puzzles", []):
+        for condition in conditions(puzzle.get("gives")):
+            givers.setdefault(condition, []).append(puzzle["id"])
+    puzzles = []
+    for puzzle in chart.get("puzzles", []):
+        needs = conditions(puzzle.get("needs"))
+        after = sorted({g for c in needs for g in givers.get(c, []) if g != puzzle["id"]})
+        puzzles.append({"id": puzzle["id"], "after": after, "start": bool(needs & start_gives),
+                        "goal": puzzle["id"] == chart.get("goal"),
+                        "solved": played["solved"].get(puzzle["id"]) if played else None})
+    referred: dict[Condition, dict] = {}
+
+    def entry(condition: Condition) -> dict:
+        return referred.setdefault(condition, {"kind": condition[0], "id": condition[1], "start_gives": False,
+                                               "start_takes": False, "made_so_by": [], "needed_by": [],
+                                               "taken_by": []})
+
+    for condition in start_gives:
+        entry(condition)["start_gives"] = True
+    for condition in conditions(start.get("takes")):
+        entry(condition)["start_takes"] = True
+    for puzzle in chart.get("puzzles", []):
+        for change, said in (("gives", "made_so_by"), ("needs", "needed_by"), ("takes", "taken_by")):
+            for condition in conditions(puzzle.get(change)):
+                entry(condition)[said].append(puzzle["id"])
+    if played is not None:
+        for state in played["begins"]:
+            for condition in state:
+                entry(condition)
+    for condition, said in referred.items():
+        said["at_start"] = how(played["begins"] if played else None, condition)
+        said["at_end"] = how(played["ends"] if played else None, condition)
+    return {"chapter": chapter, "played": played is not None and played["problem"] is None,
+            "puzzles": puzzles, "conditions": [referred[c] for c in sorted(referred)]}

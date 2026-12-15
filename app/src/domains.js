@@ -8,7 +8,8 @@
 // lists under it, [{id, name, count?(files), sections?}], nested as deep as it needs: the
 // address of one is its id after its parents', and a part the address
 // lacks picks the first of its level. The context is
-// {project, files, at, href(domain, ...parts), asset(path), assetFiles(path)}, `at`
+// {project, files, puzzles, at, href(domain, ...parts), asset(path), assetFiles(path)},
+// `puzzles` being the puzzles' map as the server plays them (maniac.projects.puzzles), `at`
 // being where in the domain the address points (its parts after the
 // domain's: a section, a thing...), and show returns {workspace: [elements],
 // crumbs?: [[text, href?], ...]}, the crumbs after the
@@ -79,8 +80,8 @@ function panel(heading, more, ...content) {
 // A picture in the project: its image, or what stands in for it: `none`
 // when there is none yet, its path when it isn't one of the project's
 // assets. It carries its path in data-asset, so a change can point it out.
-// Its shape, if its schema fixes one, frames it: "upright" (3:4) or
-// "wide" (16:9).
+// Its shape, if its schema fixes one, frames it: "upright" (3:4), "wide"
+// (16:9) or "square" (1:1).
 function picture(path, none, asset, shape) {
   const src = path ? asset(path) : null;
   const figure = element("figure", null, ["picture", src ? null : "missing", shape].filter(Boolean).join(" "));
@@ -478,7 +479,8 @@ function characterScreen([path, { data: character }], files, href, asset, assetF
       shows(path, panel("Relationships", null, relationships)),
       shows(path, panel("Arc", null, ends,
         field("Chapters that advance it", advancing.children.length ? advancing : null, "No chapter advances it yet."))),
-      shows(path, panel("Study", null, ...studied))],
+      shows(path, panel("Study", null, ...studied)), shows(path, usedIn(files, "characters", id, href)),
+      shows(path, factsAbout(files, "character", id, href))],
     crumbs: [[character.name]],
   };
 }
@@ -562,7 +564,7 @@ function placesInOrder(places) {
 }
 
 // A place's screen: what it is and where, to the senses, and its pictures.
-function placeScreen(id, places, href, asset) {
+function placeScreen(id, places, files, href, asset) {
   const { path, place } = places.get(id);
   const outer = within(places, place);
   const inside = placesInOrder(places).filter(([, , p]) => p.within === id).map(([i, , p]) => [i, p]);
@@ -597,7 +599,8 @@ function placeScreen(id, places, href, asset) {
   return {
     workspace: [screenHead("Place", place.name), shows(path, panel(null, null, beside)),
       shows(path, panel("Senses", null, ...pairs)),
-      shows(path, panel("Gallery", null, pictures.children.length ? pictures : element("p", "No pictures yet.", "none")))],
+      shows(path, panel("Gallery", null, pictures.children.length ? pictures : element("p", "No pictures yet.", "none"))),
+      shows(path, usedIn(files, "places", id, href)), shows(path, factsAbout(files, "place", id, href))],
     crumbs: [...outer.map(([i, p]) => [p.name, href("places", i)]), [place.name]],
   };
 }
@@ -612,7 +615,7 @@ const places = {
   show({ files, at, href, asset }) {
     const [item] = at;
     const all = placesOf(files);
-    if (item && all.has(item)) return placeScreen(item, all, href, asset);
+    if (item && all.has(item)) return placeScreen(item, all, files, href, asset);
     const grid = element("ul", null, "cards");
     for (const [id, path, place] of placesInOrder(all)) {
       const li = shows(path, element("li", null, "card"));
@@ -697,4 +700,598 @@ const visuals = {
   },
 };
 
-export const DOMAINS = [overview, story, visuals, characters, places];
+// The items' ids are their files' names: items/ID.json; and the facts': facts/ID.json.
+function itemId(path) {
+  return path.replace(/^items\//, "").replace(/\.json$/, "");
+}
+
+function factId(path) {
+  return path.replace(/^facts\//, "").replace(/\.json$/, "");
+}
+
+// The chapters, by id, each with its number: Map(id -> {chapter, number}).
+function chaptersById(files) {
+  return new Map(chaptersOf(files).map((chapter, i) => [chapter.id, { chapter, number: i + 1 }]));
+}
+
+// A chapter as the puzzles name it: its number and title.
+function chapterName({ chapter, number }) {
+  return `${number}. ${chapter.title ?? chapter.id}`;
+}
+
+// Each chapter's puzzles, its chart (puzzles/CHAPTER.json), by the chapter's id.
+function chartsOf(files) {
+  return new Map(ofPart(files, "puzzles").map(([path, file]) => [path.replace(/^puzzles\//, "").replace(/\.json$/, ""),
+    file.data]));
+}
+
+// A chapter's part of the puzzles' map (maniac.projects.puzzles), if the server mapped it.
+function mapOf(puzzles, chapterId) {
+  return puzzles.chapters.find((c) => c.chapter === chapterId);
+}
+
+// What can be so (puzzles.schema.json), by kind: items held, places open,
+// characters there, facts true, each kind's things in the folder of its
+// name. Facts have their screens among the puzzles; the others in the
+// domain of their kind's name.
+const KINDS = [["items", "Items held"], ["places", "Places open"], ["characters", "Characters there"], ["facts", "Facts"]];
+
+// The kinds of facts (fact.schema.json), in the order they are shown.
+const FACT_KINDS = [["knowledge", "Knowledge"], ["mind", "Minds"], ["state", "States"], ["event", "Events"]];
+
+// The conditions a puzzle (or a start) needs, gives or takes: [[kind, id]].
+function conditions(changes) {
+  return KINDS.flatMap(([kind]) => (changes?.[kind] ?? []).map((id) => [kind, id]));
+}
+
+// The name of one of the project's things, by its kind and id, or its id if it has none.
+function nameOf(files, kind, id) {
+  return data(files, `${kind}/${id}.json`).name ?? id;
+}
+
+// The address of a thing's screen.
+function thingHref(href, kind, id) {
+  return kind === "facts" ? href("puzzles", "facts", id) : href(kind, id);
+}
+
+// A condition as a tag, a link to its thing if `linked`; a fact's tag says it in full when hovered.
+function tag(files, href, [kind, id], linked) {
+  const e = linked ? link(thingHref(href, kind, id), nameOf(files, kind, id)) : element("span", nameOf(files, kind, id));
+  e.className = `tag ${kind}`;
+  if (kind === "facts" && data(files, `facts/${id}.json`).says) e.title = data(files, `facts/${id}.json`).says;
+  return e;
+}
+
+// The address of a puzzle's screen, in its chapter's: #/projects/ID/puzzles/chapters/CHAPTER/PUZZLE.
+function puzzleHref(href, chapterId, id) {
+  return href("puzzles", "chapters", chapterId, ...(id ? [id] : []));
+}
+
+// How the chart's puzzles follow from one another, as the map has it:
+// each comes after those that give something it needs, and after the start
+// (START, never a puzzle's id, which has no "_") if it needs nothing else
+// but what the start gives: everything comes after the start, so it points
+// only to what can be solved straight away.
+const START = "_start";
+
+function arrows(mapped) {
+  return new Map((mapped?.puzzles ?? []).map((p) => [p.id, p.after.length ? p.after : p.start ? [START] : []]));
+}
+
+// Each puzzle's row in the chart, the start's being 0: one below the lowest of what it comes after.
+function rowsOf(after) {
+  const rows = new Map([[START, 0]]);
+  const rowOf = (id, seen = new Set()) => {
+    if (rows.has(id)) return rows.get(id);
+    if (seen.has(id)) return 1;   // givers in a loop: drawn, not followed
+    seen.add(id);
+    const row = Math.max(0, ...(after.get(id) ?? []).map((a) => rowOf(a, seen))) + 1;
+    rows.set(id, row);
+    return row;
+  };
+  [...after.keys()].forEach((id) => rowOf(id));
+  return rows;
+}
+
+// A chapter's chart: its start on top, then its puzzles in rows, each
+// below what it comes after, as far down as that puts it; in a row, under
+// what they come after, as far as they can. The goal, the puzzle that
+// completes the chapter, stands out; the puzzles solved on only some ways
+// through the chapter are optional, and look it. An arrow that passes rows
+// goes down the gap nearest its ends that no puzzle stands in.
+const NODE = { width: 240, height: 88, column: 264, row: 128 };
+
+function chart(chapterId, chart_, mapped, files, href) {
+  const after = arrows(mapped);
+  const puzzles = new Map((chart_.puzzles ?? []).map((p) => [p.id, p]));
+  const solved = new Map((mapped?.puzzles ?? []).map((p) => [p.id, p.solved]));
+  const rows = rowsOf(after);
+  const count = Math.max(...rows.values()) + 1;
+  const byRow = Array.from({ length: count }, () => []);
+  [START, ...puzzles.keys()].forEach((id) => byRow[rows.get(id) ?? 1].push(id));
+  const column = new Map();
+  byRow.forEach((row, r) => {
+    const under = (id) => {
+      const above = (after.get(id) ?? []).map((a) => column.get(a)).filter((c) => c !== undefined);
+      return above.length ? above.reduce((x, y) => x + y) / above.length : Infinity;
+    };
+    if (r) row.sort((a, b) => under(a) - under(b) || puzzles.get(a).name.localeCompare(puzzles.get(b).name));
+    row.forEach((id, i) => column.set(id, i - (row.length - 1) / 2));
+  });
+  const wide = Math.max(1, ...byRow.map((row) => row.length));
+  const width = wide * NODE.column - (NODE.column - NODE.width);
+  const height = (count - 1) * NODE.row + NODE.height;
+  const x = (c) => width / 2 + c * NODE.column - NODE.width / 2;
+
+  const box = element("div", null, "chart");
+  box.style.width = `${width}px`;
+  box.style.height = `${height}px`;
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("width", width);
+  svg.setAttribute("height", height);
+  svg.innerHTML = '<defs><marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" '
+    + 'markerHeight="6" orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>';
+  const free = (lane, from, to) => byRow.slice(from, to).every((row) => row.every((id) => Math.abs(column.get(id) - lane) >= 0.5));
+  const lanes = [];
+  for (let lane = -wide / 2; lane <= wide / 2; lane += 0.5) lanes.push(lane);
+  for (const [id, before] of after) {
+    for (const a of before) {
+      if (!column.has(a) || !column.has(id)) continue;
+      const [c1, r1, c2, r2] = [column.get(a), rows.get(a), column.get(id), rows.get(id)];
+      const [x1, y1] = [x(c1) + NODE.width / 2, r1 * NODE.row + NODE.height];
+      const [x2, y2] = [x(c2) + NODE.width / 2, r2 * NODE.row - 4];
+      let d;
+      if (r2 > r1 + 1) {   // down a gap, between the rows it passes
+        const lane = lanes.filter((l) => free(l, r1 + 1, r2))
+          .sort((l, m) => Math.abs(l - c1) + Math.abs(l - c2) - Math.abs(m - c1) - Math.abs(m - c2))[0] ?? c2;
+        const xl = x(lane) + NODE.width / 2;
+        const [ya, yb] = [(r1 + 1) * NODE.row - 12, (r2 - 1) * NODE.row + NODE.height + 12];
+        d = `M${x1} ${y1} C${x1} ${(y1 + ya) / 2} ${xl} ${(y1 + ya) / 2} ${xl} ${ya} L${xl} ${yb} `
+          + `C${xl} ${(yb + y2) / 2} ${x2} ${(yb + y2) / 2} ${x2} ${y2}`;
+      } else {
+        const bend = (y2 - y1) / 2;
+        d = `M${x1} ${y1} C${x1} ${y1 + bend} ${x2} ${y2 - bend} ${x2} ${y2}`;
+      }
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", d);
+      path.setAttribute("marker-end", "url(#arrowhead)");
+      svg.append(path);
+    }
+  }
+  box.append(svg);
+
+  const place = (e, id) => {
+    e.style.left = `${x(column.get(id))}px`;
+    e.style.top = `${rows.get(id) * NODE.row}px`;
+    e.style.width = `${NODE.width}px`;
+    e.style.height = `${NODE.height}px`;
+    return e;
+  };
+  const tags = (changes) => {
+    const span = element("span", null, "tags");
+    span.append(...conditions(changes).map((c) => tag(files, href, c, false)));
+    return span;
+  };
+  const start = place(element("div", null, "node start"), START);
+  start.append(element("small", "The chapter starts"), tags(chart_.start?.gives));
+  box.append(start);
+  for (const [id, puzzle] of puzzles) {
+    const node = place(link(puzzleHref(href, chapterId, id)), id);
+    const goal = id === chart_.goal;
+    node.className = `node${goal ? " goal" : ""}${["some", "never"].includes(solved.get(id)) ? " optional" : ""}`;
+    if (goal) node.append(element("small", "Completes the chapter"));
+    node.append(element("strong", puzzle.name), tags(puzzle.needs));
+    box.append(node);
+  }
+  const scroll = element("div", null, "chart-scroll");
+  scroll.append(box);
+  return scroll;
+}
+
+// Conditions as tags, each linking to its thing: what a puzzle needs, gives or takes.
+function conditionTags(files, href, changes) {
+  const list = conditions(changes);
+  if (!list.length) return null;
+  const span = element("span", null, "tags wrap");
+  span.append(...list.map((c) => tag(files, href, c, true)));
+  return span;
+}
+
+// A puzzle's screen: where it sits in its chapter's chart, what it is, and
+// what it needs, gives and takes.
+function puzzleScreen(chapterId, chart_, mapped, id, files, href) {
+  const puzzle = chart_.puzzles.find((p) => p.id === id);
+  const chapter = chaptersById(files).get(chapterId);
+  const path = `puzzles/${chapterId}.json`;
+  const after = arrows(mapped);
+  const byId = new Map(chart_.puzzles.map((p) => [p.id, p]));
+  const links = (list) => {
+    const ul = element("ul", null, "links");
+    for (const other of list) {
+      const li = element("li");
+      li.append(other === START ? element("span", "The chapter's start")
+        : link(puzzleHref(href, chapterId, other), byId.get(other)?.name ?? other));
+      ul.append(li);
+    }
+    return ul;
+  };
+  const before = after.get(id) ?? [];
+  const leads = [...after].filter(([, list]) => list.includes(id)).map(([other]) => other);
+  const where = element("div", null, "pair");
+  where.append(field("After", before.length ? links(before) : null, "Nothing it needs is given in this chapter."),
+    field("Before", leads.length ? links(leads) : null,
+      id === chart_.goal ? "It completes the chapter." : "Nothing in this chapter needs what it gives."));
+  const solved = mapped?.puzzles.find((p) => p.id === id)?.solved;
+  const role = id === chart_.goal ? "It completes the chapter."
+    : solved === "always" ? "It is solved on every way through the chapter."
+      : solved === "some" ? "It is optional: solved on some ways through the chapter, not all." : null;
+  const about = panel(null, null, ...(role ? [element("p", role)] : []), where);
+
+  const told = (key, name) => field(name, text(puzzle[key]), `No ${name.toLowerCase()} yet.`);
+  const design = panel("Design", null, ...pairs([told("obstacle", "Obstacle"), told("solution", "Solution"),
+    told("clues", "Clues"), told("motivation", "Motivation"), told("outcome", "Outcome")]));
+  const changes = panel("What it needs and changes", null,
+    field("Needs", conditionTags(files, href, puzzle.needs), "Nothing."),
+    field("Gives", conditionTags(files, href, puzzle.gives), "Nothing."),
+    field("Takes", conditionTags(files, href, puzzle.takes), "Nothing."));
+  return {
+    workspace: [screenHead("Puzzle", puzzle.name), ...[about, design, changes].map((e) => shows(path, e))],
+    crumbs: [[chapter ? chapterName(chapter) : chapterId, puzzleHref(href, chapterId)], [puzzle.name]],
+  };
+}
+
+// A chapter's screen among the puzzles: what it sets out to do, and its chart.
+function chartScreen(chapterId, chart_, mapped, files, href) {
+  const chapter = chaptersById(files).get(chapterId);
+  const path = `puzzles/${chapterId}.json`;
+  const goal = chart_?.puzzles?.find((p) => p.id === chart_.goal);
+  let completed = null;
+  if (goal) {
+    completed = element("p");
+    completed.append(link(puzzleHref(href, chapterId, goal.id), goal.name));
+  }
+  const aims = element("div", null, "pair");
+  aims.append(field("Goal", text(chapter.chapter.goal), "No goal yet."),
+    field("Completed by", completed, "No puzzle completes it yet."));
+  const head = screenHead(`Chapter ${chapter.number}`, chapter.chapter.title ?? chapter.chapter.id);
+  const chapterLink = link(href("story", "chapters", chapterId), "Chapter →");
+  const charted = chart_ && ((chart_.puzzles ?? []).length || chart_.start)
+    ? chart(chapterId, chart_, mapped, files, href) : element("p", "No puzzles yet.", "none");
+  return {
+    workspace: [head, (chart_ ? shows(path, panel(null, null, aims)) : panel(null, null, aims)),
+      (chart_ ? shows(path, panel("Chart", chapterLink, charted)) : panel("Chart", chapterLink, charted))],
+    crumbs: [[chapterName(chapter)]],
+  };
+}
+
+// A fact's screen: what it says, its kind, what it is about, and where it is in the puzzles.
+function factScreen(id, files, href) {
+  const path = `facts/${id}.json`;
+  const fact = data(files, path);
+  const about = Object.entries(fact.about ?? {}).map(([kind, other]) => {
+    const folder = `${kind}s`;
+    const p = element("p");
+    p.append(link(href(folder, other), nameOf(files, folder, other)));
+    return p;
+  })[0] ?? null;
+  const kind = FACT_KINDS.find(([k]) => k === fact.kind);
+  const what = element("div", null, "pair");
+  what.append(field("Kind", kind ? element("p", kind[1].replace(/s$/, "")) : null, "No kind yet."),
+    field("About", about, "Nothing in particular."));
+  return {
+    workspace: [screenHead("Fact", fact.name), shows(path, panel(null, null,
+      field("Says", text(fact.says), "It says nothing yet."), what)), shows(path, usedIn(files, "facts", id, href))],
+    crumbs: [["Facts"], [fact.name]],
+  };
+}
+
+// The facts about one of the project's characters, places or items, as a panel of its screen.
+function factsAbout(files, kind, id, href) {
+  const ul = element("ul", null, "relations");
+  for (const [path, file] of ofPart(files, "fact")) {
+    if (file.data.about?.[kind] !== id) continue;
+    const li = element("li");
+    li.append(link(href("puzzles", "facts", factId(path)), file.data.name));
+    const says = line(file.data.says);
+    if (says) li.append(says);
+    ul.append(li);
+  }
+  return panel("Facts about it", null, ul.children.length ? ul : element("p", "No facts about it yet.", "none"));
+}
+
+// What the timeline's pop-ups say of each kind of thing: how it comes, is
+// needed and goes.
+const TIMELINE_WORDS = {
+  items: { already: "Already carried", startGives: "Given as the chapter begins", comes: "Found in",
+    needed: "Used in", startTakes: "Taken away as the chapter begins", goes: "Gone after" },
+  places: { already: "Already open", startGives: "Opens as the chapter begins", comes: "Opens with",
+    needed: "Puzzles there", startTakes: "Closes as the chapter begins", goes: "Closes with" },
+  characters: { already: "Already there", startGives: "Arrives as the chapter begins", comes: "Arrives with",
+    needed: "Takes part in", startTakes: "Leaves as the chapter begins", goes: "Leaves with" },
+  facts: { already: "Already true", startGives: "Becomes true as the chapter begins", comes: "Becomes true with",
+    needed: "Needed by", startTakes: "Stops being true as the chapter begins", goes: "Stops being true with" },
+};
+
+// The story's state over the chapters, as a timeline: a row for
+// everything the player can have, a column for each chapter, and a bar
+// where the player has it, starting or ending halfway through a chapter
+// where it comes or goes during it. The bar is thick in a chapter whose
+// puzzles need it, thin where the player only carries it along; striped
+// where only some players have it (those who did something optional),
+// and ringed in red where it is needed but only some players have it;
+// outlined where it isn't known (a chapter after one with a problem
+// isn't played). Hovering a bar says which puzzles bring it, need it and
+// take it in that chapter; clicking it opens the thing's screen.
+function overTheStory(puzzles, files, href) {
+  const chapters = chaptersById(files);
+  // The chapter, by its number, since which a thing so at `column`'s start has been so: the last one
+  // before it that made it so.
+  const since = (column, kind, id) => {
+    const at = puzzles.chapters.indexOf(column);
+    for (let i = at - 1; i >= 0; i--) {
+      const c = puzzles.chapters[i].conditions.find((x) => x.kind === kind && x.id === id);
+      if (c && (c.start_gives || c.made_so_by.length)) return chapters.get(puzzles.chapters[i].chapter)?.number ?? i + 1;
+    }
+    return chapters.get(puzzles.chapters[0].chapter)?.number ?? 1;
+  };
+  const columns = puzzles.chapters.filter((c) => chapters.has(c.chapter));
+  const intro = element("p", "Everything the player can have, and in which chapters they have it: the items they "
+    + "carry, the places they can go, the characters they can meet, and the facts that are true. Hover over a bar "
+    + "to see which puzzles bring it, need it and take it in that chapter; click it to open it.", "timeline-intro");
+  if (!columns.length) return [intro, element("p", "No chapters yet.", "none")];
+  const kindOf = ([kind, id]) => kind === "facts" ? data(files, `facts/${id}.json`).kind : null;
+  const seen = new Map();
+  for (const column of columns) for (const c of column.conditions) seen.set(`${c.kind}/${c.id}`, [c.kind, c.id]);
+  const groups = [["Items the player carries", (c) => c[0] === "items"],
+    ["Places the player can go", (c) => c[0] === "places"],
+    ["Characters the player can meet", (c) => c[0] === "characters"],
+    ["Facts that are true", (c) => c[0] === "facts"]];
+  const factKind = (c) => {
+    const fact = data(files, `facts/${c[1]}.json`);
+    const kind = kindOf(c);
+    const about = Object.entries(fact.about ?? {})[0];
+    const of = about ? nameOf(files, `${about[0]}s`, about[1]) : null;
+    if (kind === "mind") return of ? `${of}'s mind` : "a mind";
+    if (kind === "state") return of ? `${of}'s state` : "a state";
+    return kind ?? null;
+  };
+
+  const grid = element("div", null, "timeline");
+  grid.style.setProperty("--chapters", columns.length);
+  grid.append(element("div", null, "corner"));
+  for (const column of columns) {
+    const head = element("div", null, "chapter-head");
+    head.append(link(puzzleHref(href, column.chapter), chapterName(chapters.get(column.chapter))));
+    grid.append(head);
+  }
+  for (const [name, inGroup] of groups) {
+    const members = [...seen.values()].filter(inGroup)
+      .sort((a, b) => nameOf(files, a[0], a[1]).localeCompare(nameOf(files, b[0], b[1])));
+    if (!members.length) continue;
+    grid.append(element("div", name, "timeline-group"));
+    for (const condition of members) {
+      const [kind, id] = condition;
+      const label = element("div", null, "timeline-label");
+      label.append(link(thingHref(href, kind, id), nameOf(files, kind, id)));
+      if (kind === "facts" && factKind(condition)) label.append(element("small", factKind(condition)));
+      grid.append(label);
+      for (const column of columns) grid.append(lane(column, kind, id));
+    }
+  }
+  const swatch = (className) => element("span", null, `swatch ${className}`);
+  const legend = element("div", null, "timeline-legend");
+  const entry = (className, text) => {
+    const span = element("span");
+    span.append(swatch(className), text);
+    legend.append(span);
+  };
+  entry("thin", "The player has it");
+  entry("thick", "Puzzles in that chapter need it");
+  entry("thick some", "Only some players have it: those who did something optional");
+  entry("thick some missing", "Needed, but only some players have it");
+  if (columns.some((c) => c.conditions.some((x) => x.at_start === null)))
+    entry("thick unknown", "Not known yet: a chapter before it has a problem");
+  return [intro, legend, panel(null, null, grid)];
+
+  // One thing's lane in one chapter.
+  function lane(column, kind, id) {
+    const cell = element("div", null, "lane");
+    const c = column.conditions.find((x) => x.kind === kind && x.id === id);
+    if (!c) return cell;
+    const so = (how) => how === "always" || how === "some";
+    const comes = c.start_gives || c.made_so_by.length > 0;
+    const goes = c.start_takes || c.taken_by.length > 0;
+    let from = so(c.at_start) ? 0 : comes ? 0.5 : null;
+    let to = c.at_end === null ? (goes ? 0.5 : 1) : so(c.at_end) ? 1 : 0.5;
+    if (from === null) return cell;
+    if (from === 0.5 && to === 0.5) [from, to] = [0.25, 0.75];
+    const names = chartsOf(files).get(column.chapter)?.puzzles ?? [];
+    const named = (ids) => ids.map((p) => names.find((x) => x.id === p)?.name ?? p);
+    const solved = new Map(column.puzzles.map((p) => [p.id, p.solved]));
+    const some = [c.at_start, c.at_end].includes("some");
+    const missing = some && c.needed_by.some((p) => solved.get(p) !== "some");
+    const bar = link(thingHref(href, kind, id));
+    bar.className = ["bar", kind, c.needed_by.length ? "thick" : "thin", c.at_start === null ? "unknown" : some ? "some" : "",
+      missing ? "missing" : ""].filter(Boolean).join(" ");
+    bar.style.left = `${from * 100}%`;
+    bar.style.width = `${(to - from) * 100}%`;
+    // Where it comes from, what it is for here, where it goes, in its kind's words.
+    const words = TIMELINE_WORDS[kind];
+    const rows = [];
+    if (so(c.at_start) && !c.start_gives) rows.push(`${words.already} since chapter ${since(column, kind, id)}.`);
+    if (c.start_gives) rows.push(`${words.startGives}.`);
+    if (c.made_so_by.length) rows.push([words.comes, named(c.made_so_by)]);
+    const arrives = c.start_gives || c.made_so_by.length > 0;
+    rows.push(c.needed_by.length ? [words.needed, named(c.needed_by)]
+      : arrives ? "Nothing in this chapter needs it." : "Nothing in this chapter needs it: it's just carried along.");
+    if (c.start_takes) rows.push(`${words.startTakes}.`);
+    if (c.taken_by.length) rows.push([words.goes, named(c.taken_by)]);
+    bar.dataset.tip = JSON.stringify({ rows,
+      note: !missing && some ? "Only some players have it." : c.at_start === null ? "Not known yet: a chapter before it has a problem." : null,
+      warning: missing ? "Needed, but only some players have it." : null });
+    cell.append(bar);
+    return cell;
+  }
+}
+
+// The game's puzzles: chapter by chapter, the chapters as cards, each on a
+// screen of its own with its chart, and each puzzle on its own in its
+// chapter's; the story's state over the chapters; and the facts, each on
+// its own: #/projects/ID/puzzles[/chapters[/CHAPTER[/PUZZLE]] | /story | /facts/FACT].
+const puzzles = {
+  id: "puzzles",
+  name: "Puzzles",
+  parts: ["puzzles", "fact"],
+  sections: [{ id: "chapters", name: "Chapters" }, { id: "story", name: "Over the story" }],
+  count: (files) => [...chartsOf(files).values()].reduce((n, chart) => n + (chart.puzzles?.length ?? 0), 0),
+  show({ files, puzzles: map, at, href }) {
+    const [section, first, second] = at;
+    if (section === "facts") {
+      if (files[`facts/${first}.json`]?.data) return factScreen(first, files, href);
+      return { workspace: [element("p", `There is no fact ${first}.`, "notice")] };
+    }
+    if (section === "story") return { workspace: overTheStory(map, files, href), crumbs: [["Over the story"]] };
+    const charts = chartsOf(files);
+    const chapters = chaptersById(files);
+    if (chapters.has(first)) {
+      const chart_ = charts.get(first);
+      const mapped = mapOf(map, first);
+      if (second && chart_?.puzzles?.some((p) => p.id === second))
+        return puzzleScreen(first, chart_, mapped, second, files, href);
+      const shown = chartScreen(first, chart_, mapped, files, href);
+      if (second) shown.workspace.unshift(element("p", `There is no puzzle ${second} in this chapter.`, "notice"));
+      return shown;
+    }
+    const grid = element("ul", null, "cards");
+    for (const chapter of chapters.values()) {
+      const chart_ = charts.get(chapter.chapter.id);
+      const li = element("li", null, "card");
+      if (chart_) shows(`puzzles/${chapter.chapter.id}.json`, li);
+      const body = element("div", null, "card-text");
+      body.append(element("strong", chapterName(chapter)));
+      const goal = line(chapter.chapter.goal);
+      if (goal) body.append(goal);
+      const count = chart_?.puzzles?.length ?? 0;
+      body.append(element("p", count ? `${count} ${count === 1 ? "puzzle" : "puzzles"}` : "No puzzles yet."));
+      li.append(link(puzzleHref(href, chapter.chapter.id), body));
+      grid.append(li);
+    }
+    const list = grid.children.length ? [grid] : [element("p", "No chapters yet: puzzles come chapter by chapter.", "none")];
+    if (first) return { workspace: [element("p", `There is no chapter ${first}.`, "notice"), ...list] };
+    return { workspace: list };
+  },
+  changes({ path, before, after, files, href }) {
+    if (path.startsWith("facts/")) {
+      const id = factId(path);
+      const entry = { subject: (after ?? before)?.name ?? id, section: "Fact" };
+      if (!before) return [{ ...entry, detail: "added", href: href("puzzles", "facts", id) }];
+      if (!after) return [{ ...entry, detail: "removed", href: href("puzzles", "story") }];
+      const detail = changed(before, after, { name: "name", says: "what it says", kind: "kind", about: "what it's about" });
+      return detail ? [{ ...entry, detail, href: href("puzzles", "facts", id) }] : [];
+    }
+    const chapterId = path.replace(/^puzzles\//, "").replace(/\.json$/, "");
+    const chapter = chaptersById(files).get(chapterId);
+    const where = { section: `Puzzles · ${chapter ? chapterName(chapter) : chapterId}` };
+    const old = new Map((before?.puzzles ?? []).map((p) => [p.id, p]));
+    const now = new Map((after?.puzzles ?? []).map((p) => [p.id, p]));
+    const entries = [];
+    for (const [id, puzzle] of now) {
+      const at = puzzleHref(href, chapterId, id);
+      if (!old.has(id)) entries.push({ ...where, subject: puzzle.name, detail: "added", href: at });
+      else {
+        const detail = changed(old.get(id), puzzle, { name: "name", needs: "needs", gives: "gives", takes: "takes",
+          obstacle: "obstacle", solution: "solution", clues: "clues", motivation: "motivation", outcome: "outcome" });
+        if (detail) entries.push({ ...where, subject: puzzle.name, detail, href: at });
+      }
+    }
+    for (const [id, puzzle] of old)
+      if (!now.has(id)) entries.push({ ...where, subject: puzzle.name, detail: "removed", href: puzzleHref(href, chapterId) });
+    const detail = changed(before, after, { start: "start", goal: "goal" });
+    if (detail) entries.push({ ...where, subject: "The chart", detail, href: puzzleHref(href, chapterId) });
+    return entries;
+  },
+};
+
+// Where one of the project's things is in the puzzles: what makes it so
+// (a chapter's start, or a puzzle), what needs it and what takes it, as
+// links: {gives, needs, takes}.
+function inThePuzzles(files, kind, id, href) {
+  const found = { gives: [], needs: [], takes: [] };
+  const chapters = chaptersById(files);
+  for (const [chapterId, chart_] of chartsOf(files)) {
+    const chapter = chapters.get(chapterId);
+    const named = chapter ? chapterName(chapter) : chapterId;
+    const has = (changes) => (changes?.[kind] ?? []).includes(id);
+    for (const change of ["gives", "takes"])
+      if (has(chart_.start?.[change])) found[change].push(link(puzzleHref(href, chapterId), `The start of ${named}`));
+    for (const puzzle of chart_.puzzles ?? [])
+      for (const change of ["gives", "needs", "takes"])
+        if (has(puzzle[change])) found[change].push(link(puzzleHref(href, chapterId, puzzle.id), `${puzzle.name} (${named})`));
+  }
+  return found;
+}
+
+// The puzzles' panel of a thing's screen: where it is in the puzzles.
+function usedIn(files, kind, id, href) {
+  const found = inThePuzzles(files, kind, id, href);
+  const list = (links) => {
+    if (!links.length) return null;
+    const ul = element("ul", null, "links");
+    for (const a of links) {
+      const li = element("li");
+      li.append(a);
+      ul.append(li);
+    }
+    return ul;
+  };
+  return panel("In the puzzles", null, ...pairs([field("Made so by", list(found.gives), "Nothing yet."),
+    field("Needed by", list(found.needs), "Nothing yet."), field("Taken by", list(found.takes), "Nothing.")]));
+}
+
+// The game's items, by name, each on a screen of its own: #/projects/ID/items[/ITEM].
+const items = {
+  id: "items",
+  name: "Items",
+  parts: ["item"],
+  count: (files) => ofPart(files, "item").length,
+  show({ files, at, href, asset }) {
+    const [item] = at;
+    const all = ofPart(files, "item").sort(([, a], [, b]) => a.data.name.localeCompare(b.data.name));
+    const found = all.find(([path]) => itemId(path) === item);
+    if (found) {
+      const [path, { data: it }] = found;
+      const beside = element("div", null, "beside");
+      const about = element("div");
+      about.append(field("Description", text(it.description), "No description yet."));
+      beside.append(about, picture(it.picture, "No picture yet", asset, "square"));
+      return {
+        workspace: [screenHead("Item", it.name), shows(path, panel(null, null, beside)),
+          shows(path, usedIn(files, "items", item, href)), shows(path, factsAbout(files, "item", item, href))],
+        crumbs: [[it.name]],
+      };
+    }
+    const grid = element("ul", null, "cards");
+    for (const [path, file] of all) {
+      const li = shows(path, element("li", null, "card"));
+      const body = element("div", null, "card-text");
+      const uses = Object.values(inThePuzzles(files, "items", itemId(path), href)).some((l) => l.length);
+      body.append(element("strong", file.data.name), element("p", uses ? "in the puzzles" : "in no puzzle yet"));
+      li.append(link(href("items", itemId(path)), thumb(file.data.picture, asset), body));
+      grid.append(li);
+    }
+    const list = all.length ? [grid] : [element("p", "No items yet.", "none")];
+    if (item) return { workspace: [element("p", `There is no item ${item}.`, "notice"), ...list] };
+    return { workspace: list };
+  },
+  changes({ path, before, after, href }) {
+    const id = itemId(path);
+    const name = (after ?? before)?.name ?? id;
+    const entry = { subject: name, section: "Item" };
+    if (!before) return [{ ...entry, detail: "added", href: href("items", id) }];
+    if (!after) return [{ ...entry, detail: "removed", href: href("items") }];
+    const detail = changed(before, after, { name: "name", description: "description", picture: "picture" });
+    return detail ? [{ ...entry, detail, href: href("items", id) }] : [];
+  },
+};
+
+export const DOMAINS = [overview, story, visuals, characters, places, items, puzzles];

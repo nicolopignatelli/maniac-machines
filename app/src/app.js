@@ -14,6 +14,7 @@
 import { showProject } from "./project.js";
 import { showProjects } from "./projects.js";
 import "./zoom.js";
+import "./tip.js";
 
 const view = document.getElementById("view");
 let current = { id: null, page: { leave() {} } };

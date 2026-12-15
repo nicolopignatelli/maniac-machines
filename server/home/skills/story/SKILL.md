@@ -128,7 +128,8 @@ has changed between the two, it isn't a chapter.
   plot, not beside it.
 * Chapters are told in the story's terms: what happens, to whom, and what
   changes. Never rooms, puzzles or game states: the game's design builds on
-  the chapters later, marking where each starts and ends in play.
+  the chapters later, marking where each starts and ends in play (the
+  `puzzles` skill).
 
 ### A chapter's picture
 

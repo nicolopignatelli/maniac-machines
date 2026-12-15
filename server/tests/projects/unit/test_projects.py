@@ -14,8 +14,11 @@ from maniac.projects.model import (
     CHAPTERS,
     CHARACTERS,
     CORE,
+    FACTS,
+    ITEMS,
     PARTS,
     PLACES,
+    PUZZLES,
     STORY,
     VISUALS,
     BrokenDocument,
@@ -28,6 +31,7 @@ from maniac.projects.model import (
     chapters_problem,
     characters_problem,
     codename_problem,
+    facts_problem,
     places_problem,
     stray_assets,
 )
@@ -104,7 +108,7 @@ class FilesTest(unittest.TestCase):
             "characters/ada.json": Entry("character", Document({"name": "Ada", "description": "The cook."})),
             "places/the-rock.json": Entry("place", Document({"name": "The Rock"})),
             "visuals.json": Entry("visuals", Document({"direction": "Fog in grey washes."})),
-        }, {}))
+        }, {}, {"chapters": [{"chapter": "the-wreck", "played": True, "puzzles": [], "conditions": []}]}))
         self.assertEqual(self.files.details("p").to_json()["files"]["chapters.json"],
                          {"part": "chapters", "data": [{"id": "the-wreck", "character_arc": "ada"}]})
         self.assertIsNone(self.files.details("q"))
@@ -145,7 +149,7 @@ class FilesTest(unittest.TestCase):
         self.assertIsInstance(self.files.details("p").files["core.json"].document, BrokenDocument)
 
     def test_every_part_has_its_schema(self):
-        self.assertEqual(PARTS, (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, VISUALS))
+        self.assertEqual(PARTS, (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ITEMS, FACTS, PUZZLES, VISUALS))
         for part in PARTS:
             self.assertTrue((schemas.SCHEMAS / f"{part.name}.schema.json").is_file(), part)
 
@@ -177,7 +181,7 @@ class FilesTest(unittest.TestCase):
         (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "the-wreck", "character_arc": "ada"}]))
         self.assertEqual(self.files.details("p").files["chapters.json"].document, BrokenDocument(
             "chapters.json: chapter 'the-wreck' advances the arc of 'ada', who isn't one of the characters "
-            "(characters/ada.json)"))
+            "(characters/ada.json)", [{"id": "the-wreck", "character_arc": "ada"}]))
         (folder / "characters").mkdir()
         (folder / "characters" / "ada.json").write_text(json.dumps({"description": "No name yet."}))
         self.assertIsInstance(self.files.details("p").files["chapters.json"].document, Document)
@@ -189,9 +193,65 @@ class FilesTest(unittest.TestCase):
                                                                            "within": "the-tower"}))
         self.assertEqual(self.files.details("p").files["places/the-lamp-room.json"].document, BrokenDocument(
             "places/the-lamp-room.json: it is within 'the-tower', which isn't one of the places "
-            "(places/the-tower.json)"))
+            "(places/the-tower.json)", {"name": "The Lamp Room", "within": "the-tower"}))
         (folder / "places" / "the-tower.json").write_text(json.dumps({"description": "No name yet."}))
         self.assertIsInstance(self.files.details("p").files["places/the-lamp-room.json"].document, Document)
+
+
+    def test_a_chapters_puzzles_are_broken_by_what_isnt_there_and_by_dead_ends(self):
+        folder = self.project("p")
+        (folder / "puzzles").mkdir()
+        chart = {"start": {"gives": {"places": ["jetty"], "items": ["key"]}}, "goal": "b",
+                 "puzzles": [{"id": "a", "name": "A", "needs": {"items": ["key"]}, "takes": {"items": ["key"]}},
+                             {"id": "b", "name": "B", "needs": {"items": ["key"], "places": ["jetty"]}}]}
+        (folder / "puzzles" / "the-dark.json").write_text(json.dumps(chart))
+
+        def problem():
+            document = self.files.details("p").files["puzzles/the-dark.json"].document
+            if isinstance(document, BrokenDocument):   # its content is kept, for it can still be shown
+                self.assertEqual(document.data, json.loads((folder / "puzzles" / "the-dark.json").read_text()))
+                return BrokenDocument(document.problem)
+            return document
+
+        self.assertEqual(problem(), BrokenDocument(
+            "puzzles/the-dark.json: there is no chapter 'the-dark' (chapters.json) for it to be the puzzles of"))
+        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "the-dark"}]))
+        self.assertEqual(problem(), BrokenDocument(
+            "puzzles/the-dark.json: its start gives the item 'key', which isn't one of the items (items/key.json)"))
+        for kind, id in (("items", "key"), ("places", "jetty")):
+            (folder / kind).mkdir()
+            (folder / kind / f"{id}.json").write_text(json.dumps({"name": id}))
+        self.assertEqual(problem(), BrokenDocument(
+            "puzzles/the-dark.json: solving 'a' leaves its goal out of reach"))
+        del chart["puzzles"][0]["takes"]
+        (folder / "puzzles" / "the-dark.json").write_text(json.dumps(chart))
+        self.assertIsInstance(problem(), Document)
+
+
+class FactsTest(unittest.TestCase):
+    THINGS = {"characters": {"bo"}, "places": {"jetty"}, "items": {"key"}}
+
+    def problem(self, fact):
+        return facts_problem("facts/f.json", fact, self.THINGS)
+
+    def test_a_fact_is_about_what_there_is(self):
+        self.assertIsNone(self.problem({"name": "N"}))
+        for kind, folder in (("character", "characters"), ("place", "places"), ("item", "items")):
+            self.assertIsNone(self.problem({"name": "N", "about": {kind: next(iter(self.THINGS[folder]))}}))
+            self.assertEqual(self.problem({"name": "N", "about": {kind: "nope"}}),
+                             f"facts/f.json: it is about 'nope', which isn't one of the {folder} ({folder}/nope.json)")
+
+    def test_a_mind_is_a_characters_and_a_state_a_places_or_an_items(self):
+        self.assertIsNone(self.problem({"name": "N", "kind": "mind", "about": {"character": "bo"}}))
+        self.assertEqual(self.problem({"name": "N", "kind": "mind", "about": {"place": "jetty"}}),
+                         "facts/f.json: it is a mind, so it is about a character: say which (about.character)")
+        for about in ({"place": "jetty"}, {"item": "key"}):
+            self.assertIsNone(self.problem({"name": "N", "kind": "state", "about": about}))
+        self.assertEqual(self.problem({"name": "N", "kind": "state"}),
+                         "facts/f.json: it is a state, so it is about a place or an item: say which "
+                         "(about.place, about.item)")
+        for kind in ("knowledge", "event"):
+            self.assertIsNone(self.problem({"name": "N", "kind": kind}))
 
 
 class CharactersTest(unittest.TestCase):
@@ -288,7 +348,8 @@ class ServicesTest(unittest.TestCase):
     def test_a_new_project_opens_empty(self):
         (self.files.home / "night-shift").mkdir(parents=True)
         self.assertEqual(services.open_project(self.files, "night-shift").to_json(),
-                         {"project": {"id": "night-shift", "title": None}, "files": {}, "assets": {}})
+                         {"project": {"id": "night-shift", "title": None}, "files": {}, "assets": {},
+                          "puzzles": {"chapters": []}})
         self.assertIsNone(services.open_project(self.files, "day-shift"))
 
     def test_checking_a_project_tells_whats_wrong_with_it(self):
@@ -364,7 +425,7 @@ class ProjectScopeTest(unittest.TestCase):
 
     def test_it_starts_with_the_whole_project(self):
         self.assertEqual(self.scope.snapshot(self.scope.state()), ("project", {
-            "project": {"id": "night-shift", "title": None}, "files": {}, "assets": {}}))
+            "project": {"id": "night-shift", "title": None}, "files": {}, "assets": {}, "puzzles": {"chapters": []}}))
         self.assertEqual(self.scope.watched(), [self.home, self.home / "night-shift"])
         (self.home / "night-shift" / "characters").mkdir()
         self.assertEqual(self.scope.watched(),
@@ -411,6 +472,14 @@ class ProjectScopeTest(unittest.TestCase):
         self.assertEqual(self.scope.changes(None, None), [])
         self.assertEqual(self.scope.changes(None, state), [("project", state.to_json())])
 
+    def test_the_puzzles_map_is_told_when_it_changes(self):
+        folder = self.home / "night-shift"
+        before = self.scope.state()
+        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "a"}]))
+        after = self.scope.state()
+        self.assertIn(("puzzles.changed", {"puzzles": after.puzzles}), self.scope.changes(before, after))
+        self.assertEqual(after.puzzles["chapters"][0]["chapter"], "a")
+
     def test_chapters_change_with_the_characters_they_name(self):
         folder = self.home / "night-shift"
         (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "a", "character_arc": "ada"}]))
@@ -419,7 +488,7 @@ class ProjectScopeTest(unittest.TestCase):
         before = self.scope.state()
         (folder / "characters" / "ada.json").unlink()
         after = self.scope.state()
-        self.assertEqual([e["path"] for _, e in self.scope.changes(before, after)],
+        self.assertEqual([e["path"] for event, e in self.scope.changes(before, after) if event == "file.changed"],
                          ["chapters.json", "characters/ada.json"])
         self.assertIn("problem", after.files["chapters.json"].to_json())
 

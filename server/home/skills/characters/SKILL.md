@@ -147,7 +147,9 @@ world around them instead. Whether every character must change is where
 those who teach the craft disagree: some count a character who ends where
 they began as a failure, others count a steady character among the arcs.
 An arc is earned through the story; a change put in at the end because it
-is wanted rings false. The chapters that advance an arc are the story's
+is wanted rings false. Along the way, what the protagonists change in a
+character through play, what that character comes to believe, agree to or
+feel, is a fact about them, of the kind mind (the `puzzles` skill). The chapters that advance an arc are the story's
 (the `story` skill).
 
 ## Their pictures

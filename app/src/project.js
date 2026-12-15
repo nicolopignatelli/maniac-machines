@@ -24,6 +24,7 @@ export function showProject(view, id, domain, at) {
   let project = { id, title: null };
   let files = null;      // path -> {part, data} or {part, problem}, once loaded
   let assets = {};       // path -> version: the files in the project's assets/
+  let puzzles = { chapters: [] };   // the puzzles' map, as the server plays them
   let notice = null;     // why there is nothing to show, if so
   let entries = [];      // the feed, newest first: {subject, section, detail?, href, time, fresh}
 
@@ -124,7 +125,7 @@ export function showProject(view, id, domain, at) {
       workspace.replaceChildren(...(notice ? [element("p", notice, "notice")] : []));
       return;
     }
-    const shown = current.show({ project, files, at: where.at ?? [], href, asset, assetFiles });
+    const shown = current.show({ project, files, puzzles, at: where.at ?? [], href, asset, assetFiles });
     const top = [];   // the domain's name (the overview has its own heading), then its problems
     if (current !== DOMAINS[0]) top.push(element("h2", current.name, "domain-header"));
     const problems = problemsIn(current);
@@ -162,6 +163,7 @@ export function showProject(view, id, domain, at) {
       project = data.project;
       files = data.files;
       assets = data.assets;
+      puzzles = data.puzzles;
       if (before) {
         const time = Date.now();
         const missed = [...new Set([...Object.keys(before), ...Object.keys(files)])].sort()
@@ -186,6 +188,10 @@ export function showProject(view, id, domain, at) {
       render();
       renderFeed();
       pointOut(path, part);
+    },
+    "puzzles.changed": (data) => {
+      puzzles = data.puzzles;
+      render();
     },
     "asset.changed": ({ path, version }) => {
       if (version) assets[path] = version;

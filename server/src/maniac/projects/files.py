@@ -15,14 +15,17 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import schemas
+from . import puzzles, schemas
 from .model import (
     ASSETS,
     CHAPTERS,
     CHARACTERS,
     CORE,
+    FACTS,
+    ITEMS,
     PARTS,
     PLACES,
+    PUZZLES,
     BrokenDocument,
     Details,
     Document,
@@ -33,6 +36,10 @@ from .model import (
     chapters_problem,
     character_id,
     characters_problem,
+    chart_id,
+    fact_id,
+    facts_problem,
+    item_id,
     place_id,
     places_problem,
     sort_key,
@@ -121,7 +128,9 @@ class ProjectFiles:
         other and against what is in assets/: chapters advancing the arc of
         a character there isn't are broken, for instance, and so are a
         character related to one there isn't, a place within one there
-        isn't and a file holding an asset that isn't there."""
+        isn't, a chapter's puzzles needing an item there isn't, or leaving
+        the chapter's goal out of reach (maniac.projects.puzzles), and a
+        file holding an asset that isn't there."""
         folder = self.folder(id)
         if folder is None:
             return None
@@ -131,19 +140,36 @@ class ProjectFiles:
             if isinstance(document, Document):
                 problem = chapters_problem(path, document.data, characters)
                 if problem is not None:
-                    found[CHAPTERS][path] = BrokenDocument(problem)
+                    found[CHAPTERS][path] = BrokenDocument(problem, document.data)
         for path, document in found[CHARACTERS].items():
             if isinstance(document, Document):
                 problem = characters_problem(path, document.data, characters)
                 if problem is not None:
-                    found[CHARACTERS][path] = BrokenDocument(problem)
+                    found[CHARACTERS][path] = BrokenDocument(problem, document.data)
         # A place whose file is broken is still there, though where it is isn't known.
         places = {place_id(path): d.data if isinstance(d, Document) else {} for path, d in found[PLACES].items()}
         for path, document in found[PLACES].items():
             if isinstance(document, Document):
                 problem = places_problem(path, document.data, places)
                 if problem is not None:
-                    found[PLACES][path] = BrokenDocument(problem)
+                    found[PLACES][path] = BrokenDocument(problem, document.data)
+        things = {"items": {item_id(path) for path in found[ITEMS]}, "characters": characters,
+                  "places": set(places), "facts": {fact_id(path) for path in found[FACTS]}}
+        for path, document in found[FACTS].items():
+            if isinstance(document, Document):
+                problem = facts_problem(path, document.data, things)
+                if problem is not None:
+                    found[FACTS][path] = BrokenDocument(problem, document.data)
+        kinds = {fact_id(path): (d.data or {}).get("kind") for path, d in found[FACTS].items()}
+        # The chapters' ids in order: none if there are no chapters, unknown if their file is broken.
+        chapters = found[CHAPTERS].get(CHAPTERS.pattern)
+        chapter_ids = ([] if chapters is None else [c["id"] for c in chapters.data]
+                       if isinstance(chapters, Document) else None)
+        charts = {chart_id(path): d.data if isinstance(d, Document) else None for path, d in found[PUZZLES].items()}
+        problems, mapped = puzzles.analyse(charts, chapter_ids, things, kinds)
+        for chapter, problem in problems.items():
+            path = f"puzzles/{chapter}.json"
+            found[PUZZLES][path] = BrokenDocument(problem, charts[chapter])
         assets = self.assets(folder)
         present = set(assets)
         for part in PARTS:
@@ -151,9 +177,9 @@ class ProjectFiles:
                 if isinstance(document, Document):
                     problem = assets_problem(path, schemas.assets(part.name, document.data), present)
                     if problem is not None:
-                        found[part][path] = BrokenDocument(problem)
+                        found[part][path] = BrokenDocument(problem, document.data)
         return Details(self.read(folder), {path: Entry(part.name, document) for part in PARTS
-                                           for path, document in found[part].items()}, assets)
+                                           for path, document in found[part].items()}, assets, mapped)
 
     def stray_assets(self, id: str) -> list[str]:
         """What is wrong with the files in the project `id`'s assets/ that

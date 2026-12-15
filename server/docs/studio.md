@@ -40,6 +40,17 @@ holds: how they are laid out is the agent's, by a method (the `assets`
 skill) rather than a fixed scheme, so that the layout can follow kinds of
 asset the Studio doesn't know yet.
 
+A chapter's puzzles are designed as what each needs and what it makes so
+or no longer so (items held, places open, characters there, facts true),
+not as arrows drawn between them: a puzzle comes after whatever gives what
+it needs, so the chart can't disagree with the design. That makes the
+design something the Studio can play: `src/maniac/projects/puzzles.py`
+tries every order the puzzles can be solved in, chapter after chapter, as
+the solver does with a built game, so a puzzle needing what nothing gives
+in time and an order of play that strands the player are problems while
+they are cheap to fix. The same play gives the map the app shows and
+`maniac puzzles` prints, so the director and the agent see one map.
+
 ## The server
 
 `src/maniac/studio/app.py` puts it together: the app's files, each domain's

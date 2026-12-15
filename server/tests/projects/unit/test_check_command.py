@@ -61,5 +61,41 @@ class CheckCommandTest(unittest.TestCase):
         self.assertEqual((code, reply["ok"]), (1, False))
 
 
+
+class PuzzlesCommandTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name) / "home"
+        link(self.home)
+        self.folder = self.home / "night-shift"
+        self.folder.mkdir()
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def puzzles(self, *args: str, cwd: Path | None = None) -> tuple[int, dict]:
+        proc = subprocess.run([MANIAC, "puzzles", *args], cwd=cwd, capture_output=True, text=True, timeout=30)
+        return proc.returncode, json.loads(proc.stdout)
+
+    def test_it_maps_a_projects_puzzles_chapter_by_chapter(self):
+        self.assertEqual(self.puzzles(cwd=self.folder), (0, {"ok": True, "chapters": []}))
+        (self.folder / "chapters.json").write_text(json.dumps([{"id": "one"}]))
+        (self.folder / "places").mkdir()
+        (self.folder / "places" / "jetty.json").write_text(json.dumps({"name": "Jetty"}))
+        (self.folder / "puzzles").mkdir()
+        (self.folder / "puzzles" / "one.json").write_text(json.dumps({
+            "start": {"gives": {"places": ["jetty"]}}, "goal": "a",
+            "puzzles": [{"id": "a", "name": "A", "needs": {"places": ["jetty"]}}]}))
+        code, reply = self.puzzles("--project", "night-shift", cwd=self.home)
+        self.assertEqual(code, 0)
+        self.assertEqual(reply["chapters"][0]["puzzles"],
+                         [{"id": "a", "after": [], "start": True, "goal": True, "solved": "always"}])
+
+    def test_outside_a_project_is_an_error(self):
+        code, reply = self.puzzles(cwd=self.home)
+        self.assertEqual((code, reply["ok"]), (1, False))
+        self.assertIn("is not a project's folder", reply["error"])
+
+
 if __name__ == "__main__":
     unittest.main()

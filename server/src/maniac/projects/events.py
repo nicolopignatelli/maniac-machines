@@ -13,9 +13,11 @@ subscriber first gets the whole list, then the list's changes:
 shows it. A subscriber first gets the whole project, then an event for each
 change:
 
-    project           {"project": PROJECT, "files": {PATH: FILE, ...}, "assets": {ASSET: VERSION, ...}}
+    project           {"project": PROJECT, "files": {PATH: FILE, ...}, "assets": {ASSET: VERSION, ...},
+                       "puzzles": MAP}
     project.changed   {"project": PROJECT}       its title changed
     file.changed      {"path": PATH, "file": FILE or null}   added, changed or removed
+    puzzles.changed   {"puzzles": MAP}           the puzzles' map changed
     asset.changed     {"path": ASSET, "version": VERSION or null}   added, changed or removed
     project.removed   {"id": ID}                 its folder is gone
 
@@ -24,9 +26,12 @@ and "project" again if the project comes back (a git checkout, say).
 PROJECT is {"id", "title"}: its codename, and its title or null. PATH is a
 file of one of the project's parts (model.PARTS), from its folder; FILE is
 {"part", "data"}, its part and content (home/schemas/PART.schema.json), or
-{"part", "problem"} if it isn't as its schema has it. ASSET is a file in
-the project's assets/, from its folder (/api/projects/ID/ASSET serves it),
-and VERSION a string that changes whenever the file does.
+{"part", "problem"} if it isn't as its schema has it, or {"part", "problem",
+"data"} if it is but is at odds with the rest of the project. ASSET is a
+file in the project's assets/, from its folder (/api/projects/ID/ASSET
+serves it),
+and VERSION a string that changes whenever the file does. MAP is the
+puzzles' map, chapter by chapter (maniac.projects.puzzles).
 """
 
 from __future__ import annotations
@@ -99,6 +104,8 @@ class ProjectScope:
             old, new = before.files.get(path), after.files.get(path)
             if old != new:
                 events.append(("file.changed", {"path": path, "file": None if new is None else new.to_json()}))
+        if before.puzzles != after.puzzles:
+            events.append(("puzzles.changed", {"puzzles": after.puzzles}))
         for path in sorted(before.assets.keys() | after.assets.keys()):
             version = after.assets.get(path)
             if before.assets.get(path) != version:

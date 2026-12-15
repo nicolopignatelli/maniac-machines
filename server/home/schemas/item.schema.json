@@ -1,0 +1,33 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "item.schema.json",
+  "title": "Item",
+  "description": "One of the game's items: a thing the protagonists can find, take, carry, give or use. Its file is items/ID.json in the project, ID naming the item in the Studio. A puzzle may bring an item in with nothing but its name, to be worked out later. Text is Markdown.",
+  "type": "object",
+  "definitions": {
+    "asset": {
+      "description": "One of the project's assets: the path, from the project's folder, of its file or of the folder of files that make it, in assets/. The assets skill says how assets are kept in order.",
+      "type": "string",
+      "pattern": "^assets(/(?!\\.\\.?(/|$))[^/]+)+$"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "name"
+  ],
+  "properties": {
+    "name": {
+      "description": "The item's name, as the game calls it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "description": "The item: what it is, what it looks like, where it comes from and what it means to the story.",
+      "type": "string"
+    },
+    "picture": {
+      "description": "The item's picture, artwork made outside the game (not how the game shows it): an image, one of the project's assets, square, 1:1.",
+      "$ref": "#/definitions/asset"
+    }
+  }
+}

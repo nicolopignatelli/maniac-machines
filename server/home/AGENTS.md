@@ -31,7 +31,8 @@ user doesn't know where to start, the `start-a-game` skill.
 
 ## The command line
 
-`./maniac check --help` says how it checks a project. Run it from here.
+`./maniac check --help` says how it checks a project, and `./maniac puzzles
+--help` how it maps a project's puzzles over its story. Run them from here.
 
 ## Rules
 

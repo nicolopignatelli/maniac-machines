@@ -14,6 +14,7 @@
   maniac log [-n N]                               tail the engine log
   maniac stop                                     end the session
   maniac check [--project DIR]                    what is wrong with a project's files (default: the current folder)
+  maniac puzzles [--project DIR]                  a project's puzzles mapped over its story, as the check plays them
   maniac serve [--port N]                         run the Studio's server, for the app
   maniac skills AGENT                             link the Studio's skills where AGENT looks for them
 
@@ -146,6 +147,36 @@ def main(argv: list[str] | None = None) -> int:
     sp.add_argument("--project", type=Path, default=Path("."), metavar="DIR",
                     help="the project's folder (default: the current folder)")
 
+    sp = sub.add_parser("puzzles", help="a project's puzzles mapped over its story",
+                        formatter_class=argparse.RawDescriptionHelpFormatter,
+                        description="""Plays a project's puzzles as the check does, chapter by chapter, in every
+order they can be solved, and prints their map as JSON:
+
+  {"ok": true, "chapters": [{"chapter", "played", "puzzles", "conditions"}, ...]}
+
+in the chapters' order. "played" says whether the chapter was played: the
+chapters after one with a problem (see maniac check) aren't. Each of its
+puzzles is
+
+  {"id", "after", "start", "goal", "solved"}
+
+the puzzles it comes after (those that give something it needs), whether it
+needs something the chapter's start gives, whether it is the chapter's goal,
+and whether it is solved on every way through the chapter to its goal
+("always"), on some ("some") or on none ("never"); null if not played. Each
+condition is something the chapter refers to or begins with, an item held, a
+place open, a character there or a fact true:
+
+  {"kind", "id", "at_start", "at_end", "start_gives", "start_takes",
+   "made_so_by", "needed_by", "taken_by"}
+
+whether it is so once the chapter's start has changed what it changes, and
+when the chapter ends, on every way ("always"), some ("some") or none
+("never"), null when not known; whether the start gives or takes it; and the
+puzzles that make it so, need it and take it.""")
+    sp.add_argument("--project", type=Path, default=Path("."), metavar="DIR",
+                    help="the project's folder (default: the current folder)")
+
     sp = sub.add_parser("skills", help="link the Studio's skills where an agent looks for them",
                         description="The Studio's skills are in the home's .agents/skills, where agents look "
                                     "by the Agent Skills standard. For an agent that looks elsewhere, this links "
@@ -216,6 +247,15 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             print(json.dumps({"ok": not problems, "problems": problems}, ensure_ascii=False))
             return 1 if problems else 0
+        if a.cmd == "puzzles":
+            folder = a.project.resolve()
+            details = ProjectFiles(folder.parent).details(folder.name) if is_home(folder.parent) else None
+            if details is None:
+                print(json.dumps({"ok": False, "error": f"{folder} is not a project's folder: run it in one, "
+                                                        "or give it with --project"}, ensure_ascii=False))
+                return 1
+            print(json.dumps({"ok": True, **details.puzzles}, ensure_ascii=False))
+            return 0
         if a.cmd == "skills":
             linked, problems = studio_home.link_skills_for(command_home(a.home), a.agent)
             print(json.dumps({"ok": True, "linked": linked, "warnings": problems}, ensure_ascii=False))

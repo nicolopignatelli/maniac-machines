@@ -1,0 +1,281 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "puzzles.schema.json",
+  "title": "Puzzles",
+  "description": "A chapter's puzzles, its chart: its file is puzzles/CHAPTER.json in the project, CHAPTER being the id of one of the chapters (chapters.json). Each puzzle needs things to be so (items held, places open, characters there, facts true: facts/ID.json), makes some so and makes some no longer so; a puzzle comes after those that make so what it needs. What is so when the game begins is what the first chapter's start makes so: nothing is so that nothing made so. Text is Markdown.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "start": {
+      "description": "What the chapter's beginning changes, by the story's doing, before any of its puzzles: for the first chapter, how the game begins.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gives": {
+          "description": "What it makes so.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "description": "Items, by their ids (items/ID.json): held by the protagonists.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "places": {
+              "description": "Places, by their ids (places/ID.json): open to the protagonists, who can go there.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "characters": {
+              "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "facts": {
+              "description": "Facts, by their ids (facts/ID.json): true.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "takes": {
+          "description": "What it makes no longer so.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "items": {
+              "description": "Items, by their ids (items/ID.json): held by the protagonists.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "places": {
+              "description": "Places, by their ids (places/ID.json): open to the protagonists, who can go there.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "characters": {
+              "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "facts": {
+              "description": "Facts, by their ids (facts/ID.json): true.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "goal": {
+      "description": "The id of the puzzle that completes the chapter, one of its puzzles: solving it ends the chapter, and the puzzles that don't lead to it are optional.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "puzzles": {
+      "description": "The chapter's puzzles, in any order: the chart follows from what each needs and gives.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "description": "Names the puzzle in the Studio, one of the chapter's puzzles only: lowercase letters a-z, digits and single hyphens between them.",
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "name": {
+            "description": "The puzzle in a few words: what the player gets done.",
+            "type": "string",
+            "minLength": 1
+          },
+          "needs": {
+            "description": "What must be so for the player to solve it: the items it is solved with, the places it happens in, the characters it involves, the facts it rests on.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "description": "Items, by their ids (items/ID.json): held by the protagonists.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "places": {
+                "description": "Places, by their ids (places/ID.json): open to the protagonists, who can go there.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "characters": {
+                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "facts": {
+                "description": "Facts, by their ids (facts/ID.json): true.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "gives": {
+            "description": "What solving it makes so.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "description": "Items, by their ids (items/ID.json): held by the protagonists.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "places": {
+                "description": "Places, by their ids (places/ID.json): open to the protagonists, who can go there.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "characters": {
+                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "facts": {
+                "description": "Facts, by their ids (facts/ID.json): true.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "takes": {
+            "description": "What solving it makes no longer so: items used up or given away, places closed, characters gone, facts no longer true.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "description": "Items, by their ids (items/ID.json): held by the protagonists.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "places": {
+                "description": "Places, by their ids (places/ID.json): open to the protagonists, who can go there.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "characters": {
+                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "facts": {
+                "description": "Facts, by their ids (facts/ID.json): true.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "obstacle": {
+            "description": "What stands in the way: what the player runs into, and why it holds them back.",
+            "type": "string"
+          },
+          "solution": {
+            "description": "What the player does to get past it.",
+            "type": "string"
+          },
+          "clues": {
+            "description": "How the player can work out the solution: what they see, hear and learn that points to it.",
+            "type": "string"
+          },
+          "motivation": {
+            "description": "Why the player wants it done, from the story: what makes it matter to them and to the protagonists.",
+            "type": "string"
+          },
+          "outcome": {
+            "description": "What solving it changes in the story: what happens, what the protagonists learn.",
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}

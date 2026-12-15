@@ -166,7 +166,8 @@ class StudioServerTest(unittest.TestCase):
         folder = self.create("the-lost-lighthouse")
         page = self.subscribe("projects/the-lost-lighthouse")
         project = {"id": "the-lost-lighthouse", "title": None}
-        self.assertEqual(page.next(), ("project", {"project": project, "files": {}, "assets": {}}))
+        self.assertEqual(page.next(), ("project", {"project": project, "files": {}, "assets": {},
+                                                   "puzzles": {"chapters": []}}))
         write(folder / "core.json", json.dumps({"premise": "A keeper who can't remember."}))
         core = {"part": "core", "data": {"premise": "A keeper who can't remember."}}
         self.assertEqual(page.next(), ("file.changed", {"path": "core.json", "file": core}))
@@ -180,7 +181,7 @@ class StudioServerTest(unittest.TestCase):
         self.assertEqual(page.next(), ("file.changed", {"path": "characters/ada.json", "file": broken}))
         status, body = self.get("/api/projects/the-lost-lighthouse")
         self.assertEqual((status, json.loads(body)), (200, {"project": project, "files": {
-            "core.json": core, "characters/ada.json": broken}, "assets": {}}))
+            "core.json": core, "characters/ada.json": broken}, "assets": {}, "puzzles": {"chapters": []}}))
         (folder / "assets" / "core").mkdir(parents=True)
         write(folder / "assets" / "core" / "cover.png", "a picture")
         event, data = page.next()
@@ -207,11 +208,12 @@ class StudioServerTest(unittest.TestCase):
         shutil.rmtree(folder)
         self.assertEqual(page.next(), ("project.removed", {"id": "the-lost-lighthouse"}))
         self.create("the-lost-lighthouse")
-        self.assertEqual(page.next(), ("project", {"project": project, "files": {}, "assets": {}}))
+        self.assertEqual(page.next(), ("project", {"project": project, "files": {}, "assets": {},
+                                                   "puzzles": {"chapters": []}}))
 
     def test_a_project_is_found_by_its_id_as_it_is(self):
         self.create("By Hand")
-        expected = {"project": {"id": "By Hand", "title": None}, "files": {}, "assets": {}}
+        expected = {"project": {"id": "By Hand", "title": None}, "files": {}, "assets": {}, "puzzles": {"chapters": []}}
         self.assertEqual(json.loads(self.get("/api/projects/By%20Hand")[1]), expected)
         self.assertEqual(self.subscribe("projects/By%20Hand").next(), ("project", expected))
         self.assertEqual(self.get("/api/projects/by-hand")[0], 404)

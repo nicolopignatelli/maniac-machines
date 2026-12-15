@@ -12,7 +12,7 @@ project can be incomplete at any time and the work can start anywhere: the
 files of a part are JSON documents, each checked against the part's schema
 (maniac.projects.schemas), and where one refers to another's (a chapter to a
 character), against what is there (chapters_problem, characters_problem,
-places_problem).
+places_problem; maniac.projects.puzzles for the puzzles).
 
 A project's assets (the files its data holds by their path: its images) are
 all in its assets/ folder, each a file or a folder of files, and nothing is
@@ -23,7 +23,7 @@ the assets skill's method.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 CODENAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
@@ -52,8 +52,11 @@ STORY = Part("story", "story.json")                 # its story's foundation: ou
 CHAPTERS = Part("chapters", "chapters.json")        # the story's chapters, in order
 CHARACTERS = Part("character", "characters/*.json")    # one file per character
 PLACES = Part("place", "places/*.json")                # one file per place
+ITEMS = Part("item", "items/*.json")                   # one file per item
+FACTS = Part("fact", "facts/*.json")                   # one file per fact
+PUZZLES = Part("puzzles", "puzzles/*.json")            # one file per chapter: its puzzles
 VISUALS = Part("visuals", "visuals.json")           # how it looks: its art direction
-PARTS = (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, VISUALS)
+PARTS = (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ITEMS, FACTS, PUZZLES, VISUALS)
 ASSETS = "assets"
 
 
@@ -65,6 +68,40 @@ def character_id(path: str) -> str:
 def place_id(path: str) -> str:
     """The id of the place whose file is `path` (places/ID.json)."""
     return path.removeprefix("places/").removesuffix(".json")
+
+
+def item_id(path: str) -> str:
+    """The id of the item whose file is `path` (items/ID.json)."""
+    return path.removeprefix("items/").removesuffix(".json")
+
+
+def fact_id(path: str) -> str:
+    """The id of the fact whose file is `path` (facts/ID.json)."""
+    return path.removeprefix("facts/").removesuffix(".json")
+
+
+def facts_problem(file: str, fact: dict, things: dict[str, set[str]]) -> str | None:
+    """What is wrong with `fact`, the content of `file`, as its schema has
+    it, that the schema can't tell: being about a character, a place or an
+    item the project doesn't have (`things`: their ids, by kind), or about
+    what its kind can't be about: a mind is about a character, a state
+    about a place or an item."""
+    about = fact.get("about", {})
+    for kind, folder in (("character", "characters"), ("place", "places"), ("item", "items")):
+        if kind in about and about[kind] not in things[folder]:
+            return (f"{file}: it is about {about[kind]!r}, which isn't one of the {folder} "
+                    f"({folder}/{about[kind]}.json)")
+    kind = fact.get("kind")
+    if kind == "mind" and "character" not in about:
+        return f"{file}: it is a mind, so it is about a character: say which (about.character)"
+    if kind == "state" and not ({"place", "item"} & about.keys()):
+        return f"{file}: it is a state, so it is about a place or an item: say which (about.place, about.item)"
+    return None
+
+
+def chart_id(path: str) -> str:
+    """The id of the chapter whose puzzles are in `path` (puzzles/ID.json)."""
+    return path.removeprefix("puzzles/").removesuffix(".json")
 
 
 def characters_problem(file: str, character: dict, characters: set[str]) -> str | None:
@@ -161,11 +198,15 @@ class Document:
 
 @dataclass(frozen=True)
 class BrokenDocument:
-    """A file of a part that can't be read or isn't as its schema has it."""
+    """A file of a part with a problem: one that can't be read or isn't as
+    its schema has it, or one that is but is at odds with the rest of the
+    project (a chapter's puzzles with a dead end, say), whose content is
+    kept as `data`, for it can still be shown."""
     problem: str
+    data: object = None
 
     def to_json(self) -> dict:
-        return {"problem": self.problem}
+        return {"problem": self.problem, **({} if self.data is None else {"data": self.data})}
 
 
 @dataclass(frozen=True)
@@ -182,14 +223,15 @@ class Entry:
 class Details:
     """A project with what is in it: the files of its parts, and the files
     in its assets/ with their versions (which change whenever a file does),
-    each by its path in its folder."""
+    each by its path in its folder; and its puzzles' map."""
     project: Project
     files: dict[str, Entry]
     assets: dict[str, str]
+    puzzles: dict = field(default_factory=lambda: {"chapters": []})   # their map (maniac.projects.puzzles)
 
     def to_json(self) -> dict:
         return {"project": self.project.to_json(), "files": {path: e.to_json() for path, e in self.files.items()},
-                "assets": self.assets}
+                "assets": self.assets, "puzzles": self.puzzles}
 
 
 def codename_problem(codename: str) -> str | None:

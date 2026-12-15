@@ -207,6 +207,76 @@ class CharacterSchemaTest(unittest.TestCase):
             self.assertIsNotNone(self.problem({"name": "Ada", **data}), data)
 
 
+class ItemSchemaTest(unittest.TestCase):
+    def problem(self, data) -> str | None:
+        return schemas.problem("item", "items/key.json", data)
+
+    def test_an_item_has_a_name_and_maybe_a_description(self):
+        self.assertIsNone(self.problem({"name": "the key"}))
+        self.assertIsNone(self.problem({"name": "the key", "description": "Brass, *warm* from his pocket."}))
+        self.assertEqual(self.problem({}), "items/key.json must contain ['name'] properties")
+        self.assertIsNotNone(self.problem({"name": ""}))
+        self.assertIsNotNone(self.problem({"name": "the key", "weight": 1}))
+
+    def test_an_item_may_have_a_picture_among_the_assets(self):
+        self.assertIsNone(self.problem({"name": "the key", "picture": "assets/items/key.png"}))
+        self.assertIsNotNone(self.problem({"name": "the key", "picture": "key.png"}))
+        self.assertEqual(schemas.assets("item", {"name": "the key", "picture": "assets/items/key.png"}),
+                         [(("picture",), "assets/items/key.png")])
+
+
+class PuzzlesSchemaTest(unittest.TestCase):
+    def problem(self, data) -> str | None:
+        return schemas.problem("puzzles", "puzzles/the-dark.json", data)
+
+    def test_a_whole_chart_and_a_bare_one_are_fine(self):
+        self.assertIsNone(self.problem({}))
+        self.assertIsNone(self.problem({
+            "start": {"gives": {"places": ["keepers-room"], "characters": ["bo"]}, "takes": {"items": ["oar"]}},
+            "goal": "get-the-key",
+            "puzzles": [
+                {"id": "get-the-key", "name": "Get the key",
+                 "needs": {"characters": ["bo"], "facts": ["letter-read"], "places": ["keepers-room"]},
+                 "gives": {"items": ["key"]}, "takes": {"facts": ["letter-read"]},
+                 "obstacle": "Locked.", "solution": "A promise.", "clues": "What he says.",
+                 "motivation": "The dark.", "outcome": "She promises."},
+                {"id": "bare", "name": "Bare"},
+            ],
+        }))
+
+    def test_a_puzzle_has_an_id_and_a_name(self):
+        for puzzle in ({"name": "A"}, {"id": "a"}, {"id": "A b", "name": "A"}, {"id": "a", "name": ""},
+                       {"id": "a", "name": "A", "after": ["b"]}):
+            self.assertIsNotNone(self.problem({"puzzles": [puzzle]}), puzzle)
+
+    def test_conditions_are_lists_of_ids_by_kind_each_once(self):
+        for needs in ({"items": "key"}, {"items": ["key", "key"]}, {"items": [""]}, {"exits": ["a"]}):
+            self.assertIsNotNone(self.problem({"puzzles": [{"id": "a", "name": "A", "needs": needs}]}), needs)
+        self.assertIsNotNone(self.problem({"start": {"needs": {"items": ["key"]}}}))
+
+    def test_its_goal_is_a_puzzles_id_and_facts_are_files_of_their_own(self):
+        self.assertIsNotNone(self.problem({"goal": "Not an id"}))
+        self.assertIsNotNone(self.problem({"facts": {"letter-read": "Read."}}))
+
+
+class FactSchemaTest(unittest.TestCase):
+    def problem(self, data) -> str | None:
+        return schemas.problem("fact", "facts/letter-read.json", data)
+
+    def test_a_whole_fact_and_a_bare_one_are_fine(self):
+        self.assertIsNone(self.problem({"name": "Letter read"}))
+        self.assertIsNone(self.problem({"name": "Letter read", "says": "Bo has read his father's letter.",
+                                        "kind": "mind", "about": {"character": "bo"}}))
+
+    def test_a_fact_has_a_name_a_kind_of_four_and_is_about_one_thing(self):
+        for data in ({}, {"name": ""}, {"name": "N", "says": ""}, {"name": "N", "kind": "rumour"},
+                     {"name": "N", "about": {}}, {"name": "N", "about": {"character": "bo", "place": "jetty"}},
+                     {"name": "N", "about": {"chapter": "one"}}, {"name": "N", "about": "bo"}):
+            self.assertIsNotNone(self.problem(data), data)
+        for kind in ("knowledge", "mind", "state", "event"):
+            self.assertIsNone(self.problem({"name": "N", "kind": kind}), kind)
+
+
 class PlaceSchemaTest(unittest.TestCase):
     def problem(self, data) -> str | None:
         return schemas.problem("place", "places/the-rock.json", data)

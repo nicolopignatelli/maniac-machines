@@ -131,6 +131,9 @@ itself.
 
 * Each place is a file of the project's (see the schema). A place within
   another names it by its id.
+* How a place stands can change through play: each way it comes to stand
+  is a fact about the place, of the kind state (the `puzzles` skill). What
+  the place is stays the place's.
 * Its pictures are assets of the project's: the assets skill says where
   they go.
 * After changing them, check the project (see the Studio's guide).

@@ -3,11 +3,12 @@
 
     GET /api/projects        every project: [PROJECT, ...]
     GET /api/projects/ID     one project with what is in it:
-                             {"project": PROJECT, "files": {PATH: FILE, ...}, "assets": {ASSET: VERSION, ...}};
+                             {"project": PROJECT, "files": {PATH: FILE, ...}, "assets": {ASSET: VERSION, ...},
+                              "puzzles": MAP};
                              404 if none
     GET /api/projects/ID/ASSET   the file in the project's assets/; 404 if none
 
-PROJECT, PATH, FILE, ASSET and VERSION are as in events.py. The app keeps them fresh through the
+PROJECT, PATH, FILE, ASSET, VERSION and MAP are as in events.py. The app keeps them fresh through the
 scopes of /api/events "projects" and "projects/ID", which start with the same.
 """
 
