@@ -60,6 +60,9 @@ describe("a project's page", () => {
     assert.deepEqual(["characters", "places", "items", "rooms"].map((d) => badges.get(d).textContent), ["4", "5", "5", "7"]);
     assert.equal(badges.get("puzzles").className, "badge broken");
     assert.equal(badges.get("puzzles").textContent, "1");
+    assert.equal(badges.get("verbs").textContent, "4");
+    const gameplay = all(view, ".rail .domains a[data-domain]").map((a) => a.dataset.domain).slice(-4);
+    assert.deepEqual(gameplay, ["puzzles", "rooms", "state", "verbs"]);
     assert.equal(hrefOf(rail().get("overview")), href());
     assert.equal(rail().get("overview").className, "on");
   });

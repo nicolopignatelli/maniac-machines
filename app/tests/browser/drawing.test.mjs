@@ -41,6 +41,21 @@ describe("a drawing wider than the screen", () => {
   }
 });
 
+describe("the game's verbs", () => {
+  test("their table stays inside its panel on a narrow screen, a column a chapter under its number", async () => {
+    const page = await chrome.open(`${PROJECT}/verbs`, { width: 640, height: 800, ready: "table.verbs-table" });
+    const { inner, panel } = await framed(page, "table.verbs-table");
+    assert.ok(panel.left <= inner.left && inner.right <= panel.right,
+      `the table (${inner.left}–${inner.right}) is inside its panel (${panel.left}–${panel.right})`);
+    const heads = await page.boxes("table.verbs-table tr:first-child th:nth-child(n + 3)");
+    const counts = await page.boxes("table.verbs-table tr:nth-child(2) td.count");
+    assert.equal(counts.length, heads.length);
+    counts.forEach((cell, i) => assert.ok(Math.abs(cell.left - heads[i].left) <= 1,
+      `chapter ${i + 1}'s count (${cell.left}) is under its number (${heads[i].left})`));
+    await page.close();
+  });
+});
+
 describe("the story spine and the moments", () => {
   test("the moments' cells stand under the spine's own", async () => {
     const page = await chrome.open(`${PROJECT}/rooms`, { ready: "nav.moments" });

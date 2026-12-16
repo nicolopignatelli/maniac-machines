@@ -86,17 +86,20 @@ const files = {
     puzzles: [
       { id: "find-key", name: "Find the key", needs: { places: ["workshop"] }, gives: { items: ["brass-key"] },
         obstacle: "The key is in a drawer that sticks." },
-      { id: "oil-gears", name: "Oil the gears", needs: { items: ["oil-can"] }, gives: { facts: ["osk-trusts"] } },
+      { id: "oil-gears", name: "Oil the gears", needs: { items: ["oil-can"] }, gives: { facts: ["osk-trusts"] },
+        solved_by: { verb: "use", item: "oil-can", on: { room: "bench", spot: "clock" } } },
       { id: "polish-bell", name: "Polish the bell", needs: { items: ["oil-can"] }, gives: { facts: ["bell-shines"] } },
       { id: "open-case", name: "Open the case", needs: { items: ["brass-key"], facts: ["osk-trusts"] },
-        gives: { items: ["spring"], places: ["harbour"] }, takes: { items: ["brass-key"] } },
+        gives: { items: ["spring"], places: ["harbour"] }, takes: { items: ["brass-key"] },
+        solved_by: { verb: "open", on: { room: "bench", spot: "clock" } } },
     ] } },
   "puzzles/harbour.json": { part: "puzzles", data: {
     start: { room: "quay", gives: { characters: ["ferryman"] }, takes: { items: ["oil-can"] } },
     goal: "ring-bell",
     puzzles: [
       { id: "find-rope", name: "Find a rope", needs: { places: ["harbour"] }, gives: { items: ["rope"] } },
-      { id: "talk-ferryman", name: "Talk to Bram", needs: { characters: ["ferryman"] }, gives: { facts: ["ferry-ready"] } },
+      { id: "talk-ferryman", name: "Talk to Bram", needs: { characters: ["ferryman"] },
+        gives: { facts: ["ferry-ready"], verbs: ["whistle"] } },
       { id: "fix-winch", name: "Fix the winch", needs: { items: ["spring", "rope"] }, gives: { facts: ["winch-fixed"] } },
       { id: "ring-bell", name: "Ring the bell", needs: { items: ["rope"], facts: ["winch-fixed", "ferry-ready"] },
         gives: { places: ["tower"] }, takes: { items: ["rope"] } },
@@ -107,6 +110,12 @@ const files = {
     puzzles: [
       { id: "wind-clock", name: "Wind the clock", needs: { items: ["spring"], places: ["tower"], facts: ["bell-shines"] } },
     ] } },
+  "verbs.json": { part: "verbs", data: [
+    { id: "use", name: "Use", preposition: "with", description: "Do what a thing is for, or put one thing to another." },
+    { id: "open", name: "Open" },
+    { id: "give", name: "Give", preposition: "to" },
+    { id: "whistle", name: "Whistle at", later: true, description: "Call the ferry, once Bram has shown how." },
+  ] },
   "visuals.json": { part: "visuals", data: {
     direction: "Ink lines, washed colour.", palette: { colours: [{ name: "Brass", rgb: "#b5a642" }] },
     artwork: { rendering: "Flat washes." } } },
@@ -136,6 +145,9 @@ const puzzles = { chapters: [
       condition("facts", "bell-shines", { at_end: "some", made_so_by: ["polish-bell"] }),
       condition("items", "spring", { at_end: "always", made_so_by: ["open-case"] }),
       condition("places", "harbour", { at_end: "always", made_so_by: ["open-case"] }),
+      condition("verbs", "use", { ...ALWAYS, needed_by: ["oil-gears"] }),
+      condition("verbs", "open", { ...ALWAYS, needed_by: ["open-case"] }),
+      condition("verbs", "give", ALWAYS),
     ],
     rooms: [
       { id: "bench", at_start: "always", during: "always", at_end: "always" },
@@ -165,6 +177,10 @@ const puzzles = { chapters: [
       condition("facts", "osk-trusts", ALWAYS),
       condition("facts", "bell-shines", { at_start: "some", at_end: "some" }),
       condition("places", "workshop", ALWAYS),
+      condition("verbs", "use", ALWAYS),
+      condition("verbs", "open", ALWAYS),
+      condition("verbs", "give", ALWAYS),
+      condition("verbs", "whistle", { at_end: "always", made_so_by: ["talk-ferryman"] }),
     ],
     rooms: [
       { id: "bench", at_start: "always", during: "always", at_end: "always" },

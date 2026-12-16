@@ -44,9 +44,9 @@ describe("a chapter's state", () => {
   test("has a row for each thing its puzzles need, bring or take, by kind, in the order they come", () => {
     const root = harbour();
     assert.deepEqual(groups(root), ["Items the player carries", "Places the player can go", "Characters the player can meet",
-      "Facts that are true"]);
+      "Facts that are true", "Verbs the player can use"]);
     assert.deepEqual([...rowsOf(root).keys()], ["Mainspring", "Oil can", "Rope", "The Harbour", "Bell Tower", "Bram",
-      "The ferry is ready", "The winch is fixed"]);
+      "The ferry is ready", "The winch is fixed", "Whistle at"]);
     assert.equal(hrefOf(rowsOf(root).get("Rope").label.querySelector("a")), href("items", "rope"));
   });
 
@@ -79,11 +79,13 @@ describe("a chapter's state", () => {
 
   test("folds away what the chapter only carries along", () => {
     const carried = harbour().querySelector("details.carried");
-    assert.equal(carried.querySelector("summary").textContent, "Also carried through this chapter, untouched: 1 place, 2 facts");
+    assert.equal(carried.querySelector("summary").textContent,
+      "Also carried through this chapter, untouched: 1 place, 2 facts, 3 verbs");
     assert.deepEqual(all(carried, "a.tag").map((a) => [a.textContent, hrefOf(a)]), [
       ["Osk trusts Wren", href("fact", "osk-trusts")], ["The bell shines", href("fact", "bell-shines")],
-      ["Osk's Workshop", href("places", "workshop")]]);
-    assert.equal(show(fixture(), "state", "workshop").root.querySelector("details.carried"), null);
+      ["Osk's Workshop", href("places", "workshop")], ["Use", href("verb", "use")], ["Open", href("verb", "open")],
+      ["Give", href("verb", "give")]]);
+    assert.deepEqual(texts(show(fixture(), "state", "workshop").root, "details.carried a.tag"), ["Give"]);
   });
 
   test("stripes what only some players have", () => {
@@ -123,9 +125,10 @@ describe("the whole game's state", () => {
     const root = whole();
     assert.equal(String(root.querySelector(".timeline").style.getPropertyValue("--chapters")), "3");
     assert.deepEqual(groups(root), ["Items the player carries", "Places the player can go", "Characters the player can meet",
-      "Facts that are true"]);
+      "Facts that are true", "Verbs the player can use"]);
     assert.deepEqual([...rowsOf(root).keys()], ["Brass key", "Mainspring", "Oil can", "Rope", "Bell Tower", "Osk's Workshop",
-      "The Harbour", "Bram", "Osk trusts Wren", "The bell shines", "The ferry is ready", "The winch is fixed"]);
+      "The Harbour", "Bram", "Osk trusts Wren", "The bell shines", "The ferry is ready", "The winch is fixed", "Give", "Open",
+      "Use", "Whistle at"]);
     assert.ok([...rowsOf(root).values()].every(({ cells }) => cells.length === 3));
   });
 

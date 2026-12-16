@@ -27,6 +27,7 @@ from .model import (
     PLACES,
     PUZZLES,
     ROOMS,
+    VERBS,
     BrokenDocument,
     Details,
     Document,
@@ -41,12 +42,14 @@ from .model import (
     fact_id,
     facts_problem,
     item_id,
+    items_problem,
     place_id,
     places_problem,
     room_id,
     rooms_problem,
     sort_key,
     stray_assets,
+    verbs_problem,
 )
 
 
@@ -131,10 +134,12 @@ class ProjectFiles:
         other and against what is in assets/: chapters advancing the arc of
         a character there isn't are broken, for instance, and so are a
         character related to one there isn't, a place within one there
-        isn't, a chapter's puzzles needing an item there isn't, or leaving
-        the chapter's goal out of reach (maniac.projects.puzzles), a room
-        whose layout leaves it broken (maniac.projects.layout), and a
-        file holding an asset that isn't there."""
+        isn't, a chapter's puzzles needing an item there isn't, solved at a
+        spot there isn't or with a verb the game doesn't have, or leaving
+        the chapter's goal out of reach (maniac.projects.puzzles), two
+        verbs with one id, a room whose layout leaves it broken
+        (maniac.projects.layout), and a file holding an asset that isn't
+        there."""
         folder = self.folder(id)
         if folder is None:
             return None
@@ -159,6 +164,12 @@ class ProjectFiles:
                     found[PLACES][path] = BrokenDocument(problem, document.data)
         rooms = {room_id(path): d.data if isinstance(d, Document) else None for path, d in found[ROOMS].items()}
         items = {item_id(path) for path in found[ITEMS]}
+        contents = {item_id(path): d.data if isinstance(d, Document) else None for path, d in found[ITEMS].items()}
+        for path, document in found[ITEMS].items():
+            if isinstance(document, Document):
+                problem = items_problem(path, item_id(path), contents)
+                if problem is not None:
+                    found[ITEMS][path] = BrokenDocument(problem, document.data)
         lying = layout.items_lying(rooms)
         for path, document in found[ROOMS].items():
             if isinstance(document, Document):
@@ -183,8 +194,19 @@ class ProjectFiles:
         chapters = found[CHAPTERS].get(CHAPTERS.pattern)
         chapter_ids = ([] if chapters is None else [c["id"] for c in chapters.data]
                        if isinstance(chapters, Document) else None)
+        # The game's verbs by id: none if there is no verbs file, unknown if it is broken.
+        for path, document in found[VERBS].items():
+            if isinstance(document, Document):
+                problem = verbs_problem(path, document.data)
+                if problem is not None:
+                    found[VERBS][path] = BrokenDocument(problem, document.data)
+        verbs_file = found[VERBS].get(VERBS.pattern)
+        verbs = ({} if verbs_file is None else {v["id"]: v for v in verbs_file.data}
+                 if isinstance(verbs_file, Document) else None)
         charts = {chart_id(path): d.data if isinstance(d, Document) else None for path, d in found[PUZZLES].items()}
-        problems, mapped = puzzles.analyse(charts, chapter_ids, things, kinds, geography)
+        spots = {id: None if room is None else {s["id"]: s for s in room.get("layout", {}).get("spots", [])}
+                 for id, room in rooms.items()}
+        problems, mapped = puzzles.analyse(charts, chapter_ids, things, kinds, geography, spots, verbs)
         for chapter, problem in problems.items():
             path = f"puzzles/{chapter}.json"
             found[PUZZLES][path] = BrokenDocument(problem, charts[chapter])

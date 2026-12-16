@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "verbs.schema.json",
+  "title": "Verbs",
+  "description": "Every verb the game has, all through it: what the player can do to what they see and carry, besides walking, which they always can. Their file is the project's verbs.json; the verbs come in the order the game shows them. A verb is the player's from the start, unless it comes later: then it is the player's once a chapter's start or a puzzle gives it (puzzles.schema.json), and a start or a puzzle can take any verb away. Text is Markdown.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": [
+      "id",
+      "name"
+    ],
+    "properties": {
+      "id": {
+        "description": "Names the verb in the Studio, one verb's only: lowercase letters a-z, digits and single hyphens between them.",
+        "type": "string",
+        "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+      },
+      "name": {
+        "description": "The verb as the player sees it, the start of the sentence they make with it.",
+        "type": "string",
+        "minLength": 1
+      },
+      "description": {
+        "description": "What the verb is for: what the player means by it, so that every puzzle and every reply uses it the same way.",
+        "type": "string"
+      },
+      "preposition": {
+        "description": "Whether the verb takes an item the player carries, and the word that joins the item to what it is used on, in the sentence the player makes: the verb, the item, this word, the thing. Without it, the verb acts on one thing alone.",
+        "type": "string",
+        "minLength": 1
+      },
+      "later": {
+        "description": "Whether the player gets the verb during the game, not from the start: from the chapter's start or the puzzle that gives it.",
+        "type": "boolean"
+      }
+    }
+  }
+}

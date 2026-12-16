@@ -79,6 +79,7 @@ describe("a room's layout", () => {
       { title: "Curtain", rows: [["A way out to", ["Back room"]], "The player stands at the dot to use it, facing back."] },
       { title: "Oil can", rows: [["An item lying here", ["Oil can"]], "The player stands at the dot to use it, facing left."] },
       { title: "Clock", rows: ["Part of the room, to look at or use.", ["How it can look", ["stopped", "ticking"]],
+        ["Puzzles solved here", ["Oil the gears: Use Oil can with Clock", "Open the case: Open Clock"]],
         "The player stands at the dot to use it."] },
       { title: "Window", rows: ["Scenery: it changes how it looks, but can't be clicked."] }]);
   });
@@ -92,6 +93,17 @@ describe("a room's layout", () => {
   test("comes with a legend", () => {
     const legend = show(fixture(), "room", "bench").root.querySelector(".layout-legend");
     assert.equal(all(legend, ".swatch").length, 7);
+  });
+
+  test("lists the puzzles solved in the room, each with how and in which chapter", () => {
+    const panel = all(show(fixture(), "room", "bench").root, ".panel")
+      .find((p) => p.querySelector("h3")?.textContent === "Puzzles solved here");
+    assert.deepEqual(all(panel, "li a").map((a) => [a.textContent, hrefOf(a)]),
+      [["Oil the gears", href("puzzles", "workshop", "oil-gears")], ["Open the case", href("puzzles", "workshop", "open-case")]]);
+    assert.deepEqual(texts(panel, "li p"), ["Use Oil can with Clock · 1. The Stopped Clock", "Open Clock · 1. The Stopped Clock"]);
+    const none = all(show(fixture(), "room", "quay").root, ".panel")
+      .find((p) => p.querySelector("h3")?.textContent === "Puzzles solved here");
+    assert.deepEqual(texts(none, ".none"), ["No puzzle says it is solved here yet."]);
   });
 
   test("says when a room has no layout yet", () => {

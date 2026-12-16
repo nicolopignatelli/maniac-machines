@@ -97,10 +97,12 @@ describe("the feed", () => {
     const after = before(path);
     after.puzzles = after.puzzles.filter((p) => p.id !== "talk-ferryman");
     after.puzzles.find((p) => p.id === "fix-winch").clues = "The winch creaks.";
+    after.puzzles.find((p) => p.id === "find-rope").solved_by = { verb: "use", on: { room: "pier", spot: "nets" } };
     after.puzzles.push({ id: "tie-boat", name: "Tie up the boat" });
     after.goal = "tie-boat";
     const section = "Puzzles · 2. Low Tide";
     assert.deepEqual(changes(project, "puzzles", path, before(path), after), [
+      { section, subject: "Find a rope", detail: "added how it is solved", href: href("puzzles", "harbour", "find-rope") },
       { section, subject: "Fix the winch", detail: "added clues", href: href("puzzles", "harbour", "fix-winch") },
       { section, subject: "Tie up the boat", detail: "added", href: href("puzzles", "harbour", "tie-boat") },
       { section, subject: "Talk to Bram", detail: "removed", href: href("puzzles", "harbour") },

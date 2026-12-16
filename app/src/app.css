@@ -74,6 +74,7 @@
   --character: #7fd1b9;
   --place: #9fb6f0;
   --fact: #e6c07a;
+  --verb: #ef9f8a;
   --broken: #ef6b70;
   --fresh: color-mix(in srgb, var(--accent) 22%, transparent);
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
@@ -1031,6 +1032,11 @@ a.node:hover {
   color: var(--fact);
 }
 
+.tag.verbs {
+  background: color-mix(in srgb, var(--verb) 16%, transparent);
+  color: var(--verb);
+}
+
 a.tag:hover {
   text-decoration: underline;
 }
@@ -1161,6 +1167,7 @@ a.tag:hover {
 .lane .places { --kind: var(--place); }
 .lane .characters { --kind: var(--character); }
 .lane .facts { --kind: var(--fact); }
+.lane .verbs { --kind: var(--verb); }
 
 .lane .bar {
   position: absolute;
@@ -1956,5 +1963,43 @@ svg.layout {
 
 .swatches code {
   font-size: 11px;
+  color: var(--faint);
+}
+
+/* The game's verbs (domains.js, gameVerbs): a verb a row, with its sentence
+   and what it's for, when the player has it, then a column a chapter
+   counting the puzzles it solves there. */
+.verbs-table {
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.verbs-table th,
+.verbs-table td {
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--hairline);
+  text-align: left;
+  vertical-align: top;
+}
+
+.verbs-table th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.verbs-table th:nth-child(n + 3),
+.verbs-table .count {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.verbs-table td small {
+  display: block;
+  max-width: 36ch;
+  margin-top: 2px;
+  color: var(--muted);
+}
+
+.verbs-table .count.none {
   color: var(--faint);
 }

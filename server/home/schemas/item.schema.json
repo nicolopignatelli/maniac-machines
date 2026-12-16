@@ -25,6 +25,11 @@
       "description": "The item: what it is, what it looks like, where it comes from and what it means to the story.",
       "type": "string"
     },
+    "form_of": {
+      "description": "The item this one is another form of (items/ID.json): the same thing changed, under another name or looking otherwise (a puzzle takes one form and gives the other). Forms make a chain back to the first, which is no other's form.",
+      "type": "string",
+      "minLength": 1
+    },
     "picture": {
       "description": "The item's picture, artwork made outside the game (not how the game shows it): an image, one of the project's assets, square, 1:1.",
       "$ref": "#/definitions/asset"

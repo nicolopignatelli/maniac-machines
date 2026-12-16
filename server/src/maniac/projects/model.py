@@ -56,8 +56,9 @@ ROOMS = Part("room", "rooms/*.json")                   # one file per room
 ITEMS = Part("item", "items/*.json")                   # one file per item
 FACTS = Part("fact", "facts/*.json")                   # one file per fact
 PUZZLES = Part("puzzles", "puzzles/*.json")            # one file per chapter: its puzzles
+VERBS = Part("verbs", "verbs.json")                 # what the player can do: the game's verbs
 VISUALS = Part("visuals", "visuals.json")           # how it looks: its visual direction
-PARTS = (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VISUALS)
+PARTS = (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VERBS, VISUALS)
 ASSETS = "assets"
 
 
@@ -144,6 +145,24 @@ def chart_id(path: str) -> str:
     return path.removeprefix("puzzles/").removesuffix(".json")
 
 
+def items_problem(file: str, id: str, items: dict[str, dict | None]) -> str | None:
+    """What is wrong with an item, as its schema has it, that the schema
+    can't tell: being another form (form_of) of an item there isn't, or of
+    itself, through however many forms. `items` holds each item's content
+    by id (None if its file is broken)."""
+    seen = [id]
+    form_of = (items.get(id) or {}).get("form_of")
+    while form_of is not None:
+        if form_of not in items:
+            return f"{file}: it is a form of {form_of!r}, which isn't one of the items (items/{form_of}.json)"
+        if form_of in seen:
+            through = " of ".join(repr(i) for i in seen[1:])
+            return f"{file}: it is a form of itself" + (f", through {through}" if through else "")
+        seen.append(form_of)
+        form_of = (items[form_of] or {}).get("form_of")
+    return None
+
+
 def characters_problem(file: str, character: dict, characters: set[str]) -> str | None:
     """What is wrong with `character`, the content of `file`, as its schema
     has it, that the schema can't tell: a relationship with a character the
@@ -199,6 +218,17 @@ def chapters_problem(file: str, chapters: list[dict], characters: set[str]) -> s
         if arc is not None and arc not in characters:
             return (f"{file}: chapter {id!r} advances the arc of {arc!r}, who isn't one of the characters "
                     f"(characters/{arc}.json)")
+    return None
+
+
+def verbs_problem(file: str, verbs: list[dict]) -> str | None:
+    """What is wrong with the verbs, as their schema has them, that the
+    schema can't tell: two verbs with one id."""
+    seen = set()
+    for verb in verbs:
+        if verb["id"] in seen:
+            return f"{file}: two verbs are called {verb['id']!r}"
+        seen.add(verb["id"])
     return None
 
 

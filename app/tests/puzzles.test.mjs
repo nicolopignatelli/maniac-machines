@@ -167,6 +167,27 @@ describe("a puzzle's screen", () => {
     assert.ok(texts(optional, "p").includes("It is optional: solved on some ways through the chapter, not all."));
   });
 
+  test("says how the player solves it, as they say it to the game, linking its room", () => {
+    const how = (project, chapter, id) => fields(show(project, "puzzles", chapter, id).root).get("How the player solves it")
+      .querySelector("p");
+    assert.equal(how(fixture(), "workshop", "oil-gears").textContent, "Use Oil can with Clock, in Workbench");
+    assert.equal(hrefOf(how(fixture(), "workshop", "oil-gears").querySelector("a")), href("room", "bench"));
+    assert.equal(how(fixture(), "workshop", "open-case").textContent, "Open Clock, in Workbench");
+    const project = fixture();
+    const puzzles = project.files["puzzles/harbour.json"].data.puzzles;
+    puzzles[1].solved_by = { verb: "give", item: "rope", on: { room: "pier", spot: "bram" } };
+    assert.equal(how(project, "harbour", "talk-ferryman").textContent, "Give Rope to bram, in Pier");
+    assert.ok(how(fixture(), "harbour", "find-rope").textContent.startsWith("Not said yet"));
+  });
+
+  test("says when the player solves it in the inventory, on an item they carry", () => {
+    const project = fixture();
+    project.files["puzzles/harbour.json"].data.puzzles[2].solved_by = { verb: "use", item: "rope", on: { item: "spring" } };
+    const how = fields(show(project, "puzzles", "harbour", "fix-winch").root).get("How the player solves it").querySelector("p");
+    assert.equal(how.textContent, "Use Rope with Mainspring, in the inventory");
+    assert.equal(how.querySelector("a"), null);
+  });
+
   test("links what it needs, gives and takes to their screens", () => {
     const { root } = show(fixture(), "puzzles", "harbour", "ring-bell");
     const linked = (name) => all(fields(root).get(name), "a").map((a) => [a.textContent, hrefOf(a)]);

@@ -41,7 +41,8 @@ skill) rather than a fixed scheme, so that the layout can follow kinds of
 asset the Studio doesn't know yet.
 
 A chapter's puzzles are designed as what each needs and what it makes so
-or no longer so (items held, places open, characters there, facts true),
+or no longer so (items held, places open, characters there, facts true,
+verbs the player has),
 not as arrows drawn between them: a puzzle comes after whatever gives what
 it needs, so the chart can't disagree with the design. That makes the
 design something the Studio can play: `src/maniac/projects/puzzles.py`
@@ -50,6 +51,14 @@ the solver does with a built game, so a puzzle needing what nothing gives
 in time and an order of play that strands the player are problems while
 they are cheap to fix. The same play gives the map the app shows and
 `maniac puzzles` prints, so the director and the agent see one map.
+
+A game's verbs are its own (`verbs.json`), never a list the Studio fixes:
+which actions a game offers is a design decision, game by game. A verb the
+player has is one more thing that can be so, so verbs that come later in
+the game or are taken away need nothing new: the puzzles' play follows them
+as it follows items. A puzzle says how it is solved as the sentence the
+player says to the game (a verb done to a spot or to a carried item), and
+needs that verb.
 
 A room's layout is its geometry before any art, and it follows SCUMM's own
 room model (walk boxes, layers in front of actors, objects with a stand

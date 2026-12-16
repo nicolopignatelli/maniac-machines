@@ -227,3 +227,161 @@ class GeographyTest(unittest.TestCase):
         result = self.analyse(chart)
         self.assertEqual(result[0], {})
         self.assertEqual({r["id"]: r["at_start"] for r in result[1]["chapters"][0]["rooms"]}["lamp"], "always")
+
+
+class WhereTest(unittest.TestCase):
+    """Where a puzzle is solved (its at): a spot of a room's layout, a verb, and an item used or given."""
+    GEOGRAPHY = GeographyTest.GEOGRAPHY
+    THINGS = GeographyTest.THINGS
+    SPOTS = {"pier": {"bollard": {"id": "bollard"}, "gulls": {"id": "gulls", "scenery": True}},
+             "stairs": {"door": {"id": "door"}}, "lamp": {"lens": {"id": "lens"}}, "boat": None}
+    VERBS = {"use": {"id": "use", "name": "Use", "preposition": "with"},
+             "give": {"id": "give", "name": "Give", "preposition": "to"}, "push": {"id": "push", "name": "Push"}}
+
+    def analyse(self, chart):
+        return puzzles.analyse({"c": chart}, ["c"], self.THINGS, KINDS, self.GEOGRAPHY, self.SPOTS, self.VERBS)
+
+    def at(self, room, spot, verb="push", with_=None, needs=None, chart=None):
+        p = {**puzzle("a", needs=needs), "solved_by": {"verb": verb, "on": {"room": room, "spot": spot},
+                                                        **({"item": with_} if with_ else {})}}
+        return self.analyse({**(chart or {}), "goal": "a", "puzzles": [p]})[0]
+
+    def test_a_spot_the_player_can_click_in_one_of_the_rooms(self):
+        open_ = {"start": {"gives": {"places": ["jetty"]}}}
+        self.assertEqual(self.at("pier", "bollard", chart=open_), {})
+        self.assertEqual(self.at("nope", "bollard", chart=open_),
+                         {"c": "puzzles/c.json: puzzle 'a' is solved in 'nope', which isn't one of the rooms "
+                               "(rooms/nope.json)"})
+        self.assertEqual(self.at("pier", "door", chart=open_),
+                         {"c": "puzzles/c.json: puzzle 'a' is solved at the spot 'door', which isn't one of the room "
+                               "'pier''s (its layout's spots)"})
+        self.assertEqual(self.at("pier", "gulls", chart=open_),
+                         {"c": "puzzles/c.json: puzzle 'a' is solved at the spot 'gulls', which is scenery: the player "
+                               "can't click it"})
+
+    def test_a_room_whose_spots_cant_be_told_takes_any(self):
+        self.assertEqual(self.at("boat", "oar", chart={"start": {"gives": {"places": ["sea"]}}}), {})
+
+    def test_an_item_used_or_given_is_one_it_needs(self):
+        chart = {"start": {"gives": {"places": ["jetty"], "items": ["key"]}}}
+        self.assertEqual(self.at("pier", "bollard", "use", "key", {"items": ["key"]}, chart), {})
+        self.assertEqual(self.at("pier", "bollard", "give", "key", {"items": ["key"]}, chart), {})
+        self.assertEqual(self.at("pier", "bollard", "use", "oil", {"items": ["key"]}, chart),
+                         {"c": "puzzles/c.json: puzzle 'a' is solved with the item 'oil', which isn't one of the "
+                               "items it needs"})
+        self.assertEqual(self.at("pier", "bollard", "push", "key", {"items": ["key"]}, chart),
+                         {"c": "puzzles/c.json: puzzle 'a' is solved with the verb 'push' and an item, but the verb "
+                               "takes no item (it has no preposition)"})
+        self.assertEqual(self.at("pier", "bollard", "give", needs={"items": ["key"]}, chart=chart),
+                         {"c": "puzzles/c.json: puzzle 'a' is solved with the verb 'give', which takes an item "
+                               "(give it to the spot), but says nothing of which: give it, with `item`"})
+        self.assertEqual(self.at("pier", "bollard", "kick", chart=chart),
+                         {"c": "puzzles/c.json: puzzle 'a' is solved with the verb 'kick', which isn't one of the "
+                               "game's verbs (verbs.json)"})
+
+    def test_its_room_must_be_reachable_from_where_the_chapter_begins(self):
+        chart = {"start": {"room": "pier", "gives": {"places": ["jetty", "tower", "top"]}}}
+        self.assertEqual(self.at("lamp", "lens", chart=chart), {})
+        chart["start"]["gives"]["places"] = ["jetty", "top"]
+        self.assertEqual(self.at("lamp", "lens", chart=chart),
+                         {"c": "puzzles/c.json: its goal, 'a', can never be solved: it is solved in the room 'lamp', "
+                               "but no exit leads there from the room 'pier' through open places while what it needs "
+                               "is so"})
+
+    def test_without_a_room_to_begin_in_its_place_must_be_open(self):
+        self.assertEqual(self.at("lamp", "lens", chart={"start": {"gives": {"places": ["top"]}}}), {})
+        self.assertEqual(self.at("lamp", "lens", chart={"start": {"gives": {"places": ["jetty"]}}}),
+                         {"c": "puzzles/c.json: its goal, 'a', can never be solved: it is solved in the room 'lamp', "
+                               "whose place isn't open while what it needs is so"})
+
+    def test_a_room_out_of_reach_until_another_puzzle_opens_the_way(self):
+        chart = {"start": {"room": "pier", "gives": {"places": ["jetty", "top"]}}, "goal": "b", "puzzles": [
+            puzzle("a", gives={"places": ["tower"]}),
+            {**puzzle("b"), "solved_by": {"verb": "push", "on": {"room": "lamp", "spot": "lens"}}}]}
+        self.assertEqual(self.analyse(chart)[0], {})
+
+
+class VerbsTest(unittest.TestCase):
+    """The game's verbs: the player's from the start, or once something gives them; a puzzle needs the verb it is
+    solved with."""
+    THINGS = {**THINGS, "rooms": {"pier"}}
+    GEOGRAPHY = puzzles.Geography({"pier": {"place": "jetty", "exits": []}}, {"jetty": None})
+    SPOTS = {"pier": {"rope": {"id": "rope"}}}
+
+    def analyse(self, charts, verbs):
+        return puzzles.analyse(charts, list(charts), self.THINGS, KINDS, self.GEOGRAPHY, self.SPOTS, verbs)
+
+    def pull(self, **more):
+        return {**puzzle("a", **more), "solved_by": {"verb": "pull", "on": {"room": "pier", "spot": "rope"}}}
+
+    def test_a_verb_had_from_the_start(self):
+        chart = {"start": {"gives": {"places": ["jetty"]}}, "goal": "a", "puzzles": [self.pull()]}
+        found, mapped = self.analyse({"c": chart}, {"pull": {"id": "pull", "name": "Pull"}})
+        self.assertEqual(found, {})
+        pull = next(c for c in mapped["chapters"][0]["conditions"] if c["kind"] == "verbs")
+        self.assertEqual((pull["id"], pull["at_start"], pull["needed_by"]), ("pull", "always", ["a"]))
+
+    def test_a_verb_that_comes_later_is_had_once_given(self):
+        verbs = {"pull": {"id": "pull", "name": "Pull", "later": True}}
+        chart = {"start": {"gives": {"places": ["jetty"]}}, "goal": "a", "puzzles": [self.pull()]}
+        self.assertEqual(self.analyse({"c": chart}, verbs)[0],
+                         {"c": "puzzles/c.json: its goal, 'a', can never be solved: nothing makes the verb 'pull' so "
+                               "in time"})
+        chart["puzzles"].append(puzzle("b", gives={"verbs": ["pull"]}))
+        found, mapped = self.analyse({"c": chart}, verbs)
+        self.assertEqual(found, {})
+        self.assertEqual(mapped["chapters"][0]["puzzles"][0]["after"], ["b"])
+        later = {"c": {"start": {"gives": {"places": ["jetty"]}}, "goal": "b", "puzzles": [puzzle("b")]},
+                 "d": {"start": {"gives": {"verbs": ["pull"]}}, "goal": "a", "puzzles": [self.pull()]}}
+        self.assertEqual(self.analyse(later, verbs)[0], {})
+
+    def test_a_verb_taken_is_no_longer_had(self):
+        verbs = {"pull": {"id": "pull", "name": "Pull"}}
+        charts = {"c": {"start": {"gives": {"places": ["jetty"]}, "takes": {"verbs": ["pull"]}}, "goal": "a",
+                        "puzzles": [self.pull()]}}
+        self.assertEqual(self.analyse(charts, verbs)[0],
+                         {"c": "puzzles/c.json: its goal, 'a', can never be solved: nothing makes the verb 'pull' so "
+                               "in time"})
+
+    def test_verbs_given_or_needed_are_the_games(self):
+        charts = {"c": {"puzzles": [puzzle("a", gives={"verbs": ["fly"]})]}}
+        self.assertEqual(self.analyse(charts, {})[0],
+                         {"c": "puzzles/c.json: puzzle 'a' gives the verb 'fly', which isn't one of the verbs "
+                               "(verbs.json)"})
+
+    def test_while_the_verbs_cant_be_told_nothing_is_played(self):
+        charts = {"c": {"start": {"gives": {"places": ["jetty"]}}, "goal": "a", "puzzles": [self.pull()]}}
+        found, mapped = self.analyse(charts, None)
+        self.assertEqual(found, {})
+        self.assertFalse(mapped["chapters"][0]["played"])
+
+
+class OnAnItemTest(unittest.TestCase):
+    """A puzzle solved on an item the player carries: two items combined, or a verb done to one."""
+    VERBS = WhereTest.VERBS
+
+    def check(self, solved_by, needs=None):
+        chart = {"start": {"gives": {"items": ["key", "oil"]}}, "goal": "a",
+                 "puzzles": [{**puzzle("a", needs=needs or {"items": ["key", "oil"]}), "solved_by": solved_by}]}
+        return puzzles.analyse({"c": chart}, ["c"], THINGS, KINDS, verbs=self.VERBS)[0]
+
+    def test_an_item_used_on_another_it_needs(self):
+        self.assertEqual(self.check({"verb": "use", "item": "oil", "on": {"item": "key"}}), {})
+        self.assertEqual(self.check({"verb": "push", "on": {"item": "key"}}), {})
+
+    def test_the_item_it_is_done_to_is_one_it_needs_and_not_the_one_used(self):
+        self.assertEqual(self.check({"verb": "push", "on": {"item": "key"}}, needs={"items": ["oil"]}),
+                         {"c": "puzzles/c.json: puzzle 'a' is solved on the item 'key', which isn't one of the items "
+                               "it needs"})
+        self.assertEqual(self.check({"verb": "use", "item": "key", "on": {"item": "key"}}),
+                         {"c": "puzzles/c.json: puzzle 'a' is solved using the item 'key' on itself"})
+        self.assertEqual(self.check({"verb": "use", "on": {"item": "key"}}),
+                         {"c": "puzzles/c.json: puzzle 'a' is solved with the verb 'use', which takes an item (use it "
+                               "with the item), but says nothing of which: give it, with `item`"})
+
+    def test_no_room_is_needed(self):
+        chart = {"start": {"room": "pier", "gives": {"items": ["key", "oil"], "places": ["jetty"]}}, "goal": "a",
+                 "puzzles": [{**puzzle("a", needs={"items": ["key", "oil"]}),
+                              "solved_by": {"verb": "use", "item": "oil", "on": {"item": "key"}}}]}
+        self.assertEqual(puzzles.analyse({"c": chart}, ["c"], GeographyTest.THINGS, KINDS, GeographyTest.GEOGRAPHY,
+                                         verbs=self.VERBS)[0], {})

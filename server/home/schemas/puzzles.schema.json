@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "puzzles.schema.json",
   "title": "Puzzles",
-  "description": "A chapter's puzzles, its chart: its file is puzzles/CHAPTER.json in the project, CHAPTER being the id of one of the chapters (chapters.json). Each puzzle needs things to be so (items held, places open, characters there, facts true: facts/ID.json), makes some so and makes some no longer so; a puzzle comes after those that make so what it needs. Where a chapter's start says which room it begins in, a place a puzzle needs must also be reachable, through the rooms' exits (room.schema.json). What is so when the game begins is what the first chapter's start makes so: nothing is so that nothing made so. Text is Markdown.",
+  "description": "A chapter's puzzles, its chart: its file is puzzles/CHAPTER.json in the project, CHAPTER being the id of one of the chapters (chapters.json). Each puzzle needs things to be so (items held, places open, characters there, facts true: facts/ID.json, verbs the player has: verbs.json), makes some so and makes some no longer so; a puzzle comes after those that make so what it needs. Where a chapter's start says which room it begins in, a place a puzzle needs must also be reachable, through the rooms' exits (room.schema.json). What is so when the game begins is the verbs the player has from the start (verbs.json) and what the first chapter's start makes so: nothing else is so that nothing made so. Text is Markdown.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -56,6 +56,15 @@
                 "type": "string",
                 "minLength": 1
               }
+            },
+            "verbs": {
+              "description": "Verbs, by their ids (verbs.json): the player's to use.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         },
@@ -99,6 +108,15 @@
                 "type": "string",
                 "minLength": 1
               }
+            },
+            "verbs": {
+              "description": "Verbs, by their ids (verbs.json): the player's to use.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         }
@@ -131,7 +149,7 @@
             "minLength": 1
           },
           "needs": {
-            "description": "What must be so for the player to solve it: the items it is solved with, the places it happens in, the characters it involves, the facts it rests on.",
+            "description": "What must be so for the player to solve it: the items it is solved with, the places it happens in, the characters it involves, the facts it rests on, the verbs it is solved with besides the one it is solved with (solved_by), which it needs anyway.",
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -164,6 +182,15 @@
               },
               "facts": {
                 "description": "Facts, by their ids (facts/ID.json): true.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "verbs": {
+                "description": "Verbs, by their ids (verbs.json): the player's to use.",
                 "type": "array",
                 "uniqueItems": true,
                 "items": {
@@ -213,11 +240,20 @@
                   "type": "string",
                   "minLength": 1
                 }
+              },
+              "verbs": {
+                "description": "Verbs, by their ids (verbs.json): the player's to use.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             }
           },
           "takes": {
-            "description": "What solving it makes no longer so: items used up or given away, places closed, characters gone, facts no longer true.",
+            "description": "What solving it makes no longer so: items used up or given away, places closed, characters gone, facts no longer true, verbs the player can no longer use.",
             "type": "object",
             "additionalProperties": false,
             "properties": {
@@ -256,6 +292,72 @@
                   "type": "string",
                   "minLength": 1
                 }
+              },
+              "verbs": {
+                "description": "Verbs, by their ids (verbs.json): the player's to use.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "solved_by": {
+            "description": "How the player solves it, once the rooms it happens in are laid out: the sentence they say to the game, a verb (verbs.json) done to a thing, with an item they carry for a verb that takes one (its preposition). The thing is a spot of a room's layout, whose room must be reachable whenever what the puzzle needs is so, as a place it needs must be, or an item the player carries. The puzzle needs its verb, whether it says so or not.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "verb",
+              "on"
+            ],
+            "properties": {
+              "verb": {
+                "description": "The id of the verb the player uses (verbs.json).",
+                "type": "string",
+                "minLength": 1
+              },
+              "item": {
+                "description": "The item the player uses with the verb, one of the items the puzzle needs: for a verb that takes an item, and always with one.",
+                "type": "string",
+                "minLength": 1
+              },
+              "on": {
+                "description": "What the player does it to: a spot of a room, by the room's id and the spot's (one of its layout's spots that can be clicked, not scenery); or an item they carry, by its id, one of the items the puzzle needs and not the one used with the verb.",
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "room",
+                      "spot"
+                    ],
+                    "properties": {
+                      "room": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "spot": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "item"
+                    ],
+                    "properties": {
+                      "item": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                ]
               }
             }
           },

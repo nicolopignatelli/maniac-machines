@@ -278,6 +278,10 @@ the game's background.
   than the engine can hide characters behind. `./maniac layout ROOM`
   draws the layout as a picture: look at it after every change, for
   positions written without seeing them go wrong.
+* Once a room is laid out, each puzzle solved in it names the spot it is
+  solved at (the `puzzles` skill): the check reports a spot there isn't, or
+  one that is scenery, and a room the player can't reach while the puzzle
+  can otherwise be solved.
 * Its picture is an asset of the project's: the assets skill says where it
   goes.
 * After changing them, check the project (see the Studio's guide).

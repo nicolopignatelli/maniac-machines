@@ -129,6 +129,17 @@ describe("items", () => {
     assert.deepEqual(used.get("Needed by"), ["Fix the winch (2. Low Tide)", "Wind the clock (3. tower)"]);
   });
 
+  test("shows an item's forms, from the first, each before those that are forms of it", () => {
+    const project = fixture();
+    project.files["items/wound.json"] = { part: "item", data: { name: "Wound spring", form_of: "spring" } };
+    project.files["items/broken.json"] = { part: "item", data: { name: "Broken spring", form_of: "wound" } };
+    const forms = (id) => all(show(project, "items", id).root, ".field").find((f) => f.querySelector("h4").textContent === "Its forms");
+    assert.equal(forms("wound").textContent, "Its formsMainspring → Wound spring → Broken spring");
+    assert.deepEqual(all(forms("wound"), "a").map(hrefOf), [href("items", "spring"), href("items", "broken")]);
+    assert.equal(forms("wound").querySelector("strong").textContent, "Wound spring");
+    assert.equal(forms("rope"), undefined);
+  });
+
   test("says what isn't there", () => {
     assert.deepEqual(notices(show(fixture(), "items", "sword").root), ["There is no item sword."]);
   });

@@ -1,6 +1,6 @@
 ---
 name: puzzles
-description: Use when designing or changing a Maniac Machines game's puzzles with the director (the user): how each chapter is played from its start to its goal, what each puzzle needs and what it makes so or no longer so (items, places, characters, facts), what makes a puzzle fair and satisfying, and how to read the map of a game's puzzles over its story.
+description: Use when designing or changing a Maniac Machines game's puzzles with the director (the user): how each chapter is played from its start to its goal, what each puzzle needs and what it makes so or no longer so (items, places, characters, facts, verbs), where in the rooms each is solved, what makes a puzzle fair and satisfying, and how to read the map of a game's puzzles over its story.
 ---
 
 # The game's puzzles
@@ -217,21 +217,29 @@ Each puzzle in a chapter's chart has a name and an id, and:
   protagonists learn, how the people involved are changed.
 * **Needs, gives, takes:** what must be so for the player to solve it, what
   solving it makes so, and what it makes no longer so (below).
+* **Where:** once the room it happens in is laid out (the `rooms` skill),
+  where the player solves it: the spot they click, the verb the solution's
+  last step uses on it (one of the game's verbs, the `verbs` skill's) and,
+  when that verb takes an item, the item, one of those it needs. It is the solution, said as the player says it to
+  the game; when no spot of the room fits the solution, the room's layout
+  is missing one.
 
 ## What is so
 
 A chapter's puzzles are tied together by what is so: an item held, a
-place open, a character there, a fact true. Each puzzle needs some of it,
-makes some of it so, and makes some no longer so; a puzzle comes after
-whatever makes so what it needs. Nothing is so that nothing made so: what
-is so when the game begins is what the first chapter's start gives.
+place open, a character there, a fact true, a verb the player has. Each
+puzzle needs some of it, makes some of it so, and makes some no longer so;
+a puzzle comes after whatever makes so what it needs. Nothing is so that
+nothing made so: what is so when the game begins is the verbs the player
+has from the start and what the first chapter's start gives.
 
 * **The chapter's start** is what the story changes before any of its
   puzzles: for the first chapter, how the game begins; for the others, what
   the turn between chapters opens and closes. It can also say which room the
   protagonists are in when the chapter begins: then a place a puzzle needs
   must not only be open, but reachable from there, through the rooms'
-  exits into places that are open (the `rooms` skill).
+  exits into places that are open (the `rooms` skill), and so must the room
+  a puzzle is solved in.
 * **The goal** is the puzzle that completes the chapter: solving it ends
   the chapter, whatever else is unsolved, and the next chapter begins from
   how things stand.
@@ -239,6 +247,11 @@ is so when the game begins is what the first chapter's start gives.
   What a puzzle happens in, who it involves and what it is solved with are
   what it needs; what it hands over, opens or brings in, what it gives;
   what it uses up, gives away, closes or sends off, what it takes.
+* **Verbs** are what the player can do (the `verbs` skill). The player
+  has a verb from the start, unless it comes later: then a chapter's start
+  or a puzzle gives it, and either can take any verb away. A puzzle needs
+  the verb it is solved with without saying so; it needs another verb only
+  where its solution uses that one too.
 * **Facts** are everything else that is so (below).
 
 ## Facts
@@ -295,8 +308,9 @@ Knowledge and events, once so, stay so: nothing takes them.
   each from every way the chapter before can end: it reports a puzzle that
   can never be solved, a goal out of reach, an order of play that leaves
   the goal out of reach for good, named by the puzzles solved to get there,
-  and a place open but cut off, where the chapter names the room it begins
-  in. Fix the design, not the check: give what is missing, keep what is
+  a place open but cut off, where the chapter names the room it begins
+  in, and a puzzle whose room can't be reached while what it needs is so.
+  Fix the design, not the check: give what is missing, keep what is
   taken until nothing still needs it, or give the rooms a way through.
 * **Read the map** (`./maniac puzzles --help` says what it holds) before
   changing a chapter's puzzles and after. It says, for every puzzle,
@@ -316,7 +330,8 @@ Knowledge and events, once so, stay so: nothing takes them.
 
 * Each chapter's puzzles are a file of the project's, named after the
   chapter's id; each fact is a file of its own (see the schemas). Puzzles
-  name what they need, give and take by its id.
+  name what they need, give and take by its id, and where they are solved
+  by the room's and the spot's.
 * After changing them, check the project (see the Studio's guide).
 * The director sees, in the Studio's app and as they change, each
   chapter's chart and the whole game's, what each chapter begins with,

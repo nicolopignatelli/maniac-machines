@@ -21,6 +21,7 @@ from maniac.projects.model import (
     PUZZLES,
     ROOMS,
     STORY,
+    VERBS,
     VISUALS,
     BrokenDocument,
     Details,
@@ -33,9 +34,11 @@ from maniac.projects.model import (
     characters_problem,
     codename_problem,
     facts_problem,
+    items_problem,
     places_problem,
     rooms_problem,
     stray_assets,
+    verbs_problem,
 )
 
 
@@ -152,7 +155,8 @@ class FilesTest(unittest.TestCase):
         self.assertIsInstance(self.files.details("p").files["core.json"].document, BrokenDocument)
 
     def test_every_part_has_its_schema(self):
-        self.assertEqual(PARTS, (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VISUALS))
+        self.assertEqual(PARTS, (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VERBS,
+                                 VISUALS))
         for part in PARTS:
             self.assertTrue((schemas.SCHEMAS / f"{part.name}.schema.json").is_file(), part)
 
@@ -229,6 +233,27 @@ class FilesTest(unittest.TestCase):
         del chart["puzzles"][0]["takes"]
         (folder / "puzzles" / "the-dark.json").write_text(json.dumps(chart))
         self.assertIsInstance(problem(), Document)
+
+    def test_a_puzzle_is_solved_at_a_spot_of_a_rooms_layout(self):
+        folder = self.project("p")
+        for part, id, data in (("places", "jetty", {"name": "Jetty"}),
+                               ("rooms", "pier", {"name": "Pier", "place": "jetty", "layout": {"screens": 1, "spots": [
+                                   {"id": "bollard", "name": "Bollard", "area": [0.1, 0.1, 0.1, 0.1]}]}})):
+            (folder / part).mkdir()
+            (folder / part / f"{id}.json").write_text(json.dumps(data))
+        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "the-dark"}]))
+        (folder / VERBS.pattern).write_text(json.dumps([{"id": "pull", "name": "Pull"}]))
+        (folder / "puzzles").mkdir()
+        chart = {"start": {"room": "pier", "gives": {"places": ["jetty"]}}, "goal": "a",
+                 "puzzles": [{"id": "a", "name": "A",
+                              "solved_by": {"verb": "pull", "on": {"room": "pier", "spot": "rope"}}}]}
+        (folder / "puzzles" / "the-dark.json").write_text(json.dumps(chart))
+        document = self.files.details("p").files["puzzles/the-dark.json"].document
+        self.assertEqual(document.problem, "puzzles/the-dark.json: puzzle 'a' is solved at the spot 'rope', which "
+                                           "isn't one of the room 'pier''s (its layout's spots)")
+        chart["puzzles"][0]["solved_by"]["on"]["spot"] = "bollard"
+        (folder / "puzzles" / "the-dark.json").write_text(json.dumps(chart))
+        self.assertIsInstance(self.files.details("p").files["puzzles/the-dark.json"].document, Document)
 
 
 class RoomsTest(unittest.TestCase):
@@ -326,6 +351,29 @@ class PlacesTest(unittest.TestCase):
         self.assertEqual(places_problem("places/a.json", places["a"], places),
                          "places/a.json: it is within itself, through 'b' in 'c'")
         self.assertIsNone(places_problem("places/d.json", {"within": "a"}, {**places, "d": {"within": "a"}}))
+
+
+class ItemsTest(unittest.TestCase):
+    def test_an_item_may_be_another_form_of_one(self):
+        items = {"ice": {"name": "Ice"}, "water": {"name": "Water", "form_of": "ice"},
+                 "steam": {"name": "Steam", "form_of": "water"}}
+        self.assertIsNone(items_problem("items/steam.json", "steam", items))
+        self.assertEqual(items_problem("items/fog.json", "fog", {**items, "fog": {"form_of": "mist"}}),
+                         "items/fog.json: it is a form of 'mist', which isn't one of the items (items/mist.json)")
+
+    def test_never_a_form_of_itself(self):
+        self.assertEqual(items_problem("items/ice.json", "ice", {"ice": {"form_of": "ice"}}),
+                         "items/ice.json: it is a form of itself")
+        cycle = {"ice": {"form_of": "water"}, "water": {"form_of": "ice"}}
+        self.assertEqual(items_problem("items/ice.json", "ice", cycle),
+                         "items/ice.json: it is a form of itself, through 'water'")
+
+
+class VerbsTest(unittest.TestCase):
+    def test_one_id_one_verb(self):
+        self.assertIsNone(verbs_problem("verbs.json", [{"id": "use", "name": "Use"}, {"id": "give", "name": "Give"}]))
+        self.assertEqual(verbs_problem("verbs.json", [{"id": "use", "name": "Use"}, {"id": "use", "name": "Use"}]),
+                         "verbs.json: two verbs are called 'use'")
 
 
 class ChaptersTest(unittest.TestCase):

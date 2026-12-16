@@ -165,7 +165,8 @@ needs something the chapter's start gives, whether it is the chapter's goal,
 and whether it is solved on every way through the chapter to its goal
 ("always"), on some ("some") or on none ("never"); null if not played. Each
 condition is something the chapter refers to or begins with, an item held, a
-place open, a character there or a fact true:
+place open, a character there, a fact true or a verb the player has (a
+puzzle needs the verb it is solved with, whether it says so or not):
 
   {"kind", "id", "at_start", "at_end", "start_gives", "start_takes",
    "made_so_by", "needed_by", "taken_by"}
