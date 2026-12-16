@@ -126,7 +126,8 @@ def facts_problem(file: str, fact: dict, things: dict[str, set[str]]) -> str | N
     it, that the schema can't tell: being about a character, a place or an
     item the project doesn't have (`things`: their ids, by kind), or about
     what its kind can't be about: a mind is about a character, a state
-    about a place or an item."""
+    about a place, an item or a character (what they wear, what they have
+    become)."""
     about = fact.get("about", {})
     for kind, folder in (("character", "characters"), ("place", "places"), ("item", "items")):
         if kind in about and about[kind] not in things[folder]:
@@ -135,8 +136,9 @@ def facts_problem(file: str, fact: dict, things: dict[str, set[str]]) -> str | N
     kind = fact.get("kind")
     if kind == "mind" and "character" not in about:
         return f"{file}: it is a mind, so it is about a character: say which (about.character)"
-    if kind == "state" and not ({"place", "item"} & about.keys()):
-        return f"{file}: it is a state, so it is about a place or an item: say which (about.place, about.item)"
+    if kind == "state" and not ({"place", "item", "character"} & about.keys()):
+        return (f"{file}: it is a state, so it is about a place, an item or a character: say which (about.place, "
+                f"about.item, about.character)")
     return None
 
 

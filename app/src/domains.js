@@ -712,7 +712,9 @@ function layoutDrawing(id, room, files, href) {
     const g = svg("g", { class: "point" });
     g.append(svg("path", { d: `M${px - 5},${py - 5}L${px + 5},${py + 5}M${px - 5},${py + 5}L${px + 5},${py - 5}` }),
       svg("text", { x: px + 8, y: py + 4 }, point.id));
-    g.dataset.tip = JSON.stringify({ title: point.id, rows: ["A point the game walks or puts characters to."] });
+    const standing = placedIn(files, id).filter((p) => p.point === point.id);
+    g.dataset.tip = JSON.stringify({ title: point.id, rows: ["A point the game walks or puts characters to.",
+      ...(standing.length ? [["Characters placed here", [...new Set(standing.map((p) => nameOf(files, "characters", p.character)))]]] : [])] });
     drawing.append(g);
   }
   const holder = element("div", null, "chart-scroll");
@@ -756,6 +758,7 @@ function roomScreen(id, files, href, asset) {
         : element("p", "No layout yet: the room's geometry before any art, where its floor and what the player "
           + "clicks are.", "none"))),
       solvedHere(id, files, href),
+      standingHere(id, files, href),
       shows(path, usedIn(files, "places", room.place, href))],
     crumbs: [[room.name]],
   };
@@ -775,6 +778,37 @@ function solvedHere(id, files, href) {
   }
   return panel("Puzzles solved here", null, ul.children.length ? ul
     : element("p", "No puzzle says it is solved here yet.", "none"));
+}
+
+// Where the chapters' starts and the puzzles place characters in a room:
+// [{character, point, chapterId, puzzle}], puzzle null for a chapter's start.
+function placedIn(files, roomId) {
+  const out = [];
+  const charts = chartsOf(files);
+  for (const chapterId of inChapterOrder(files)) {
+    const chart_ = charts.get(chapterId);
+    const sources = [[null, chart_.start?.gives], ...(chart_.puzzles ?? []).map((p) => [p, p.gives])];
+    for (const [puzzle, gives] of sources)
+      for (const entry of gives?.characters ?? [])
+        if (entry?.room === roomId) out.push({ character: entry.id, point: entry.point, chapterId, puzzle });
+  }
+  return out;
+}
+
+// The characters the chapters' starts and the puzzles place in a room, as a panel of its screen.
+function standingHere(id, files, href) {
+  const chapters = chaptersById(files);
+  const ul = element("ul", null, "relations");
+  for (const { character, point, chapterId, puzzle } of placedIn(files, id)) {
+    const li = element("li");
+    const chapter = chapters.get(chapterId);
+    const named = chapter ? chapterName(chapter) : chapterId;
+    li.append(link(href("characters", character), nameOf(files, "characters", character)),
+      element("p", `At ${point} · ${puzzle ? `once ${puzzle.name} is solved (${named})` : `as ${named} begins`}`));
+    ul.append(li);
+  }
+  return panel("Characters here", null, ul.children.length ? ul
+    : element("p", "No chapter's start or puzzle places a character here yet.", "none"));
 }
 
 // The rooms of a place, as a panel of its screen.
@@ -1190,15 +1224,21 @@ const KINDS = [["items", "Items held"], ["places", "Places open"], ["characters"
 const FACT_KINDS = [["knowledge", "Knowledge"], ["mind", "Minds"], ["state", "States"], ["event", "Events"]];
 
 // The conditions a puzzle (or a start) needs, gives or takes: [[kind, id]].
-// [[kind, id, count]], the count only for a countable item given by number.
+// [[kind, id, count, entry]]: the count only for a countable item given by
+// number, the entry as written (a character's with the room and point they stand at).
 function conditions(changes) {
   return KINDS.flatMap(([kind]) => (changes?.[kind] ?? [])
-    .map((entry) => (typeof entry === "object" ? [kind, entry.id, entry.count] : [kind, entry])));
+    .map((entry) => (typeof entry === "object" ? [kind, entry.id, entry.count, entry] : [kind, entry])));
 }
 
 // The name of one of the project's things, by its kind and id, or its id if it has none.
 function nameOf(files, kind, id) {
   if (kind === "verbs") return verbsOf(files).find((v) => v.id === id)?.name ?? id;
+  if (kind === "positions") {   // CHARACTER@ROOM/POINT
+    const [character, at] = id.split("@");
+    const [roomId, point] = at.split("/");
+    return `${nameOf(files, "characters", character)} at ${point}, ${nameOf(files, "rooms", roomId)}`;
+  }
   if (kind === "lying") {   // ROOM/SPOT: the spot's item, at the spot, in the room
     const [roomId, spotId] = id.split("/");
     const room = roomsOf(files).get(roomId)?.room;
@@ -1217,12 +1257,14 @@ function verbsOf(files) {
 function thingHref(href, kind, id) {
   return kind === "facts" ? href("fact", id) : kind === "rooms" ? roomHref(href, id)
     : kind === "places" ? placeHref(href, id) : kind === "verbs" ? href("verb", id)
-      : kind === "lying" ? roomHref(href, id.split("/")[0]) : href(kind, id);
+      : kind === "lying" ? roomHref(href, id.split("/")[0])
+        : kind === "positions" ? roomHref(href, id.split("@")[1].split("/")[0]) : href(kind, id);
 }
 
 // A condition as a tag, a link to its thing if `linked`; a fact's tag says it in full when hovered.
-function tag(files, href, [kind, id, count], linked) {
-  const label = `${nameOf(files, kind, id)}${count > 1 ? ` ×${count}` : ""}`;
+function tag(files, href, [kind, id, count, entry], linked) {
+  const where = entry?.room ? ` (at ${entry.point}, ${nameOf(files, "rooms", entry.room)})` : "";
+  const label = `${nameOf(files, kind, id)}${count > 1 ? ` ×${count}` : ""}${where}`;
   const e = linked ? link(thingHref(href, kind, id), label) : element("span", label);
   e.className = `tag ${kind}`;
   if (kind === "facts" && data(files, `facts/${id}.json`).says) e.title = data(files, `facts/${id}.json`).says;
@@ -1240,7 +1282,7 @@ function puzzleHref(href, chapterId, id) {
 // room or an item carried.
 function solvedAs(files, solved) {
   const { on } = solved;
-  const target = on.item ? nameOf(files, "items", on.item)
+  const target = on.item ? nameOf(files, "items", on.item) : on.character ? nameOf(files, "characters", on.character)
     : roomsOf(files).get(on.room)?.room?.layout?.spots?.find((s) => s.id === on.spot)?.name ?? on.spot;
   const verb = verbsOf(files).find((v) => v.id === solved.verb);
   const name = verb?.name ?? solved.verb;
@@ -1248,8 +1290,10 @@ function solvedAs(files, solved) {
   return `${name} ${nameOf(files, "items", solved.item)} ${verb?.preposition ?? "with"} ${target}`;
 }
 
-// The sentence, then where it is said: in a room (linked, if `href`), or in the inventory.
+// The sentence, then where it is said: in a room (linked, if `href`), or in
+// the inventory; to a character, wherever they are.
 function solvedWhere(files, solved, href) {
+  if (solved.on.character) return element("p", solvedAs(files, solved));
   const p = element("p", `${solvedAs(files, solved)}, in `);
   if (solved.on.item) p.append("the inventory");
   else if (href) p.append(link(roomHref(href, solved.on.room), nameOf(files, "rooms", solved.on.room)));
@@ -1262,11 +1306,17 @@ function sentenceOf(verb) {
   return verb.preposition ? `${verb.name} … ${verb.preposition} …` : `${verb.name} …`;
 }
 
+// The ids of the charts, in the chapters' order, then those of no chapter.
+function inChapterOrder(files) {
+  const charts = chartsOf(files);
+  const chapters = chaptersById(files);
+  return [...chapters.keys()].filter((c) => charts.has(c)).concat([...charts.keys()].filter((c) => !chapters.has(c)));
+}
+
 // The puzzles solved in a room, in the chapters' order: [{chapterId, puzzle}].
 function solvedIn(files, roomId) {
   const charts = chartsOf(files);
-  const order = [...chaptersById(files).keys(), ...[...charts.keys()].filter((c) => !chaptersById(files).has(c))];
-  return order.flatMap((chapterId) => (charts.get(chapterId)?.puzzles ?? [])
+  return inChapterOrder(files).flatMap((chapterId) => (charts.get(chapterId)?.puzzles ?? [])
     .filter((puzzle) => puzzle.solved_by?.on.room === roomId).map((puzzle) => ({ chapterId, puzzle })));
 }
 
@@ -1582,6 +1632,8 @@ const TIMELINE_WORDS = {
     needed: "Solves", startTakes: "The player loses it as the chapter begins", goes: "The player loses it with" },
   lying: { already: "Already lying there", startGives: "Put there as the chapter begins", comes: "Put there by",
     needed: "Needed there by", startTakes: "Gone as the chapter begins", goes: "Taken from there by" },
+  positions: { already: "Already standing there", startGives: "There as the chapter begins", comes: "Comes there with",
+    needed: "Needed there by", startTakes: "Gone as the chapter begins", goes: "Leaves with" },
 };
 
 // The story's state over the chapters, as a timeline: a row for
@@ -1609,6 +1661,7 @@ function overTheStory(puzzles, files, href) {
     ["Items lying around", (c) => c[0] === "lying"],
     ["Places the player can go", (c) => c[0] === "places"],
     ["Characters the player can meet", (c) => c[0] === "characters"],
+    ["Where characters stand", (c) => c[0] === "positions"],
     ["Facts that are true", (c) => c[0] === "facts"],
     ["Verbs the player can use", (c) => c[0] === "verbs"]];
   const factKind = (c) => {
@@ -1796,7 +1849,7 @@ function chapterState(chapterId, map, files, href) {
   const touched = (c) => c.needed_by.length || c.made_so_by.length || c.taken_by.length || c.start_takes;
   const carried = column.conditions.filter((c) => !touched(c) && (so(c.at_start) || c.start_gives));
   const groups = [["Items the player carries", "items"], ["Items lying around", "lying"], ["Places the player can go", "places"],
-    ["Characters the player can meet", "characters"], ["Facts that are true", "facts"],
+    ["Characters the player can meet", "characters"], ["Where characters stand", "positions"], ["Facts that are true", "facts"],
     ["Verbs the player can use", "verbs"]];
   const stepOf = (ids) => ids.map((p) => rows.get(p) ?? 1);
   for (const [name, kind] of groups) {
@@ -1857,7 +1910,8 @@ function chapterState(chapterId, map, files, href) {
   const parts = [...unknown, intro, legend, board];
   if (carried.length) {
     const words = { items: ["item", "items"], places: ["place", "places"], characters: ["character", "characters"],
-      facts: ["fact", "facts"], verbs: ["verb", "verbs"], lying: ["item lying around", "items lying around"] };
+      facts: ["fact", "facts"], verbs: ["verb", "verbs"], lying: ["item lying around", "items lying around"],
+      positions: ["character standing", "characters standing"] };
     const counts = Object.entries(words).map(([kind, [one, many]]) => {
       const count = carried.filter((c) => c.kind === kind).length;
       return count ? `${count} ${count === 1 ? one : many}` : null;

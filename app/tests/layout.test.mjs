@@ -107,6 +107,20 @@ describe("a room's layout", () => {
     assert.deepEqual(texts(none, ".none"), ["No puzzle says it is solved here yet."]);
   });
 
+  test("lists the characters placed in the room, and at which point, on its screen and its point", () => {
+    const project = fixture();
+    project.files["puzzles/workshop.json"].data.start.gives.characters = [{ id: "osk", room: "bench", point: "door" }];
+    project.files["puzzles/harbour.json"].data.puzzles[1].gives.characters = [{ id: "osk", room: "bench", point: "door" }];
+    const { root } = show(project, "room", "bench");
+    const panel = all(root, ".panel").find((p) => p.querySelector("h3")?.textContent === "Characters here");
+    assert.deepEqual(texts(panel, "li p"), ["At door · as 1. The Stopped Clock begins",
+      "At door · once Talk to Bram is solved (2. Low Tide)"]);
+    assert.equal(hrefOf(panel.querySelector("li a")), href("characters", "osk"));
+    assert.deepEqual(tipOf(root.querySelector("g.point")).rows[1], ["Characters placed here", ["Old Osk"]]);
+    const none = all(show(fixture(), "room", "bench").root, ".panel").find((p) => p.querySelector("h3")?.textContent === "Characters here");
+    assert.deepEqual(texts(none, ".none"), ["No chapter's start or puzzle places a character here yet."]);
+  });
+
   test("says when a room has no layout yet", () => {
     const { root } = show(fixture(), "room", "quay");
     assert.equal(root.querySelector("svg.layout"), null);

@@ -485,3 +485,71 @@ class CountableTest(unittest.TestCase):
                                "(items/key.json)"})
         chart = {"puzzles": [puzzle("a", gives={"items": ["oil", {"id": "oil", "count": 2}]})]}
         self.assertEqual(self.analyse(chart)[0], {"c": "puzzles/c.json: puzzle 'a' gives the item 'oil' twice"})
+
+
+class CharactersInRoomsTest(unittest.TestCase):
+    """Characters at points of rooms: placed and moved by starts and puzzles, and what a puzzle can be done to."""
+    GEOGRAPHY = GeographyTest.GEOGRAPHY
+    THINGS = GeographyTest.THINGS
+    POINTS = {"pier": frozenset({"end"}), "stairs": frozenset({"top"}), "lamp": frozenset({"lens"}),
+              "boat": None}
+    VERBS = {"talk-to": {"id": "talk-to", "name": "Talk to"}}
+
+    def analyse(self, chart):
+        return puzzles.analyse({"c": chart}, ["c"], self.THINGS, KINDS, self.GEOGRAPHY, {}, self.VERBS,
+                               points=self.POINTS)
+
+    def talk(self, **more):
+        return {**puzzle("a", **more), "solved_by": {"verb": "talk-to", "on": {"character": "bo"}}}
+
+    def test_a_character_talked_to_must_be_there(self):
+        chart = {"start": {"room": "pier", "gives": {"places": ["jetty"]}}, "goal": "a", "puzzles": [self.talk()]}
+        self.assertEqual(self.analyse(chart)[0],
+                         {"c": "puzzles/c.json: its goal, 'a', can never be solved: nothing makes the character "
+                               "'bo' so in time"})
+        chart["start"]["gives"]["characters"] = ["bo"]
+        self.assertEqual(self.analyse(chart)[0], {})
+
+    def test_where_they_stand_must_be_reachable(self):
+        chart = {"start": {"room": "pier", "gives": {"places": ["jetty", "top"],
+                                                     "characters": [{"id": "bo", "room": "lamp", "point": "lens"}]}},
+                 "goal": "a", "puzzles": [self.talk()]}
+        self.assertEqual(self.analyse(chart)[0],
+                         {"c": "puzzles/c.json: its goal, 'a', can never be solved: it is solved on the character "
+                               "'bo', whose room can't be reached while what it needs is so"})
+        chart["start"]["gives"]["characters"] = [{"id": "bo", "room": "pier", "point": "end"}]
+        self.assertEqual(self.analyse(chart)[0], {})
+
+    def test_a_character_moved_is_where_they_were_moved_to(self):
+        chart = {"start": {"room": "pier", "gives": {"places": ["jetty", "top"],
+                                                     "characters": [{"id": "bo", "room": "lamp", "point": "lens"}]}},
+                 "goal": "a", "puzzles": [self.talk(), puzzle("call", gives={"characters": [
+                     {"id": "bo", "room": "pier", "point": "end"}]})]}
+        found, mapped = self.analyse(chart)
+        self.assertEqual(found, {})
+        where = {c["id"]: (c["at_start"], c["at_end"]) for c in mapped["chapters"][0]["conditions"]
+                 if c["kind"] == "positions"}
+        self.assertEqual(where, {"bo@lamp/lens": ("always", "never"), "bo@pier/end": ("never", "always")})
+
+    def test_a_character_taken_is_nowhere(self):
+        chart = {"start": {"gives": {"characters": [{"id": "bo", "room": "pier", "point": "end"}]}},
+                 "puzzles": [puzzle("leave", takes={"characters": ["bo"]})], "goal": "leave"}
+        mapped = self.analyse(chart)[1]["chapters"][0]
+        self.assertEqual(next(c for c in mapped["conditions"] if c["kind"] == "positions")["at_end"], "never")
+
+    def test_a_character_stands_at_a_point_of_a_room_there_is(self):
+        def placed(room, point):
+            return {"puzzles": [puzzle("a", gives={"characters": [{"id": "bo", "room": room, "point": point}]})]}
+        self.assertEqual(self.analyse(placed("pier", "nowhere"))[0],
+                         {"c": "puzzles/c.json: puzzle 'a' gives the character 'bo' at 'nowhere', which isn't one of "
+                               "the room 'pier''s points (its layout's points)"})
+        self.assertEqual(self.analyse(placed("moon", "end"))[0],
+                         {"c": "puzzles/c.json: puzzle 'a' gives the character 'bo' in 'moon', which isn't one of "
+                               "the rooms (rooms/moon.json)"})
+        self.assertEqual(self.analyse(placed("boat", "anywhere"))[0], {})   # its points can't be told
+
+    def test_it_is_solved_on_one_of_the_characters(self):
+        chart = {"puzzles": [{**puzzle("a"), "solved_by": {"verb": "talk-to", "on": {"character": "zed"}}}]}
+        self.assertEqual(self.analyse(chart)[0],
+                         {"c": "puzzles/c.json: puzzle 'a' is solved on 'zed', which isn't one of the characters "
+                               "(characters/zed.json)"})

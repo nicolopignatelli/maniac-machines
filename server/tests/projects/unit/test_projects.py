@@ -297,15 +297,15 @@ class FactsTest(unittest.TestCase):
             self.assertEqual(self.problem({"name": "N", "about": {kind: "nope"}}),
                              f"facts/f.json: it is about 'nope', which isn't one of the {folder} ({folder}/nope.json)")
 
-    def test_a_mind_is_a_characters_and_a_state_a_places_or_an_items(self):
+    def test_a_mind_is_a_characters_and_a_state_a_places_an_items_or_a_characters(self):
         self.assertIsNone(self.problem({"name": "N", "kind": "mind", "about": {"character": "bo"}}))
         self.assertEqual(self.problem({"name": "N", "kind": "mind", "about": {"place": "jetty"}}),
                          "facts/f.json: it is a mind, so it is about a character: say which (about.character)")
-        for about in ({"place": "jetty"}, {"item": "key"}):
+        for about in ({"place": "jetty"}, {"item": "key"}, {"character": "bo"}):
             self.assertIsNone(self.problem({"name": "N", "kind": "state", "about": about}))
         self.assertEqual(self.problem({"name": "N", "kind": "state"}),
-                         "facts/f.json: it is a state, so it is about a place or an item: say which "
-                         "(about.place, about.item)")
+                         "facts/f.json: it is a state, so it is about a place, an item or a character: say which "
+                         "(about.place, about.item, about.character)")
         for kind in ("knowledge", "event"):
             self.assertIsNone(self.problem({"name": "N", "kind": kind}))
 

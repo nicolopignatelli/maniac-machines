@@ -200,6 +200,17 @@ describe("a puzzle's screen", () => {
     assert.ok(texts(root, "p").includes("The player can solve it again and again, as long as what it needs is so."));
   });
 
+  test("says when the player solves it on a character, and tags a character given at a point", () => {
+    const project = fixture();
+    const puzzle = project.files["puzzles/harbour.json"].data.puzzles[1];
+    puzzle.solved_by = { verb: "give", item: "rope", on: { character: "ferryman" } };
+    puzzle.gives.characters = [{ id: "ferryman", room: "pier", point: "end" }];
+    const root = show(project, "puzzles", "harbour", "talk-ferryman").root;
+    const field = (name) => all(root, ".field").find((f) => f.querySelector("h4").textContent === name);
+    assert.equal(field("How the player solves it").querySelector("p").textContent, "Give Rope to Bram");
+    assert.ok(texts(field("Gives"), "a").includes("Bram (at end, Pier)"));
+  });
+
   test("links what it needs, gives and takes to their screens", () => {
     const { root } = show(fixture(), "puzzles", "harbour", "ring-bell");
     const linked = (name) => all(fields(root).get(name), "a").map((a) => [a.textContent, hrefOf(a)]);

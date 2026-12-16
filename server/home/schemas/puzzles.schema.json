@@ -62,12 +62,39 @@
               }
             },
             "characters": {
-              "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet.",
+              "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point (in place of wherever they were), and needed so, there at that point.",
               "type": "array",
               "uniqueItems": true,
               "items": {
-                "type": "string",
-                "minLength": 1
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "room",
+                      "point"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "room": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "point": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                ]
               }
             },
             "facts": {
@@ -256,12 +283,39 @@
                 }
               },
               "characters": {
-                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet.",
+                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point (in place of wherever they were), and needed so, there at that point.",
                 "type": "array",
                 "uniqueItems": true,
                 "items": {
-                  "type": "string",
-                  "minLength": 1
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "room",
+                        "point"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "room": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "point": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    }
+                  ]
                 }
               },
               "facts": {
@@ -339,12 +393,39 @@
                 }
               },
               "characters": {
-                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet.",
+                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point (in place of wherever they were), and needed so, there at that point.",
                 "type": "array",
                 "uniqueItems": true,
                 "items": {
-                  "type": "string",
-                  "minLength": 1
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "room",
+                        "point"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "room": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "point": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    }
+                  ]
                 }
               },
               "facts": {
@@ -479,7 +560,7 @@
                 "minLength": 1
               },
               "on": {
-                "description": "What the player does it to: a spot of a room, by the room's id and the spot's (one of its layout's spots that can be clicked, not scenery); or an item they carry, by its id, one of the items the puzzle needs and not the one used with the verb.",
+                "description": "What the player does it to: a spot of a room, by the room's id and the spot's (one of its layout's spots that can be clicked, not scenery); an item they carry, by its id, one of the items the puzzle needs and not the one used with the verb; or a character, by their id, who must be there (and, where they are at a point of a room, that room reachable).",
                 "oneOf": [
                   {
                     "type": "object",
@@ -507,6 +588,19 @@
                     ],
                     "properties": {
                       "item": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "character"
+                    ],
+                    "properties": {
+                      "character": {
                         "type": "string",
                         "minLength": 1
                       }

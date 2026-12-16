@@ -45,7 +45,8 @@ from types import MappingProxyType
 
 KINDS = ("items", "places", "characters", "facts", "verbs", "lying")
 NAMES = {"items": "item", "places": "place", "characters": "character", "facts": "fact", "verbs": "verb",
-         "lying": "item lying at"}
+         "lying": "item lying at", "positions": "character at"}
+POSITIONS = "positions"   # where a character is: ("positions", "CHARACTER@ROOM/POINT"), given with the character
 COUNTS = "counts"   # what is so, inside the play only: how many of a countable item, above one ("ITEM=N")
 CHANGES = ("needs", "gives", "takes")
 LASTING = {"knowledge": "what has been learned stays learned", "event": "what has happened stays happened"}
@@ -64,6 +65,8 @@ def amounts(changes: dict | None) -> Amounts:
         for entry in (changes or {}).get(kind, []):
             if isinstance(entry, dict):
                 found[kind, entry["id"]] = entry.get("count", 1)
+                if "room" in entry:   # a character there at a point of a room
+                    found[POSITIONS, f"{entry['id']}@{entry['room']}/{entry['point']}"] = 1
             else:
                 found[kind, entry] = 1
     return found
@@ -79,7 +82,19 @@ def needs_of(puzzle: dict) -> Amounts:
     needs = amounts(puzzle.get("needs"))
     if "solved_by" in puzzle:
         needs.setdefault(("verbs", puzzle["solved_by"]["verb"]), 1)
+        if "character" in puzzle["solved_by"]["on"]:
+            needs.setdefault(("characters", puzzle["solved_by"]["on"]["character"]), 1)
     return needs
+
+
+def position(state: State, character: str) -> tuple[str, str] | None:
+    """Where a character is in `state`: (room, point), or None."""
+    prefix = f"{character}@"
+    at = next((id[len(prefix):] for kind, id in state if kind == POSITIONS and id.startswith(prefix)), None)
+    if at is None:
+        return None
+    room, point = at.split("/", 1)
+    return room, point
 
 
 def count(state: State, item: str) -> int:
@@ -98,8 +113,12 @@ def holds(state: State, needs: Amounts, caps: Mapping[str, int]) -> bool:
 
 def changed(state: State, adds: Amounts, removes: Amounts, caps: Mapping[str, int]) -> State:
     """`state` once `removes` is no longer so and `adds` is: a countable
-    item's number goes down and up by as many, between none and its cap."""
+    item's number goes down and up by as many, between none and its cap; a
+    character is in one place at a time, and nowhere once gone."""
     new = set(state)
+
+    def moved(character: str) -> None:
+        new.difference_update({c for c in new if c[0] == POSITIONS and c[1].startswith(f"{character}@")})
 
     def counted(item: str, n: int) -> None:
         new.difference_update({("items", item)} | {c for c in new if c[0] == COUNTS and c[1].startswith(f"{item}=")})
@@ -113,10 +132,14 @@ def changed(state: State, adds: Amounts, removes: Amounts, caps: Mapping[str, in
             counted(id, max(0, count(frozenset(new), id) - n))
         else:
             new.discard((kind, id))
+            if kind == "characters":
+                moved(id)
     for (kind, id), n in adds.items():
         if kind == "items" and id in caps:
             counted(id, min(caps[id], count(frozenset(new), id) + n))
         else:
+            if kind == POSITIONS:
+                moved(id.split("@", 1)[0])
             new.add((kind, id))
     return frozenset(new)
 
@@ -190,7 +213,8 @@ def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: 
             kinds: dict[str, str], geography: Geography = NO_GEOGRAPHY,
             spots: dict[str, dict[str, dict] | None] | None = None,
             verbs: Mapping[str, dict] | None = NO_VERBS,
-            countable: frozenset[str] = frozenset()) -> tuple[dict[str, str], dict]:
+            countable: frozenset[str] = frozenset(),
+            points: Mapping[str, frozenset[str] | None] | None = None) -> tuple[dict[str, str], dict]:
     """What is wrong with the charts, and their map. `charts` is each
     chart's content by its chapter's id (None if its file is broken),
     `chapters` the chapters' ids in order (None if they can't be told),
@@ -200,8 +224,9 @@ def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: 
     the room's id and theirs (None where they can't be told: a room whose
     file is broken), `verbs` the game's verbs by id (None if their file
     is broken: then nothing is played, for what the game begins with isn't
-    known), and `countable` the items held by number. One problem per
-    chart, by its chapter's id.
+    known), `countable` the items held by number, and `points` each room's
+    layout's named points (None where they can't be told), where characters
+    stand. One problem per chart, by its chapter's id.
 
     The game begins with the verbs the player has from the start, and the
     items lying at the spots of the rooms' layouts that hold them from the
@@ -213,7 +238,7 @@ def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: 
     things = {**things, "verbs": set(known), "lying": set(lying), "countable": set(countable)}
     for chapter, chart in charts.items():
         if chart is not None:
-            problem = references(chapter, chart, chapters, things, kinds, spots or {}, verbs)
+            problem = references(chapter, chart, chapters, things, kinds, spots or {}, verbs, points or {})
             if problem is not None:
                 found[chapter] = problem
     mapped = []
@@ -243,7 +268,8 @@ def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: 
 
 def references(chapter: str, chart: dict, chapters: list[str] | None, things: dict[str, set[str]],
                kinds: dict[str, str], spots: dict[str, dict[str, dict] | None] | None = None,
-               verbs: Mapping[str, dict] | None = NO_VERBS) -> str | None:
+               verbs: Mapping[str, dict] | None = NO_VERBS,
+               points: Mapping[str, frozenset[str] | None] | None = None) -> str | None:
     """What is wrong with what the chart refers to: its chapter, its
     puzzles' ids, its goal, the items, places, characters, facts and verbs
     its start and puzzles need, give and take, and facts taken that last;
@@ -277,6 +303,17 @@ def references(chapter: str, chart: dict, chapters: list[str] | None, things: di
                 return f"{where}: {who} {change} {named(('items', twice))} twice"
             for (kind, id), n in sorted(amounts(what.get(change)).items()):
                 if kind == "verbs" and verbs is None:
+                    continue
+                if kind == POSITIONS:
+                    character, at = id.split("@", 1)
+                    room, point = at.split("/", 1)
+                    if room not in things.get("rooms", set()):
+                        return (f"{where}: {who} {change} {named(('characters', character))} in {room!r}, which "
+                                f"isn't one of the rooms (rooms/{room}.json)")
+                    known_points = (points or {}).get(room, frozenset())
+                    if known_points is not None and point not in known_points:
+                        return (f"{where}: {who} {change} {named(('characters', character))} at {point!r}, which "
+                                f"isn't one of the room {room!r}'s points (its layout's points)")
                     continue
                 if kind == "lying" and id not in things.get("lying", set()):
                     return (f"{where}: {who} {change} {named((kind, id))}, which isn't a spot an item lies at "
@@ -316,6 +353,11 @@ def solved_problem(puzzle: dict, things: dict[str, set[str]], spots: dict[str, d
             if known[spot].get("scenery"):
                 return f"is solved at the spot {spot!r}, which is scenery: the player can't click it"
         target = "the spot"
+    elif "character" in on:
+        target = "the character"
+        if on["character"] not in things.get("characters", set()):
+            return (f"is solved on {on['character']!r}, which isn't one of the characters "
+                    f"(characters/{on['character']}.json)")
     else:
         target = "the item"
         if on["item"] not in needed:
@@ -373,6 +415,13 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
                 needs[("lying", at)] = removes[("lying", at)] = 1
         puzzles[p["id"]] = (needs, adds, removes)
     repeatable = {p["id"] for p in chart.get("puzzles", []) if p.get("repeatable")}
+    # The character each puzzle is solved on, where it says: wherever they stand, their room must be reachable.
+    met = {p["id"]: p["solved_by"]["on"]["character"] for p in chart.get("puzzles", [])
+           if "character" in p.get("solved_by", {}).get("on", {})}
+
+    def meets(id: str, state: State) -> bool:
+        at = position(state, met[id]) if id in met else None
+        return at is None or at[0] not in geography.rooms or at[0] in geography.reach(room, state)
     # The room each puzzle is solved in, where it says and the room is known.
     rooms = {p["id"]: p["solved_by"]["on"]["room"] for p in chart.get("puzzles", [])
              if p.get("solved_by", {}).get("on", {}).get("room") in geography.rooms}
@@ -392,7 +441,7 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
         needs = puzzles[id][0]
         return holds(state, needs, caps) and (room is None or all(
             geography.reachable(room, state, p) for kind, p in needs if kind == "places")) and (
-            id not in rooms or rooms[id] in geography.reach(room, state))
+            id not in rooms or rooms[id] in geography.reach(room, state)) and meets(id, state)
 
     if not order:   # a chapter without puzzles goes on as it begins
         result["ends"] = begins
@@ -458,6 +507,7 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
             cut_off = sorted(p for kind, p in needs if kind == "places" and room is not None
                              and not any(geography.reachable(room, state, p) for state in together))
             away = id in rooms and not any(rooms[id] in geography.reach(room, state) for state in together)
+            unmet = id in met and together and not any(meets(id, state) for state in together)
             why = (f"nothing makes {named(never[0])} so in time" if never
                    else f"there are never {short[0][0]} of {named(short[0][1])} in time" if short
                    else f"the place {cut_off[0]!r} is open, but no exit leads to any of its rooms from the room "
@@ -466,6 +516,8 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
                         f"through open places while what it needs is so" if together and away and room is not None
                    else f"it is solved in the room {rooms[id]!r}, whose place isn't open while what it needs is so"
                    if together and away
+                   else f"it is solved on {named(('characters', met[id]))}, whose room can't be reached while what "
+                        f"it needs is so" if unmet
                    else "what it needs is never all so at once")
             if id == goal:
                 result["problem"] = f"{where}: its goal, {id!r}, can never be solved: {why}"
@@ -560,7 +612,7 @@ def chart_map(chapter: str, chart: dict, played: dict | None, geography: Geograp
     if played is not None:
         for state in played["begins"]:
             for condition in state:
-                if condition[0] in KINDS:   # not how many of a countable item, which the map doesn't tell
+                if condition[0] != COUNTS:   # how many of a countable item the map doesn't tell
                     entry(condition)
     for condition, said in referred.items():
         said["at_start"] = how(played["begins"] if played else None, condition)

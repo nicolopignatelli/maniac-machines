@@ -205,7 +205,10 @@ class ProjectFiles:
         spots = {id: None if room is None else {s["id"]: s for s in room.get("layout", {}).get("spots", [])}
                  for id, room in rooms.items()}
         countable = frozenset(id for id, item in contents.items() if (item or {}).get("countable"))
-        problems, mapped = puzzles.analyse(charts, chapter_ids, things, kinds, geography, spots, verbs, countable)
+        points = {id: None if room is None else frozenset(p["id"] for p in room.get("layout", {}).get("points", []))
+                  for id, room in rooms.items()}
+        problems, mapped = puzzles.analyse(charts, chapter_ids, things, kinds, geography, spots, verbs, countable,
+                                           points)
         for chapter, problem in problems.items():
             path = f"puzzles/{chapter}.json"
             found[PUZZLES][path] = BrokenDocument(problem, charts[chapter])

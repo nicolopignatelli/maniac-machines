@@ -140,6 +140,14 @@ describe("the whole game's state", () => {
     assert.ok(rowsOf(root).has("Oil can at Oil can, Workbench"));
   });
 
+  test("has a row for where each character stands, linking to the room", () => {
+    const project = fixture();
+    project.puzzles.chapters[1].conditions.push(condition("positions", "ferryman@pier/end", { at_start: "always", at_end: "always" }));
+    const root = show(project, "state").root;
+    assert.ok(groups(root).includes("Where characters stand"));
+    assert.equal(hrefOf(rowsOf(root).get("Bram at end, Pier").label.querySelector("a")), href("room", "pier"));
+  });
+
   test("says what a fact is about", () => {
     const rows = rowsOf(whole());
     assert.deepEqual(["Osk trusts Wren", "The bell shines", "The ferry is ready", "The winch is fixed"]
