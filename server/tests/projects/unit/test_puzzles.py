@@ -622,6 +622,10 @@ class SeveralProtagonistsTest(unittest.TestCase):
                  "puzzles": [puzzle("a", needs={"items": ["key", "oil"]})]}
         self.assertEqual(self.analyse(chart, shared=frozenset({"key"}))[0], {})
 
+    def test_what_they_hold_in_common_is_given_to_nobody_in_particular(self):
+        chart = {"start": {"gives": {"playable": ["ann", "bo"], "items": ["key"]}}}
+        self.assertEqual(self.analyse(chart, shared=frozenset({"key"}))[0], {})
+
     def test_only_those_the_player_can_play_act(self):
         chart = {"start": self.apart(playable=("ann",), items=[{"id": "oil", "to": "bo"}]), "goal": "a",
                  "puzzles": [puzzle("a", needs={"items": ["oil"]})]}

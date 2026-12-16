@@ -353,7 +353,7 @@ def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: 
     lying = {f"{room}/{id}": spot for room, held in (spots or {}).items() for id, spot in (held or {}).items()
              if spot.get("item")}
     things = {**things, "verbs": set(known), "lying": set(lying), "countable": set(countable),
-              "protagonists": set(protagonists), "playable": set(protagonists)}
+              "protagonists": set(protagonists), "playable": set(protagonists), "shared": set(shared_items)}
     for chapter, chart in charts.items():
         if chart is not None:
             problem = references(chapter, chart, chapters, things, kinds, spots or {}, verbs, points or {},
@@ -432,7 +432,8 @@ def references(chapter: str, chart: dict, chapters: list[str] | None, things: di
             for entry in (source.get("gives") or {}).get(kind, []):
                 to = entry.get("to") if isinstance(entry, dict) else None
                 id = entry["id"] if isinstance(entry, dict) else entry
-                if to is None and len(protagonists) > 1:
+                held_by_all = kind == "items" and id in things.get("shared", set())   # nobody's in particular
+                if to is None and len(protagonists) > 1 and not held_by_all:
                     return (f"{where}: {who} gives {named((kind, id))}, but not to whom: the game has several "
                             f"protagonists, so say which of them gets it (to)")
                 for one in ([to] if isinstance(to, str) else to or []):
