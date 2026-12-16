@@ -654,3 +654,35 @@ class EventsTest(unittest.TestCase):
         self.assertEqual(check({"c": chart}),
                          {"c": "puzzles/c.json: event 'e' gives the item 'nope', which isn't one of the items "
                                "(items/nope.json)"})
+
+
+class ConversationTest(unittest.TestCase):
+    """A puzzle solved by saying a choice of a conversation: it needs what the conversation needs to be held, what the
+    choice needs to be offered, and its characters there."""
+    CONVERSATIONS = {"chat": {"name": "Chat", "characters": ["bo"], "held": {"facts": ["f1"]}, "opening": "hi",
+                              "nodes": [{"id": "hi", "choices": [
+                                  {"id": "ask", "say": "Well?", "offered": {"needs": {"facts": ["learned"]}}}]}]},
+                     "broken": None}
+
+    def check(self, chart):
+        return puzzles.analyse({"c": chart}, ["c"], THINGS, KINDS, conversations=self.CONVERSATIONS)[0]
+
+    def test_it_needs_what_the_conversation_and_the_choice_need(self):
+        said = {**puzzle("a"), "solved_by": {"say": "chat/ask"}}
+        chart = {"start": {"gives": {"characters": ["bo"], "facts": ["f1"]}}, "goal": "a", "puzzles": [said]}
+        self.assertEqual(self.check(chart),
+                         {"c": "puzzles/c.json: its goal, 'a', can never be solved: nothing makes the fact 'learned' "
+                               "so in time"})
+        chart["start"]["gives"]["facts"].append("learned")
+        self.assertEqual(self.check(chart), {})
+        chart["start"]["gives"]["characters"] = []
+        self.assertIn("nothing makes the character 'bo' so", self.check(chart)["c"])
+
+    def test_it_says_a_choice_there_is(self):
+        def said(say):
+            return self.check({"puzzles": [{**puzzle("a"), "solved_by": {"say": say}}]})
+        self.assertEqual(said("talk/ask"), {"c": "puzzles/c.json: puzzle 'a' is solved by saying 'talk/ask', but there "
+                                                 "is no conversation 'talk' (conversations/talk.json)"})
+        self.assertEqual(said("chat/bye"), {"c": "puzzles/c.json: puzzle 'a' is solved by saying 'chat/bye', but the "
+                                                 "conversation 'chat' has no choice 'bye'"})
+        self.assertEqual(said("broken/any"), {})   # a conversation whose file is broken can't be told

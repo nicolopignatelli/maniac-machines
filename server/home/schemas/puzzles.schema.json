@@ -554,13 +554,10 @@
             }
           },
           "solved_by": {
-            "description": "How the player solves it, once the rooms it happens in are laid out: the sentence they say to the game, a verb (verbs.json) done to a thing, with an item they carry for a verb that takes one (its preposition). The thing is a spot of a room's layout, whose room must be reachable whenever what the puzzle needs is so, as a place it needs must be, or an item the player carries. The puzzle needs its verb, whether it says so or not.",
+            "description": "How the player solves it: either the sentence they say to the game, a verb (verbs.json) done to a thing (on), with an item they carry for a verb that takes one (its preposition), the puzzle needing its verb; or a choice they say in a conversation (say). The thing is a spot of a room's layout, whose room must be reachable whenever what the puzzle needs is so, as a place it needs must be; an item they carry; or a character. With several protagonists, it can say which of them solves it (by).",
             "type": "object",
             "additionalProperties": false,
-            "required": [
-              "verb",
-              "on"
-            ],
+            "required": [],
             "properties": {
               "verb": {
                 "description": "The id of the verb the player uses (verbs.json).",
@@ -625,8 +622,50 @@
                 "description": "With several protagonists, the one who solves it, if only they can: otherwise, whichever has what it needs.",
                 "type": "string",
                 "minLength": 1
+              },
+              "say": {
+                "description": "The choice of a conversation the player solves it by saying, as CONVERSATION/CHOICE (conversations/ID.json): instead of a verb done to a thing. The puzzle needs what the conversation needs to be held and what the choice needs to be offered, and its characters there.",
+                "type": "string",
+                "pattern": "^[a-z0-9]+(-[a-z0-9]+)*/[a-z0-9]+(-[a-z0-9]+)*$"
               }
-            }
+            },
+            "oneOf": [
+              {
+                "required": [
+                  "verb",
+                  "on"
+                ],
+                "not": {
+                  "required": [
+                    "say"
+                  ]
+                }
+              },
+              {
+                "required": [
+                  "say"
+                ],
+                "not": {
+                  "anyOf": [
+                    {
+                      "required": [
+                        "verb"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "on"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "item"
+                      ]
+                    }
+                  ]
+                }
+              }
+            ]
           },
           "repeatable": {
             "description": "Whether the player can solve it again and again, as long as what it needs is so: a source they take from as often as they like.",

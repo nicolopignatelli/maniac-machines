@@ -110,6 +110,18 @@ const files = {
     puzzles: [
       { id: "wind-clock", name: "Wind the clock", needs: { items: ["spring"], places: ["tower"], facts: ["bell-shines"] } },
     ] } },
+  "conversations/bram.json": { part: "conversation", data: {
+    name: "Bram at the ferry", characters: ["ferryman"], held: { places: ["harbour"] }, opening: "hello",
+    description: "Bram won't take the ferry out until he trusts the weather.",
+    nodes: [
+      { id: "hello", lines: [{ by: "ferryman", text: "Ferry's shut.", first: true }],
+        choices: [
+          { id: "why", say: "Why is it shut?", menu: "Why?", reply: [{ by: "ferryman", text: "The winch." }], once: true, then: "winch" },
+          { id: "ask-ferry", say: "Take me across.", offered: { needs: { facts: ["winch-fixed"] }, after: ["why"] }, then: "end" },
+          { id: "bye", say: "Bye.", then: "end" }],
+        exhausted: [{ by: "ferryman", text: "Off you go." }] },
+      { id: "winch", lines: [{ by: "player", text: "I could fix it." }], choices: [{ id: "back", say: "Anyway.", then: "back" }] },
+    ] } },
   "verbs.json": { part: "verbs", data: [
     { id: "use", name: "Use", preposition: "with", description: "Do what a thing is for, or put one thing to another." },
     { id: "open", name: "Open" },

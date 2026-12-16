@@ -56,6 +56,17 @@ describe("the game's verbs", () => {
   });
 });
 
+describe("a conversation", () => {
+  test("indents a choice's reply under what the player says", async () => {
+    const page = await chrome.open(`${PROJECT}/conversations/bram`, { ready: "ul.choices" });
+    const [said] = await page.boxes("ul.choices > li:first-child > strong");
+    const [reply] = await page.boxes("ul.choices > li:first-child > ul.lines");
+    assert.ok(reply.left >= said.left + 12, `the reply (${reply.left}) is indented from the choice (${said.left})`);
+    assert.ok(reply.top >= said.bottom, `the reply (${reply.top}) is under the choice (${said.bottom})`);
+    await page.close();
+  });
+});
+
 describe("a chapter's chart", () => {
   test("draws an event dotted, apart from the puzzles", async () => {
     const page = await chrome.open(`${PROJECT}/puzzles/harbour`, { ready: ".chart .node" });

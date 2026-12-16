@@ -13,6 +13,7 @@ from maniac.projects.files import ProjectFiles
 from maniac.projects.model import (
     CHAPTERS,
     CHARACTERS,
+    CONVERSATIONS,
     CORE,
     FACTS,
     ITEMS,
@@ -33,6 +34,7 @@ from maniac.projects.model import (
     chapters_problem,
     characters_problem,
     codename_problem,
+    conversations_problem,
     facts_problem,
     items_problem,
     places_problem,
@@ -156,7 +158,7 @@ class FilesTest(unittest.TestCase):
 
     def test_every_part_has_its_schema(self):
         self.assertEqual(PARTS, (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VERBS,
-                                 VISUALS))
+                                 CONVERSATIONS, VISUALS))
         for part in PARTS:
             self.assertTrue((schemas.SCHEMAS / f"{part.name}.schema.json").is_file(), part)
 
@@ -367,6 +369,47 @@ class ItemsTest(unittest.TestCase):
         cycle = {"ice": {"form_of": "water"}, "water": {"form_of": "ice"}}
         self.assertEqual(items_problem("items/ice.json", "ice", cycle),
                          "items/ice.json: it is a form of itself, through 'water'")
+
+
+class ConversationsTest(unittest.TestCase):
+    THINGS = {"characters": {"bo"}, "items": {"key"}, "places": set(), "facts": {"met"}, "verbs": set()}
+
+    def problem(self, **changes):
+        conversation = {"name": "Chat", "characters": ["bo"], "opening": "hi", "nodes": [
+            {"id": "hi", "lines": [{"by": "bo", "text": "Hi."}], "choices": [
+                {"id": "ask", "say": "Well?", "reply": [{"by": "bo", "text": "Well."}], "then": "more"},
+                {"id": "bye", "say": "Bye.", "then": "end",
+                 "offered": {"after": ["ask"], "needs": {"facts": ["met"]}}}]},
+            {"id": "more", "choices": [{"id": "back", "say": "Back.", "then": "back"}],
+             "exhausted": [{"by": "player", "text": "That's all."}]}], **changes}
+        return conversations_problem("conversations/chat.json", conversation, self.THINGS)
+
+    def test_a_sound_conversation_has_no_problem(self):
+        self.assertIsNone(self.problem())
+
+    def test_what_it_refers_to_is_there(self):
+        self.assertEqual(self.problem(characters=["zed"]), "conversations/chat.json: it is with 'zed', who isn't one "
+                                                           "of the characters (characters/zed.json)")
+        self.assertEqual(self.problem(opening="nowhere"),
+                         "conversations/chat.json: it opens at 'nowhere', which isn't one of its nodes")
+        self.assertEqual(self.problem(held={"items": ["gold"]}),
+                         "conversations/chat.json: it is held when there is the item 'gold', which isn't one of the "
+                         "items")
+
+    def test_its_nodes_and_choices_hold_together(self):
+        def broken(change):
+            nodes = [{"id": "hi", "choices": [{"id": "ask", "say": "Well?", **change}]}]
+            return self.problem(nodes=nodes)
+        self.assertEqual(broken({"then": "gone"}),
+                         "conversations/chat.json: the choice 'ask' leads to 'gone', which isn't one of its nodes")
+        self.assertEqual(broken({"offered": {"after": ["nope"]}}),
+                         "conversations/chat.json: the choice 'ask' is offered after 'nope', which isn't one of its "
+                         "choices")
+        self.assertEqual(broken({"reply": [{"by": "zed", "text": "?"}]}),
+                         "conversations/chat.json: a line in 'hi' is said by 'zed', who isn't in it: one of its "
+                         "characters, or the player")
+        self.assertEqual(self.problem(nodes=[{"id": "hi"}, {"id": "hi"}]),
+                         "conversations/chat.json: two nodes are called 'hi'")
 
 
 class VerbsTest(unittest.TestCase):

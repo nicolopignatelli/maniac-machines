@@ -2016,3 +2016,38 @@ svg.layout {
 .verbs-table .count.none {
   color: var(--faint);
 }
+
+/* A conversation (domains.js, conversationScreen): lines, each with its
+   speaker; the player's choices, each with its reply indented under it,
+   and notes on when it is offered and where it leads. */
+ul.lines,
+ul.choices {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+ul.lines li small,
+ul.choices li > small {
+  margin-left: 8px;
+  color: var(--muted);
+}
+
+ul.choices {
+  gap: 14px;
+}
+
+ul.choices > li > ul.lines {
+  margin: 6px 0 0 18px;
+  padding-left: 10px;
+  border-left: 1px solid var(--line);
+}
+
+.choice-notes {
+  margin: 4px 0 0 0;
+  color: var(--muted);
+  font-size: 12px;
+}

@@ -20,6 +20,7 @@ from .model import (
     ASSETS,
     CHAPTERS,
     CHARACTERS,
+    CONVERSATIONS,
     CORE,
     FACTS,
     ITEMS,
@@ -39,6 +40,8 @@ from .model import (
     character_id,
     characters_problem,
     chart_id,
+    conversation_id,
+    conversations_problem,
     fact_id,
     facts_problem,
     item_id,
@@ -205,6 +208,13 @@ class ProjectFiles:
         verbs_file = found[VERBS].get(VERBS.pattern)
         verbs = ({} if verbs_file is None else {v["id"]: v for v in verbs_file.data}
                  if isinstance(verbs_file, Document) else None)
+        for path, document in found[CONVERSATIONS].items():
+            if isinstance(document, Document):
+                problem = conversations_problem(path, document.data, {**things, "verbs": set(verbs or {})})
+                if problem is not None:
+                    found[CONVERSATIONS][path] = BrokenDocument(problem, document.data)
+        conversations = {conversation_id(path): d.data if isinstance(d, Document) else None
+                         for path, d in found[CONVERSATIONS].items()}
         charts = {chart_id(path): d.data if isinstance(d, Document) else None for path, d in found[PUZZLES].items()}
         spots = {id: None if room is None else {s["id"]: s for s in room.get("layout", {}).get("spots", [])}
                  for id, room in rooms.items()}
@@ -212,7 +222,7 @@ class ProjectFiles:
         points = {id: None if room is None else frozenset(p["id"] for p in room.get("layout", {}).get("points", []))
                   for id, room in rooms.items()}
         problems, mapped = puzzles.analyse(charts, chapter_ids, things, kinds, geography, spots, verbs, countable,
-                                           points, protagonists)
+                                           points, protagonists, conversations)
         for chapter, problem in problems.items():
             path = f"puzzles/{chapter}.json"
             found[PUZZLES][path] = BrokenDocument(problem, charts[chapter])

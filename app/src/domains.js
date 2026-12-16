@@ -484,7 +484,7 @@ function characterScreen([path, { data: character }], files, href, asset, assetF
       shows(path, panel("Arc", null, ends,
         field("Chapters that advance it", advancing.children.length ? advancing : null, "No chapter advances it yet."))),
       shows(path, panel("Study", null, ...studied)), shows(path, usedIn(files, "characters", id, href)),
-      shows(path, factsAbout(files, "character", id, href))],
+      talksOf(files, id, href), shows(path, factsAbout(files, "character", id, href))],
     crumbs: [[character.name]],
   };
 }
@@ -1305,6 +1305,15 @@ function solvedAs(files, solved) {
 // the inventory; to a character, wherever they are.
 function solvedWhere(files, solved, href) {
   const by = solved.by ? ` (by ${nameOf(files, "characters", solved.by)})` : "";
+  if (solved.say) {   // CONVERSATION/CHOICE
+    const [id, choiceId] = solved.say.split("/");
+    const conversation = conversationsOf(files).get(id)?.conversation;
+    const choice = choicesOf(conversation).find((c) => c.id === choiceId);
+    const p = element("p", `Say “${choice?.say ?? choiceId}”, in `);
+    const name = conversation?.name ?? id;
+    p.append(href ? link(href("conversations", id), name) : name, by);
+    return p;
+  }
   if (solved.on.character) return element("p", `${solvedAs(files, solved)}${by}`);
   const p = element("p", `${solvedAs(files, solved)}, in `);
   if (solved.on.item) p.append("the inventory");
@@ -2093,6 +2102,8 @@ function gameVerbs(files, href) {
     row(name, element("td", verbHadBy(files, verb)),
       chapters.map(({ chapter }) => count(chapter.id, (p) => p.solved_by?.verb === verb.id)));
   }
+  const said = chapters.map(({ chapter }) => count(chapter.id, (p) => p.solved_by?.say));
+  if (said.some(Boolean)) row(element("td", "Puzzles solved by saying something in a conversation", "none"), element("td"), said);
   const unplaced = chapters.map(({ chapter }) => count(chapter.id, (p) => !p.solved_by));
   if (unplaced.some(Boolean)) row(element("td", "Puzzles not yet said how they're solved", "none"), element("td"), unplaced);
   const board = shows("verbs.json", panel(null, null, table));
@@ -2124,8 +2135,10 @@ function chapterVerbs(chapterId, files, href) {
     else unused.push(verb);
   }
   const known = new Set(verbsOf(files).map((v) => v.id));
-  const strays = puzzles.filter((p) => p.solved_by && !known.has(p.solved_by.verb));
+  const strays = puzzles.filter((p) => p.solved_by?.verb && !known.has(p.solved_by.verb));
   if (strays.length) out.push(group("With a verb the game doesn't have", null, strays));
+  const talked = puzzles.filter((p) => p.solved_by?.say);
+  if (talked.length) out.push(group("By saying something in a conversation", null, talked));
   const unplaced = puzzles.filter((p) => !p.solved_by);
   if (unplaced.length) out.push(group("Not yet said how they're solved", null, unplaced));
   if (unused.length) {
@@ -2292,6 +2305,146 @@ function usedIn(files, kind, id, href) {
     field("Needed by", list(found.needs), "Nothing yet."), field("Taken by", list(found.takes), "Nothing.")]));
 }
 
+// The game's conversations (conversations/ID.json), by id, each with its path and content.
+function conversationsOf(files) {
+  return new Map(ofPart(files, "conversation").map(([path, file]) => [path.replace(/^conversations\//, "").replace(/\.json$/, ""),
+    { path, conversation: file.data }]));
+}
+
+// Every choice of a conversation, from all its nodes.
+function choicesOf(conversation) {
+  return (conversation?.nodes ?? []).flatMap((node) => node.choices ?? []);
+}
+
+// The puzzles solved by saying a conversation's choices: Map(choice -> [{chapterId, puzzle}]).
+function solvedBySaying(files, id) {
+  const found = new Map();
+  for (const chapterId of inChapterOrder(files))
+    for (const puzzle of chartsOf(files).get(chapterId)?.puzzles ?? []) {
+      const [conversation, choice] = (puzzle.solved_by?.say ?? "").split("/");
+      if (conversation === id) found.set(choice, [...(found.get(choice) ?? []), { chapterId, puzzle }]);
+    }
+  return found;
+}
+
+// The conversations a character is in, as a panel of their screen.
+function talksOf(files, id, href) {
+  const ul = element("ul", null, "links");
+  for (const [conversationId, { conversation }] of conversationsOf(files)) {
+    if (!conversation.characters?.includes(id)) continue;
+    const li = element("li");
+    li.append(link(href("conversations", conversationId), conversation.name));
+    ul.append(li);
+  }
+  return panel("Conversations", null, ul.children.length ? ul : element("p", "In no conversation yet.", "none"));
+}
+
+// What is said, line by line: each with who says it, and when it is said only the first time or when something is so.
+function linesOf(files, lines, href) {
+  const ul = element("ul", null, "lines");
+  for (const line of lines ?? []) {
+    const li = element("li");
+    li.append(element("strong", line.by === "player" ? "The player" : nameOf(files, "characters", line.by)), ` ${line.text}`);
+    if (line.first) li.append(element("small", "only the first time"));
+    if (line.needs) {
+      const when = element("small", "when ");
+      when.append(conditionTags(files, href, line.needs));
+      li.append(when);
+    }
+    ul.append(li);
+  }
+  return ul;
+}
+
+// A conversation's screen: who it is with and when it is held, then each of
+// its nodes: what is said there, and the player's choices, each with its
+// reply, when it is offered, where it leads and the puzzles it solves.
+function conversationScreen(id, files, href) {
+  const { path, conversation } = conversationsOf(files).get(id);
+  const chapters = chaptersById(files);
+  const solving = solvedBySaying(files, id);
+  const nodes = new Map((conversation.nodes ?? []).map((node) => [node.id, node]));
+  const withWhom = element("p");
+  (conversation.characters ?? []).forEach((c, i) => withWhom.append(...(i ? [", "] : []), link(href("characters", c), nameOf(files, "characters", c))));
+  const about = panel(null, null, field("Description", text(conversation.description), "No description yet."),
+    ...pairs([field("With", withWhom, ""),
+      field("Held when", conditionTags(files, href, conversation.held), "Whenever its characters are there.")]));
+  const shown = [about];
+  for (const node of conversation.nodes ?? []) {
+    const choices = element("ul", null, "choices");
+    for (const choice of node.choices ?? []) {
+      const li = element("li");
+      li.append(element("strong", `“${choice.say}”`));
+      if (choice.menu) li.append(element("small", `listed as ${choice.menu}`));
+      if (choice.reply?.length) li.append(linesOf(files, choice.reply, href));
+      const notes = [];
+      if (choice.once) notes.push("said once");
+      if (choice.offered?.after?.length) notes.push(`after ${choice.offered.after.map((c) => `“${choicesOf(conversation).find((x) => x.id === c)?.say ?? c}”`).join(", ")}`);
+      notes.push(choice.then === "end" ? "then the conversation ends" : choice.then === "back" ? "then back to where it came from"
+        : choice.then ? `then on to ${choice.then}` : "then the same choices again");
+      li.append(element("p", notes.join(" · "), "choice-notes"));
+      if (choice.offered?.needs) {
+        const when = element("p", "Offered when ", "choice-notes");
+        when.append(conditionTags(files, href, choice.offered.needs));
+        li.append(when);
+      }
+      for (const { chapterId, puzzle } of solving.get(choice.id) ?? []) {
+        const solves = element("p", "Solves ", "choice-notes");
+        const chapter = chapters.get(chapterId);
+        solves.append(link(puzzleHref(href, chapterId, puzzle.id), puzzle.name), ` (${chapter ? chapterName(chapter) : chapterId})`);
+        li.append(solves);
+      }
+      choices.append(li);
+    }
+    const parts = [];
+    if (node.lines?.length) parts.push(linesOf(files, node.lines, href));
+    if (choices.children.length) parts.push(choices);
+    if (node.exhausted?.length) parts.push(field("When nothing is left to say", linesOf(files, node.exhausted, href), ""));
+    shown.push(panel(node.id === conversation.opening ? `${node.id} · where it opens` : node.id, null,
+      ...(parts.length ? parts : [element("p", "Nothing is said here yet.", "none")])));
+  }
+  if (!nodes.has(conversation.opening)) shown.push(element("p", `It opens at ${conversation.opening}, which isn't one of its nodes.`, "notice"));
+  return {
+    workspace: [screenHead("Conversation", conversation.name), ...shown.map((e) => shows(path, e))],
+    crumbs: [[conversation.name]],
+  };
+}
+
+// The game's conversations, each on a screen of its own: #/projects/ID/conversations[/CONVERSATION].
+const conversations = {
+  id: "conversations",
+  name: "Conversations",
+  group: "story",
+  parts: ["conversation"],
+  count: (files) => ofPart(files, "conversation").length,
+  show({ files, at, href }) {
+    const [id] = at;
+    const all = conversationsOf(files);
+    if (id && all.has(id)) return conversationScreen(id, files, href);
+    const ul = element("ul", null, "relations");
+    for (const [conversationId, { path, conversation }] of [...all].sort(([, a], [, b]) => a.conversation.name.localeCompare(b.conversation.name))) {
+      const li = shows(path, element("li"));
+      const solves = [...solvedBySaying(files, conversationId).values()].flat().length;
+      li.append(link(href("conversations", conversationId), conversation.name),
+        element("p", `With ${(conversation.characters ?? []).map((c) => nameOf(files, "characters", c)).join(", ")} · `
+          + `${choicesOf(conversation).length} choices · ${solves ? `solves ${solves} ${solves === 1 ? "puzzle" : "puzzles"}` : "solves no puzzle"}`));
+      ul.append(li);
+    }
+    const list = ul.children.length ? [ul] : [element("p", "No conversations yet.", "none")];
+    if (id) return { workspace: [element("p", `There is no conversation ${id}.`, "notice"), ...list] };
+    return { workspace: list };
+  },
+  changes({ path, before, after, href }) {
+    const id = path.replace(/^conversations\//, "").replace(/\.json$/, "");
+    const entry = { subject: (after ?? before)?.name ?? id, section: "Conversation" };
+    if (!before) return [{ ...entry, detail: "added", href: href("conversations", id) }];
+    if (!after) return [{ ...entry, detail: "removed", href: href("conversations") }];
+    const detail = changed(before, after, { name: "name", description: "description", characters: "who it is with",
+      held: "when it is held", opening: "where it opens", nodes: "what is said" });
+    return detail ? [{ ...entry, detail, href: href("conversations", id) }] : [];
+  },
+};
+
 // The game's items, by name, each on a screen of its own: #/projects/ID/items[/ITEM].
 // The forms of the thing an item is (item.schema.json, form_of), from the
 // first, which is no other's form, each followed by those that are forms of
@@ -2387,4 +2540,5 @@ const items = {
 // the game tells, how it looks and sounds, and how it is played.
 export const GROUPS = { story: "Story", art: "Art direction", gameplay: "Gameplay" };
 
-export const DOMAINS = [overview, story, characters, places, items, visuals, puzzles, rooms, state, verbs, room, fact, verb];
+export const DOMAINS = [overview, story, characters, conversations, places, items, visuals, puzzles, rooms, state, verbs, room,
+  fact, verb];

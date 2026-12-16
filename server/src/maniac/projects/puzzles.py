@@ -81,14 +81,34 @@ def conditions(changes: dict | None) -> State:
     return frozenset(amounts(changes))
 
 
-def needs_of(puzzle: dict) -> Amounts:
-    """What a puzzle needs: what it says it needs, and the verb it is solved with."""
+def needs_of(puzzle: dict, conversations: Mapping[str, dict | None] | None = None) -> Amounts:
+    """What a puzzle needs: what it says it needs, and the verb it is solved
+    with and the character it is solved on; or, solved by a choice said in
+    a conversation (of `conversations`, by id), what the conversation needs
+    to be held and the choice to be offered, and its characters there."""
     needs = amounts(puzzle.get("needs"))
-    if "solved_by" in puzzle:
-        needs.setdefault(("verbs", puzzle["solved_by"]["verb"]), 1)
-        if "character" in puzzle["solved_by"]["on"]:
-            needs.setdefault(("characters", puzzle["solved_by"]["on"]["character"]), 1)
+    solved = puzzle.get("solved_by", {})
+    if "verb" in solved:
+        needs.setdefault(("verbs", solved["verb"]), 1)
+    if "character" in solved.get("on", {}):
+        needs.setdefault(("characters", solved["on"]["character"]), 1)
+    if "say" in solved:
+        conversation, said = conversation_of(solved["say"], conversations)
+        for character in (conversation or {}).get("characters", []):
+            needs.setdefault(("characters", character), 1)
+        for condition, n in {**amounts((conversation or {}).get("held")),
+                             **amounts((said or {}).get("offered", {}).get("needs"))}.items():
+            needs[condition] = max(n, needs.get(condition, 0))
     return needs
+
+
+def conversation_of(say: str, conversations: Mapping[str, dict | None] | None) -> tuple[dict | None, dict | None]:
+    """The conversation and the choice a puzzle is solved by saying (CONVERSATION/CHOICE), each None if not there."""
+    id, choice = say.split("/", 1)
+    conversation = (conversations or {}).get(id)
+    said = next((c for node in (conversation or {}).get("nodes", []) for c in node.get("choices", [])
+                 if c["id"] == choice), None)
+    return conversation, said
 
 
 def own(changes: Amounts, who: str | None, caps: Mapping[str, int], to: Mapping[str, str] | None = None) -> Amounts:
@@ -250,7 +270,8 @@ def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: 
             verbs: Mapping[str, dict] | None = NO_VERBS,
             countable: frozenset[str] = frozenset(),
             points: Mapping[str, frozenset[str] | None] | None = None,
-            protagonists: tuple[str, ...] = ()) -> tuple[dict[str, str], dict]:
+            protagonists: tuple[str, ...] = (),
+            conversations: Mapping[str, dict | None] | None = None) -> tuple[dict[str, str], dict]:
     """What is wrong with the charts, and their map. `charts` is each
     chart's content by its chapter's id (None if its file is broken),
     `chapters` the chapters' ids in order (None if they can't be told),
@@ -265,7 +286,9 @@ def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: 
     stand, and `protagonists` the characters the player plays: with several,
     each holds their own items and has their own verbs, from the start the
     verbs that name them (or all, if they name none), and stands in their
-    own room. One problem per chart, by its chapter's id.
+    own room, and `conversations` the game's conversations by id (None
+    where a file is broken), whose choices can solve puzzles. One problem
+    per chart, by its chapter's id.
 
     The game begins with the verbs the player has from the start, and the
     items lying at the spots of the rooms' layouts that hold them from the
@@ -279,7 +302,8 @@ def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: 
               "protagonists": set(several)}
     for chapter, chart in charts.items():
         if chart is not None:
-            problem = references(chapter, chart, chapters, things, kinds, spots or {}, verbs, points or {})
+            problem = references(chapter, chart, chapters, things, kinds, spots or {}, verbs, points or {},
+                                 conversations or {})
             if problem is not None:
                 found[chapter] = problem
     mapped = []
@@ -302,11 +326,11 @@ def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: 
     for chapter in chapters or []:
         chart = charts.get(chapter, {}) or {}
         playable = chapter not in charts or (charts[chapter] is not None and chapter not in found)
-        played = (play(chapter, chart, entries, geography, held, caps, several)
+        played = (play(chapter, chart, entries, geography, held, caps, several, conversations)
                   if playable and entries is not None else None)
         if played is not None and played["problem"] is not None:
             found[chapter] = played["problem"]
-        mapped.append(chart_map(chapter, chart, played, geography, several))
+        mapped.append(chart_map(chapter, chart, played, geography, several, conversations))
         entries = played["ends"] if played is not None else None
     return found, {"chapters": mapped}
 
@@ -314,7 +338,8 @@ def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: 
 def references(chapter: str, chart: dict, chapters: list[str] | None, things: dict[str, set[str]],
                kinds: dict[str, str], spots: dict[str, dict[str, dict] | None] | None = None,
                verbs: Mapping[str, dict] | None = NO_VERBS,
-               points: Mapping[str, frozenset[str] | None] | None = None) -> str | None:
+               points: Mapping[str, frozenset[str] | None] | None = None,
+               conversations: Mapping[str, dict | None] | None = None) -> str | None:
     """What is wrong with what the chart refers to: its chapter, its
     puzzles' ids, its goal, the items, places, characters, facts and verbs
     its start and puzzles need, give and take, and facts taken that last;
@@ -400,17 +425,27 @@ def references(chapter: str, chart: dict, chapters: list[str] | None, things: di
                     return (f"{where}: {who} takes {named((kind, id))}, which is {kinds[id]}: "
                             f"{LASTING[kinds[id]]}")
     for puzzle in chart.get("puzzles", []):
-        problem = solved_problem(puzzle, things, spots or {}, verbs)
+        problem = solved_problem(puzzle, things, spots or {}, verbs, conversations)
         if problem is not None:
             return f"{where}: puzzle {puzzle['id']!r} {problem}"
     return None
 
 
 def solved_problem(puzzle: dict, things: dict[str, set[str]], spots: dict[str, dict[str, dict] | None],
-                   verbs: Mapping[str, dict] | None) -> str | None:
+                   verbs: Mapping[str, dict] | None,
+                   conversations: Mapping[str, dict | None] | None = None) -> str | None:
     """What is wrong with how the puzzle is solved (its solved_by), said of it."""
     solved = puzzle.get("solved_by")
     if solved is None:
+        return None
+    if "say" in solved:
+        id, choice = solved["say"].split("/", 1)
+        if id not in (conversations or {}):
+            return (f"is solved by saying {solved['say']!r}, but there is no conversation {id!r} "
+                    f"(conversations/{id}.json)")
+        conversation, said = conversation_of(solved["say"], conversations)
+        if conversation is not None and said is None:
+            return f"is solved by saying {solved['say']!r}, but the conversation {id!r} has no choice {choice!r}"
         return None
     on, verb, item = solved["on"], solved["verb"], solved.get("item")
     needed = (puzzle.get("needs") or {}).get("items", [])
@@ -455,7 +490,7 @@ def solved_problem(puzzle: dict, things: dict[str, set[str]], spots: dict[str, d
 
 def play(chapter: str, chart: dict, entries: set[State], geography: Geography = NO_GEOGRAPHY,
          lying: Mapping[str, str] | None = None, caps: Mapping[str, int] | None = None,
-         protagonists: tuple[str, ...] = ()) -> dict:
+         protagonists: tuple[str, ...] = (), conversations: Mapping[str, dict | None] | None = None) -> dict:
     """Every order the chart's puzzles can be solved in, from each of the
     states the chapter can begin in (`entries`): {"problem", "begins",
     "ends", "solved"}: its problem, if it has one; the states it begins in,
@@ -494,7 +529,7 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
     puzzles: dict[str, tuple[Amounts, Amounts, Amounts]] = {}
     taken_at = set()   # the spots a puzzle is solved at: what lies there is taken only by puzzles
     for p in chart.get("puzzles", []):
-        needs, adds, removes = needs_of(p), amounts(p.get("gives")), amounts(p.get("takes"))
+        needs, adds, removes = needs_of(p, conversations), amounts(p.get("gives")), amounts(p.get("takes"))
         on = p.get("solved_by", {}).get("on", {})
         at = f"{on['room']}/{on['spot']}" if "room" in on else None
         if at is not None:
@@ -507,8 +542,11 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
                for p in chart.get("puzzles", [])}
     repeatable = {p["id"] for p in chart.get("puzzles", []) if p.get("repeatable")}
     # The character each puzzle is solved on, where it says: wherever they stand, their room must be reachable.
-    met = {p["id"]: p["solved_by"]["on"]["character"] for p in chart.get("puzzles", [])
+    met = {p["id"]: [p["solved_by"]["on"]["character"]] for p in chart.get("puzzles", [])
            if "character" in p.get("solved_by", {}).get("on", {})}
+    talks = {p["id"] for p in chart.get("puzzles", []) if "say" in p.get("solved_by", {})}
+    met.update({id: (conversation_of(next(p for p in chart["puzzles"] if p["id"] == id)["solved_by"]["say"],
+                                     conversations)[0] or {}).get("characters", []) for id in talks})
 
     def room_of(who: str | None, state: State) -> str | None:
         """The room a protagonist is in: where they stand, or the one the chapter begins in."""
@@ -516,9 +554,12 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
         return at[0] if at is not None else room
 
     def meets(id: str, state: State, who: str | None = None) -> bool:
-        at = position(state, met[id]) if id in met else None
-        return (at is None or at[0] not in geography.rooms
-                or at[0] in geography.reach(room_of(who, state), state))
+        """Whether whoever the puzzle is solved on, or with, stands where the protagonist can reach."""
+        for character in met.get(id, []):
+            at = position(state, character)
+            if at is not None and at[0] in geography.rooms and at[0] not in geography.reach(room_of(who, state), state):
+                return False
+        return True
     # The room each puzzle is solved in, where it says and the room is known.
     rooms = {p["id"]: p["solved_by"]["on"]["room"] for p in chart.get("puzzles", [])
              if p.get("solved_by", {}).get("on", {}).get("room") in geography.rooms}
@@ -634,8 +675,8 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
                         f"through open places while what it needs is so" if together and away and room is not None
                    else f"it is solved in the room {rooms[id]!r}, whose place isn't open while what it needs is so"
                    if together and away
-                   else f"it is solved on {named(('characters', met[id]))}, whose room can't be reached while what "
-                        f"it needs is so" if unmet
+                   else f"it is solved {'with' if id in talks else 'on'} {named(('characters', met[id][0]))}, whose "
+                        f"room can't be reached while what it needs is so" if unmet
                    else "what it needs is never all so at once")
             if id == goal:
                 result["problem"] = f"{where}: its goal, {id!r}, can never be solved: {why}"
@@ -706,7 +747,7 @@ def reach_all(geography: Geography, room: str | None, several: tuple[str, ...], 
 
 
 def chart_map(chapter: str, chart: dict, played: dict | None, geography: Geography = NO_GEOGRAPHY,
-              several: tuple[str, ...] = ()) -> dict:
+              several: tuple[str, ...] = (), conversations: Mapping[str, dict | None] | None = None) -> dict:
     """The chapter's part of the map (see the module's doc), from its chart
     and how it was played (None if it wasn't)."""
     start = chart.get("start", {})
@@ -719,7 +760,7 @@ def chart_map(chapter: str, chart: dict, played: dict | None, geography: Geograp
             givers.setdefault(condition, []).append(puzzle["id"])
     puzzles = []
     for puzzle in steps:
-        needs = needs_of(puzzle)
+        needs = needs_of(puzzle, conversations)
         after = sorted({g for c in needs for g in givers.get(c, []) if g != puzzle["id"]})
         puzzles.append({"id": puzzle["id"], "after": after, "start": bool(set(needs) & start_gives),
                         "goal": puzzle["id"] == chart.get("goal"), "event": puzzle["id"] in happenings,
@@ -737,7 +778,7 @@ def chart_map(chapter: str, chart: dict, played: dict | None, geography: Geograp
         entry(condition)["start_takes"] = True
     for puzzle in steps:
         for change, said in (("gives", "made_so_by"), ("needs", "needed_by"), ("takes", "taken_by")):
-            for condition in (needs_of(puzzle) if change == "needs" else conditions(puzzle.get(change))):
+            for condition in (needs_of(puzzle, conversations) if change == "needs" else conditions(puzzle.get(change))):
                 entry(condition)[said].append(puzzle["id"])
     if played is not None:
         for state in played["begins"]:

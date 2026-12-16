@@ -57,8 +57,9 @@ ITEMS = Part("item", "items/*.json")                   # one file per item
 FACTS = Part("fact", "facts/*.json")                   # one file per fact
 PUZZLES = Part("puzzles", "puzzles/*.json")            # one file per chapter: its puzzles
 VERBS = Part("verbs", "verbs.json")                 # what the player can do: the game's verbs
+CONVERSATIONS = Part("conversation", "conversations/*.json")   # one file per conversation
 VISUALS = Part("visuals", "visuals.json")           # how it looks: its visual direction
-PARTS = (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VERBS, VISUALS)
+PARTS = (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VERBS, CONVERSATIONS, VISUALS)
 ASSETS = "assets"
 
 
@@ -113,6 +114,69 @@ def rooms_problem(file: str, room: dict, places: set[str], rooms: dict[str, dict
         if OPPOSITE[exit["side"]] not in sides and None not in sides:
             return (f"{file}: the way {exit['side']} to {to!r} comes back {' or '.join(sorted(sides))}, "
                     f"not {OPPOSITE[exit['side']]}: ways agree on opposite sides")
+    return None
+
+
+def conversation_id(path: str) -> str:
+    """The id of the conversation whose file is `path` (conversations/ID.json)."""
+    return path.removeprefix("conversations/").removesuffix(".json")
+
+
+def conversations_problem(file: str, conversation: dict, things: dict[str, set[str]]) -> str | None:
+    """What is wrong with a conversation, as its schema has it, that the
+    schema can't tell: a character the project doesn't have (`things`: the
+    ids of the items, places, characters, facts and verbs, by kind), two
+    nodes or two choices with one id, an opening or a choice leading to a
+    node it doesn't have, a choice offered after one it doesn't have, a
+    line said by someone not in it, or a need for something the project
+    doesn't have."""
+    talking = set(conversation["characters"])
+    for character in conversation["characters"]:
+        if character not in things["characters"]:
+            return f"{file}: it is with {character!r}, who isn't one of the characters (characters/{character}.json)"
+    nodes, choices = set(), set()
+    for node in conversation["nodes"]:
+        if node["id"] in nodes:
+            return f"{file}: two nodes are called {node['id']!r}"
+        nodes.add(node["id"])
+        for choice in node.get("choices", []):
+            if choice["id"] in choices:
+                return f"{file}: two choices are called {choice['id']!r}"
+            choices.add(choice["id"])
+    if conversation["opening"] not in nodes:
+        return f"{file}: it opens at {conversation['opening']!r}, which isn't one of its nodes"
+
+    def wanting(needs: dict | None) -> str | None:
+        for kind in ("items", "places", "characters", "facts", "verbs"):
+            for entry in (needs or {}).get(kind, []):
+                id = entry["id"] if isinstance(entry, dict) else entry
+                if id not in things.get(kind, set()):
+                    return f"the {kind[:-1]} {id!r}, which isn't one of the {kind}"
+        return None
+
+    held = wanting(conversation.get("held"))
+    if held is not None:
+        return f"{file}: it is held when there is {held}"
+    for node in conversation["nodes"]:
+        said = list(node.get("lines", [])) + list(node.get("exhausted", []))
+        for choice in node.get("choices", []):
+            said += choice.get("reply", [])
+            if choice.get("then") not in (None, "back", "end") and choice["then"] not in nodes:
+                return f"{file}: the choice {choice['id']!r} leads to {choice['then']!r}, which isn't one of its nodes"
+            for before in choice.get("offered", {}).get("after", []):
+                if before not in choices:
+                    return (f"{file}: the choice {choice['id']!r} is offered after {before!r}, which isn't one of its "
+                            f"choices")
+            needed = wanting(choice.get("offered", {}).get("needs"))
+            if needed is not None:
+                return f"{file}: the choice {choice['id']!r} is offered when there is {needed}"
+        for line in said:
+            if line["by"] != "player" and line["by"] not in talking:
+                return (f"{file}: a line in {node['id']!r} is said by {line['by']!r}, who isn't in it: one of its "
+                        f"characters, or the player")
+            needed = wanting(line.get("needs"))
+            if needed is not None:
+                return f"{file}: a line in {node['id']!r} is said when there is {needed}"
     return None
 
 
