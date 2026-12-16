@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "room.schema.json",
+  "title": "Room",
+  "description": "One of the game's rooms: a screen the player stands in, part of one of the game's places. Its file is rooms/ID.json in the project, ID naming the room in the Studio. A room can be reached when its place is open and an exit leads to it from a room that can be reached (puzzles.schema.json). Text is Markdown.",
+  "type": "object",
+  "definitions": {
+    "asset": {
+      "description": "One of the project's assets: the path, from the project's folder, of its file or of the folder of files that make it, in assets/. The assets skill says how assets are kept in order.",
+      "type": "string",
+      "pattern": "^assets(/(?!\\.\\.?(/|$))[^/]+)+$"
+    }
+  },
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "place"
+  ],
+  "properties": {
+    "name": {
+      "description": "The room's name, as the Studio labels it.",
+      "type": "string",
+      "minLength": 1
+    },
+    "place": {
+      "description": "The id of the place it is part of (places/ID.json): the most specific place it shows.",
+      "type": "string",
+      "minLength": 1
+    },
+    "description": {
+      "description": "What the screen shows, and what the player can do there.",
+      "type": "string"
+    },
+    "exits": {
+      "description": "The ways out of the room, each to another room, on a side of the room. Ways agree: a way out on one side has its way back on the opposite side of the room it leads to (left and right, back and front, up and down, travel and travel), unless it goes one way only.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "to"
+        ],
+        "properties": {
+          "to": {
+            "description": "The id of the room it leads to (rooms/ID.json), never this one.",
+            "type": "string",
+            "minLength": 1
+          },
+          "through": {
+            "description": "What the player goes through: a door, a path, a ride.",
+            "type": "string",
+            "minLength": 1
+          },
+          "side": {
+            "description": "Where the way out is: on the room's left or right, at its back (away from the player) or its front (toward the player), up or down (stairs, a ladder, a hatch), or travel (a ride, a crossing: not a way on foot). The Studio lays the rooms out on its map by their sides.",
+            "enum": [
+              "left",
+              "right",
+              "back",
+              "front",
+              "up",
+              "down",
+              "travel"
+            ]
+          },
+          "one_way": {
+            "description": "Whether the way goes one way only, with no way back: true only where the story or the world gives a reason.",
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "picture": {
+      "description": "The room's picture, artwork made outside the game (not the game's background): an image, one of the project's assets, wide, 16:9.",
+      "$ref": "#/definitions/asset"
+    }
+  }
+}

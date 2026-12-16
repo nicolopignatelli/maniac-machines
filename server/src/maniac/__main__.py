@@ -152,11 +152,11 @@ def main(argv: list[str] | None = None) -> int:
                         description="""Plays a project's puzzles as the check does, chapter by chapter, in every
 order they can be solved, and prints their map as JSON:
 
-  {"ok": true, "chapters": [{"chapter", "played", "puzzles", "conditions"}, ...]}
+  {"ok": true, "chapters": [{"chapter", "played", "room", "puzzles", "conditions", "rooms"}, ...]}
 
 in the chapters' order. "played" says whether the chapter was played: the
-chapters after one with a problem (see maniac check) aren't. Each of its
-puzzles is
+chapters after one with a problem (see maniac check) aren't. "room" is the
+room the chapter begins in, if its start names one. Each of its puzzles is
 
   {"id", "after", "start", "goal", "solved"}
 
@@ -173,7 +173,16 @@ place open, a character there or a fact true:
 whether it is so once the chapter's start has changed what it changes, and
 when the chapter ends, on every way ("always"), some ("some") or none
 ("never"), null when not known; whether the start gives or takes it; and the
-puzzles that make it so, need it and take it.""")
+puzzles that make it so, need it and take it. Each of its rooms is
+
+  {"id", "at_start", "during", "at_end"}
+
+whether the player can reach it when the chapter begins and when it ends,
+the same way, and during it: "always" where every way through the chapter
+reaches it at some point, "some" where only some do, "never" where none
+does. Reached from the room the chapter begins in,
+through exits into rooms whose place is open (without that room, any room
+whose place is open).""")
     sp.add_argument("--project", type=Path, default=Path("."), metavar="DIR",
                     help="the project's folder (default: the current folder)")
 

@@ -16,7 +16,8 @@ in your own words, without citing the people or the games it comes from.
 
 A place here is where the story happens, as the story has it. How it is
 played (what can be done there, which ways lead out of it) is not the
-place's.
+place's: the player plays places through rooms, the screens of the game
+(the `rooms` skill).
 
 ## What a place is for
 
@@ -59,6 +60,11 @@ say something about the game.
 * **Places within places.** A place within another is part of it: it shares
   what that place is, and adds what is its own. A place that isn't part of
   another stands on its own.
+* **Open, or not, as a whole.** The puzzles open and close places, never
+  part of one: if the story keeps the player out of part of a place for a
+  while, that part is a place of its own, within the other. It usually is
+  one in the story too, with its own identity; where it isn't, it still
+  gets a name of its own, for what it is.
 * **A place isn't what happens in it.** That belongs to the chapters
   (the `story` skill): a description that retells the story goes stale as
   soon as the story changes. The place holds the traces of what happened
@@ -115,7 +121,7 @@ seen, recognisable at a glance.
   so it follows what the world's picture establishes; a place within
   another looks part of it; the chapters' pictures set in it show this
   place.
-* How it is composed, kept in the art direction and made is the visuals
+* How it is composed, kept in the visual direction and made is the visuals
   skill's.
 
 ### The gallery
@@ -130,7 +136,7 @@ itself.
 ## In the Studio
 
 * Each place is a file of the project's (see the schema). A place within
-  another names it by its id.
+  another names it by its id; each room names the place it shows part of.
 * How a place stands can change through play: each way it comes to stand
   is a fact about the place, of the kind state (the `puzzles` skill). What
   the place is stays the place's.

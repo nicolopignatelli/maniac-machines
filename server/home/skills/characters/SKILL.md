@@ -173,7 +173,7 @@ seen, recognisable at a glance.
   others: the cast is told apart by shape, size and colour, and looks
   right together. The character lives in the game's world and follows what
   the world's picture establishes.
-* How it is composed, kept in the art direction and made is the visuals
+* How it is composed, kept in the visual direction and made is the visuals
   skill's.
 
 ### The study

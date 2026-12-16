@@ -19,6 +19,7 @@ from maniac.projects.model import (
     PARTS,
     PLACES,
     PUZZLES,
+    ROOMS,
     STORY,
     VISUALS,
     BrokenDocument,
@@ -33,6 +34,7 @@ from maniac.projects.model import (
     codename_problem,
     facts_problem,
     places_problem,
+    rooms_problem,
     stray_assets,
 )
 
@@ -108,7 +110,8 @@ class FilesTest(unittest.TestCase):
             "characters/ada.json": Entry("character", Document({"name": "Ada", "description": "The cook."})),
             "places/the-rock.json": Entry("place", Document({"name": "The Rock"})),
             "visuals.json": Entry("visuals", Document({"direction": "Fog in grey washes."})),
-        }, {}, {"chapters": [{"chapter": "the-wreck", "played": True, "puzzles": [], "conditions": []}]}))
+        }, {}, {"chapters": [{"chapter": "the-wreck", "played": True, "room": None, "puzzles": [], "conditions": [],
+                               "rooms": []}]}))
         self.assertEqual(self.files.details("p").to_json()["files"]["chapters.json"],
                          {"part": "chapters", "data": [{"id": "the-wreck", "character_arc": "ada"}]})
         self.assertIsNone(self.files.details("q"))
@@ -149,7 +152,7 @@ class FilesTest(unittest.TestCase):
         self.assertIsInstance(self.files.details("p").files["core.json"].document, BrokenDocument)
 
     def test_every_part_has_its_schema(self):
-        self.assertEqual(PARTS, (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ITEMS, FACTS, PUZZLES, VISUALS))
+        self.assertEqual(PARTS, (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VISUALS))
         for part in PARTS:
             self.assertTrue((schemas.SCHEMAS / f"{part.name}.schema.json").is_file(), part)
 
@@ -226,6 +229,34 @@ class FilesTest(unittest.TestCase):
         del chart["puzzles"][0]["takes"]
         (folder / "puzzles" / "the-dark.json").write_text(json.dumps(chart))
         self.assertIsInstance(problem(), Document)
+
+
+class RoomsTest(unittest.TestCase):
+    def test_a_room_is_part_of_a_place_with_exits_to_other_rooms(self):
+        room = {"name": "Kitchen", "place": "house", "exits": [{"to": "hall", "through": "the door"}]}
+        rooms = {"kitchen": room, "hall": {"name": "Hall", "place": "house"}}
+        self.assertIsNone(rooms_problem("rooms/kitchen.json", room, {"house"}, rooms))
+        self.assertEqual(rooms_problem("rooms/kitchen.json", room, {"garden"}, rooms),
+                         "rooms/kitchen.json: it is part of 'house', which isn't one of the places (places/house.json)")
+        self.assertEqual(rooms_problem("rooms/kitchen.json", room, {"house"}, {"kitchen": room}),
+                         "rooms/kitchen.json: an exit leads to 'hall', which isn't one of the rooms (rooms/hall.json)")
+        self.assertEqual(rooms_problem("rooms/kitchen.json", {**room, "exits": [{"to": "kitchen"}]}, {"house"},
+                                       {"kitchen": room}), "rooms/kitchen.json: an exit leads to the room itself")
+
+    def test_ways_agree_on_opposite_sides(self):
+        def check(side, back=None, one_way=False):
+            kitchen = {"name": "K", "place": "house", "exits": [{"to": "hall", "side": side, "one_way": one_way}]}
+            hall = {"name": "H", "place": "house", "exits": [] if back is None else [{"to": "kitchen", **back}]}
+            return rooms_problem("rooms/kitchen.json", kitchen, {"house"}, {"kitchen": kitchen, "hall": hall})
+
+        for side, opposite in (("left", "right"), ("back", "front"), ("up", "down"), ("travel", "travel")):
+            self.assertIsNone(check(side, {"side": opposite}), side)
+        self.assertIsNone(check("left", {}))                      # a way back on no side yet
+        self.assertIsNone(check("left", None, one_way=True))
+        self.assertEqual(check("left"), "rooms/kitchen.json: the way left to 'hall' has no way back from there: "
+                                        "give it one, or say it goes one way only (one_way)")
+        self.assertEqual(check("left", {"side": "left"}), "rooms/kitchen.json: the way left to 'hall' comes back "
+                                                          "left, not right: ways agree on opposite sides")
 
 
 class FactsTest(unittest.TestCase):

@@ -20,7 +20,11 @@
    Screens: a list shows things, and each thing has a screen of its own, at
    its own address; nothing slides in beside the work (no drawers). A
    domain's sections are listed under it in the rail, all of them
-   always, so that the rail keeps its shape: no tabs.
+   always, so that the rail keeps its shape: no tabs. Where in the story a
+   view looks is another matter: not a section, but the same view at
+   another point, picked on the story spine across the top of Gameplay's
+   views (the whole game, then each chapter) and, inside a chapter, on its
+   moments.
 
    Lines: a line edges a region or a container (the frame, the rail, a
    panel, a card); a hairline divides the items of a list, inset
@@ -39,6 +43,8 @@
      item      a list's entry: its name 13px, bold, ink; its meta (where,
                when, what changed) 11-12px, never uppercase
      meta      counts, times, placeholders: 12px, faint
+     group     a group of the rail's domains (Story, Art direction,
+               Gameplay): 11px, semibold, uppercase, spaced, faint
      tag       a thing a puzzle needs or changes, by its kind: 12px, in the
                kind's hue (an item's, a place's, a character's, a fact's),
                on a tint of it
@@ -286,6 +292,15 @@ footer.status {
 /* The rail and the workspace start their content on one line. */
 .rail nav h2 {
   padding-top: 24px;
+}
+
+.domains .group {
+  padding: 16px 16px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--faint);
 }
 
 .domains {
@@ -1216,6 +1231,366 @@ a.tag:hover {
   height: 4px;
 }
 
+/* Places: the map, the rooms in the frames of their places, the ways
+   between them, at a moment of the story */
+
+.moments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 12px;
+}
+
+.moments a {
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 12px;
+  color: var(--soft);
+}
+
+.moments a:hover {
+  border-color: var(--line-strong);
+}
+
+.moments a.on {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.map {
+  position: relative;
+  margin: 0 auto;
+}
+
+.map-ways {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.map-ways path {
+  fill: none;
+  stroke: var(--line-strong);
+  stroke-width: 2;
+}
+
+.map-ways path.closed {
+  stroke-dasharray: 5 5;
+}
+
+.map-ways marker path {
+  fill: var(--line-strong);
+  stroke: none;
+}
+
+.map-place {
+  position: absolute;
+  border: 1px dashed color-mix(in srgb, var(--place) 60%, transparent);
+  border-radius: 10px;
+}
+
+.map-place a {
+  position: absolute;
+  top: -9px;
+  left: 10px;
+  padding: 0 6px;
+  background: var(--card);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--place);
+}
+
+.map-door {
+  position: absolute;
+  z-index: 2;
+  width: 10px;
+  height: 24px;
+  border: 1.5px solid var(--place);
+  border-radius: 2px;
+  background: var(--canvas);
+}
+
+.map-door.across {
+  width: 24px;
+  height: 10px;
+}
+
+.map-door.stair {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  font-size: 13px;
+  line-height: 21px;
+  text-align: center;
+  color: var(--place);
+}
+
+.map-door.closed {
+  border-style: dashed;
+  border-color: var(--line-strong);
+  color: var(--faint);
+}
+
+.map-ways path.travel {
+  stroke-dasharray: 2 5;
+  stroke-linecap: round;
+}
+
+.map-way-label {
+  position: absolute;
+  transform: translateX(-50%);
+  padding: 0 6px;
+  background: var(--card);
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.map-room {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 12px;
+  overflow: hidden;
+  border: 1px solid var(--place);
+  border-radius: 6px;
+  background: var(--card);
+  text-align: center;
+}
+
+.map-room strong {
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--bright);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-room small {
+  overflow: hidden;
+  font-size: 11px;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.map-room.reached {
+  background: color-mix(in srgb, var(--place) 28%, var(--card));
+}
+
+.map-room.some {
+  background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--place) 30%, var(--card)) 0 6px, var(--card) 6px 12px);
+}
+
+.map-room.closed {
+  border-color: var(--line);
+}
+
+.map-room.closed strong,
+.map-room.closed small {
+  color: var(--faint);
+}
+
+.map-room.unknown {
+  border-style: dashed;
+}
+
+.map-swatch {
+  display: inline-block;
+  width: 26px;
+  height: 14px;
+  border: 1px solid var(--place);
+  border-radius: 4px;
+  background: var(--card);
+}
+
+.map-swatch.reached {
+  background: color-mix(in srgb, var(--place) 28%, var(--card));
+}
+
+.map-swatch.some {
+  background: repeating-linear-gradient(45deg, color-mix(in srgb, var(--place) 30%, var(--card)) 0 6px, var(--card) 6px 12px);
+}
+
+.map-swatch.closed {
+  border-color: var(--line);
+}
+
+.map-swatch.way {
+  height: 0;
+  border: none;
+  border-top: 2px dashed var(--line-strong);
+  border-radius: 0;
+  background: none;
+}
+
+/* Gameplay: the story spine, where in the story a view looks */
+
+.spine {
+  display: flex;
+  flex-shrink: 0;
+  margin: 0 0 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.spine a {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 12px;
+  border-right: 1px solid var(--line);
+  color: var(--soft);
+}
+
+.spine a:first-child {
+  flex: 0 0 132px;
+  background: var(--panel);
+}
+
+.spine a:last-child {
+  border-right: none;
+}
+
+.spine a:hover {
+  background: var(--raised);
+}
+
+.spine a.on {
+  background: var(--raised);
+  color: var(--bright);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+
+.spine small {
+  display: block;
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+.spine span {
+  display: block;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A chapter's start: what it receives from earlier chapters, dashed */
+
+.node .tags.received {
+  flex-wrap: wrap;
+  row-gap: 4px;
+}
+
+.chart-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.tag.incoming {
+  background: none;
+  outline: 1px dashed currentColor;
+  outline-offset: -1px;
+}
+
+/* A chapter's state: the timeline up close, its columns the chapter's
+   beginning, the steps of its chart and its end */
+
+.timeline.steps {
+  grid-template-columns: 200px auto repeat(var(--steps), minmax(120px, 1fr)) auto;
+  min-width: calc(200px + var(--steps) * 120px);
+}
+
+.timeline .step-head {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px 8px;
+  border-bottom: 1px solid var(--line);
+  border-left: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.step-head small {
+  margin-bottom: 2px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.step-head a {
+  color: var(--ink);
+}
+
+.step-head a.goal {
+  color: var(--tint);
+  font-weight: 600;
+}
+
+.step-head a.optional {
+  color: var(--faint);
+  font-style: italic;
+}
+
+.step-head a:hover {
+  color: var(--accent);
+}
+
+.steps-lane {
+  grid-column: 3 / -2;
+  background-image: linear-gradient(to right, var(--line) 1px, transparent 1px);
+  background-size: calc(100% / var(--steps)) 100%;
+}
+
+.step-from,
+.step-onward {
+  padding: 6px 8px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.step-from a,
+.step-onward a {
+  color: var(--muted);
+}
+
+.step-from a:hover,
+.step-onward a:hover {
+  color: var(--accent);
+}
+
+details.carried {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+details.carried summary {
+  cursor: pointer;
+}
+
+details.carried .tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
 /* What a thing says of itself when hovered (tip.js) */
 
 .tip {
@@ -1302,7 +1677,7 @@ a.tag:hover {
 }
 
 /* Named entries, each its name, then what it says: the world's rules, the
-   influences of the art direction */
+   influences of the visual direction */
 .named {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));

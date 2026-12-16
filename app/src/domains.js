@@ -3,8 +3,10 @@
 // parts (server/home/schemas/) in the workspace, and each thing in them
 // (a chapter, a character) on a screen of its own.
 //
-// A domain is {id, name, parts, count?(files), sections?, show(context),
-// changes?(change)}. Its sections, if it has them, are what the rail
+// A domain is {id, name, group?, hidden?, under?, parts, count?(files), sections?,
+// show(context), changes?(change)}: the group the rail lists it in (GROUPS);
+// hidden if the rail doesn't list it (a screen reached by its links), and
+// then under the domain it is part of, which the rail and the trail show. Its sections, if it has them, are what the rail
 // lists under it, [{id, name, count?(files), sections?}], nested as deep as it needs: the
 // address of one is its id after its parents', and a part the address
 // lacks picks the first of its level. The context is
@@ -296,7 +298,8 @@ function chapterScreen(chapters, i, files, href, asset) {
     field("Character arc", arc(chapter, files, href), "No character arc."),
     field("Start", text(chapter.start), "No start yet."),
     field("Goal", text(chapter.goal), "No goal yet."),
-    field("End", text(chapter.end), "No end yet.")));
+    field("End", text(chapter.end), "No end yet."),
+    field("In gameplay", link(href("puzzles", chapter.id), "Its puzzles →"), "")));
   const aside = element("div", null, "column");   // its picture, above what frames it
   aside.append(shows("chapters.json", picture(chapter.picture, "No picture yet", asset, "wide")), frame);
   reading.append(shows("chapters.json", panel("Synopsis", null,
@@ -318,6 +321,7 @@ function chaptersOf(files) {
 const story = {
   id: "story",
   name: "Story",
+  group: "story",
   parts: ["story", "chapters"],
   sections: [
     { id: "outline", name: "Outline" },
@@ -488,6 +492,7 @@ function characterScreen([path, { data: character }], files, href, asset, assetF
 const characters = {
   id: "characters",
   name: "Characters",
+  group: "story",
   parts: ["character"],
   count: (files) => ofPart(files, "character").length,
   show({ files, at, href, asset, assetFiles }) {
@@ -572,7 +577,7 @@ function placeScreen(id, places, files, href, asset) {
     const ul = element("ul", null, "links");
     for (const [i, p] of list) {
       const li = element("li");
-      li.append(link(href("places", i), p.name));
+      li.append(link(placeHref(href, i), p.name));
       ul.append(li);
     }
     return ul;
@@ -600,33 +605,323 @@ function placeScreen(id, places, files, href, asset) {
     workspace: [screenHead("Place", place.name), shows(path, panel(null, null, beside)),
       shows(path, panel("Senses", null, ...pairs)),
       shows(path, panel("Gallery", null, pictures.children.length ? pictures : element("p", "No pictures yet.", "none"))),
-      shows(path, usedIn(files, "places", id, href)), shows(path, factsAbout(files, "place", id, href))],
-    crumbs: [...outer.map(([i, p]) => [p.name, href("places", i)]), [place.name]],
+      shows(path, roomsOfPlace(files, id, href)), shows(path, usedIn(files, "places", id, href)),
+      shows(path, factsAbout(files, "place", id, href))],
+    crumbs: [...outer.map(([i, p]) => [p.name, placeHref(href, i)]), [place.name]],
   };
 }
 
+// The addresses of a place's screen (#/projects/ID/places/PLACE) and of a
+// room's (#/projects/ID/room/ROOM).
+function placeHref(href, id) {
+  return href("places", id);
+}
+
+function roomHref(href, id) {
+  return href("room", id);
+}
+
+function roomId(path) {
+  return path.replace(/^rooms\//, "").replace(/\.json$/, "");
+}
+
+// The rooms by id, each with its path and content.
+function roomsOf(files) {
+  return new Map(ofPart(files, "room").map(([path, file]) => [roomId(path), { path, room: file.data }]));
+}
+
+// A room's screen: what it shows, its place, its exits and its picture,
+// and where its place is in the puzzles.
+function roomScreen(id, files, href, asset) {
+  const { path, room } = roomsOf(files).get(id);
+  const places = placesOf(files);
+  const exits = element("ul", null, "relations");
+  for (const exit of room.exits ?? []) {
+    const li = element("li");
+    li.append(link(roomHref(href, exit.to), nameOf(files, "rooms", exit.to)));
+    if (exit.through) li.append(element("p", `through ${exit.through}`));
+    exits.append(li);
+  }
+  const place = element("p");
+  place.append(link(placeHref(href, room.place), places.get(room.place)?.place.name ?? room.place));
+  const about = element("div");
+  about.append(field("Description", text(room.description), "No description yet."),
+    field("Shows part of", place, ""), field("Exits", exits.children.length ? exits : null, "No exits yet."));
+  const beside = element("div", null, "beside");
+  beside.append(about, picture(room.picture, "No picture yet", asset, "wide"));
+  return {
+    workspace: [screenHead("Room", room.name), shows(path, panel(null, null, beside)),
+      shows(path, usedIn(files, "places", room.place, href))],
+    crumbs: [[room.name]],
+  };
+}
+
+// The rooms of a place, as a panel of its screen.
+function roomsOfPlace(files, id, href) {
+  const ul = element("ul", null, "links");
+  for (const [r, { room }] of roomsOf(files)) {
+    if (room.place !== id) continue;
+    const li = element("li");
+    li.append(link(roomHref(href, r), room.name));
+    ul.append(li);
+  }
+  return panel("Played in these rooms", link(href("rooms", WHOLE), "Rooms →"),
+    ul.children.length ? ul : element("p", "No room shows it yet: the player never stands here.", "none"));
+}
+
+// What the map's pop-ups say of a room, by whether the player can reach it.
+const REACH_WORDS = {
+  reached: "Every player can go here at this moment.",
+  some: "Only some players can go here at this moment: those who did something optional.",
+  closed: "The player can't go here at this moment.",
+  unknown: "Not known: a chapter before this one has a problem.",
+};
+
+// The rooms, laid out as a map by the sides of their ways out, each
+// labelled with the place it shows part of, inside the outlines of its
+// places; doors and stairs on the edges rooms share, and the other ways
+// (travel above all) as lines (with an arrow where a way goes one way only). At a point of the story (a chapter's
+// beginning or end), the rooms every player can reach are lit, those only
+// some can reach are striped, those none can reach yet are dimmed, and an
+// exit into a room that can't be reached is dashed: a way that is closed
+// there. Hovering a room says why.
+function roomsScreen(puzzles, files, href, scope, moment) {
+  const everyRoom = roomsOf(files);
+  const places = placesOf(files);
+  const chapters = chaptersById(files);
+  const played = puzzles.chapters.filter((c) => chapters.has(c.chapter));
+  const inChapter = played.find((c) => c.chapter === scope);
+  // The moments to look at: the whole game's chapters' beginnings and ends, or one chapter's beginning, its
+  // course and its end.
+  const MOMENTS = { begins: ["Beginning", "at_start"], during: ["During", "during"], ends: ["End", "at_end"] };
+  const points = inChapter ? ["begins", "during", "ends"].map((m) => [inChapter, m])
+    : played.flatMap((c) => [[c, "begins"], [c, "ends"]]);
+  const [pick, pickMoment] = inChapter ? [inChapter.chapter, moment] : (moment ?? "").split(":");
+  const point = points.find(([c, m]) => c.chapter === pick && m === pickMoment) ?? points[0];
+  // In a chapter, the rooms the player reaches at some point in it, and those of the places its puzzles need.
+  const needed = new Set(inChapter?.conditions.filter((c) => c.kind === "places" && c.needed_by.length).map((c) => c.id));
+  const rooms = new Map([...everyRoom].filter(([r, { room }]) => !inChapter
+    || inChapter.rooms.some((x) => x.id === r && ["always", "some"].includes(x.during))
+    || [...needed].some((p) => { for (let q = room.place, seen = new Set(); q && !seen.has(q); seen.add(q), q = places.get(q)?.place.within) if (q === p) return true; return false; })));
+  const intro = element("p", "Rooms are the screens of the game: what the player sees and walks around in. Each "
+    + "shows part of one of the story's places, named under it; places of several rooms are outlined around them. "
+    + "Rooms sit where their ways out lead: a door or a stair joins rooms side by side, a line joins rooms further "
+    + "apart, dotted where the way is a ride rather than a walk. Pick a moment to see where the player can go then.",
+  "timeline-intro");
+  if (!rooms.size) return [intro, element("p", inChapter ? "No rooms in this chapter yet." : "No rooms yet.", "none")];
+
+  const moments = element("nav", null, "moments");
+  moments.setAttribute("aria-label", "Moments of the story");
+  for (const [c, m] of points) {
+    const words = inChapter ? MOMENTS[m][0] : `${MOMENTS[m][0]} of ${chapterName(chapters.get(c.chapter))}`;
+    const a = link(inChapter ? href("rooms", scope, m) : href("rooms", WHOLE, `${c.chapter}:${m}`), words);
+    if (point && c.chapter === point[0].chapter && m === point[1]) a.className = "on";
+    moments.append(a);
+  }
+  const reach = new Map((point?.[0].rooms ?? []).map((r) => [r.id, r[MOMENTS[point[1]][1]]]));
+  const state = (r) => !point ? "" : { always: "reached", some: "some", never: "closed" }[reach.get(r)] ?? "unknown";
+
+  // The layout, from the sides of the ways out: from the room the story
+  // begins in, each room a way leads to sits on that way's side (back and
+  // up above, front and down below), the nearest free cell that way; a way
+  // without a side takes the first free side; rooms reached only by travel,
+  // or by no way at all, start a group of their own, further right.
+  const STEP = { left: [-1, 0], right: [1, 0], back: [0, -1], front: [0, 1], up: [0, -1], down: [0, 1] };
+  const ways = new Map([...rooms.keys()].map((r) => [r, []]));   // room -> [{to, side, through, oneWay}]
+  for (const [r, { room }] of rooms)
+    for (const exit of room.exits ?? []) if (rooms.has(exit.to)) ways.get(r).push({ ...exit, oneWay: !!exit.one_way });
+  const spot = new Map();   // room -> [x, y]
+  const taken = new Map();  // "x,y" -> room
+  const put = (r, x, y) => { spot.set(r, [x, y]); taken.set(`${x},${y}`, r); };
+  const right = () => Math.max(-1, ...[...spot.values()].map(([x]) => x)) + 2;
+  const first = (inChapter?.room && rooms.has(inChapter.room) ? inChapter.room : null)
+    ?? puzzles.chapters.find((c) => c.room && rooms.has(c.room))?.room;
+  const order = [...rooms.keys()].sort((a, b) => (a === first ? -1 : b === first ? 1 : a.localeCompare(b)));
+  for (const start of order) {
+    if (spot.has(start)) continue;
+    put(start, right(), 0);
+    for (const queue = [start]; queue.length;) {
+      const r = queue.shift();
+      const [x, y] = spot.get(r);
+      const all = [...ways.get(r), ...[...ways].flatMap(([from, list]) => list.filter((w) => w.to === r)
+        .map((w) => ({ to: from, side: { left: "right", right: "left", back: "front", front: "back", up: "down",
+          down: "up", travel: "travel" }[w.side] })))];
+      for (const way of all) {
+        if (spot.has(way.to)) continue;
+        if (way.side === "travel") continue;   // placed after the walk around it
+        const sides = way.side ? [way.side] : ["right", "front", "left", "back"];
+        let placed = false;
+        for (const side of sides) {
+          const [dx, dy] = STEP[side];
+          for (let k = 1; k < 20 && !placed; k++) {
+            if (taken.has(`${x + dx * k},${y + dy * k}`)) continue;
+            put(way.to, x + dx * k, y + dy * k);
+            placed = true;
+          }
+          if (placed) break;
+        }
+        queue.push(way.to);
+      }
+      if (!queue.length) {   // then what this group reaches by travel, as groups of their own
+        const travel = [...spot.keys()].flatMap((p) => ways.get(p).filter((w) => w.side === "travel" && !spot.has(w.to))
+          .map((w) => [w.to, spot.get(p)[1]]));
+        if (travel.length) {
+          put(travel[0][0], right(), travel[0][1]);
+          queue.push(travel[0][0]);
+        }
+      }
+    }
+  }
+  const [minX, minY] = [Math.min(...[...spot.values()].map(([x]) => x)), Math.min(...[...spot.values()].map(([, y]) => y))];
+  for (const [r, [x, y]] of spot) spot.set(r, [x - minX, y - minY]);
+
+  const inside = (place, container) => {
+    for (let p = place, seen = new Set(); p && !seen.has(p); seen.add(p), p = places.get(p)?.place.within)
+      if (p === container) return true;
+    return false;
+  };
+  // Places of two rooms or more outline their rooms, those within others
+  // inside them (a place of one room is named on the room itself).
+  const outlined = [...places.keys()].filter((p) => [...rooms.values()].filter(({ room }) => inside(room.place, p)).length > 1);
+  const depthOf = (p) => {   // how many outlined places it is within
+    let d = 0;
+    for (let q = places.get(p)?.place.within, seen = new Set(); q && places.has(q) && !seen.has(q);
+      seen.add(q), q = places.get(q).place.within) if (outlined.includes(q)) d++;
+    return d;
+  };
+  const deepest = Math.max(0, ...outlined.map(depthOf));
+  const CELL = { width: 168, height: 64, column: 168 + 24 + 16 * (deepest + 1), row: 64 + 28 + 16 * (deepest + 1) };
+  const margin = 16 * (deepest + 1) + 8;
+  const cellAt = ([x, y]) => [margin + x * CELL.column, margin + 10 + y * CELL.row];
+  const box = element("div", null, "map");
+  const [cols, rows] = [Math.max(...[...spot.values()].map(([x]) => x)) + 1, Math.max(...[...spot.values()].map(([, y]) => y)) + 1];
+  box.style.width = `${margin * 2 + (cols - 1) * CELL.column + CELL.width}px`;
+  box.style.height = `${margin * 2 + 10 + (rows - 1) * CELL.row + CELL.height + 48}px`;
+  for (const p of outlined.sort((a, b) => depthOf(a) - depthOf(b))) {
+    const mine = [...rooms].filter(([, { room }]) => inside(room.place, p)).map(([r]) => cellAt(spot.get(r)));
+    const pad = 16 * (deepest - depthOf(p)) + 8;
+    const outline = element("div", null, "map-place");
+    const [x0, y0] = [Math.min(...mine.map(([x]) => x)) - pad, Math.min(...mine.map(([, y]) => y)) - pad];
+    outline.style.left = `${x0}px`;
+    outline.style.top = `${y0}px`;
+    outline.style.width = `${Math.max(...mine.map(([x]) => x)) + CELL.width + pad - x0}px`;
+    outline.style.height = `${Math.max(...mine.map(([, y]) => y)) + CELL.height + pad - y0}px`;
+    outline.append(link(placeHref(href, p), places.get(p).place.name));
+    box.append(outline);
+  }
+  for (const [r, { room }] of rooms) {
+    const [x, y] = cellAt(spot.get(r));
+    const a = link(roomHref(href, r));
+    a.className = `map-room ${state(r)}`;
+    Object.assign(a.style, { left: `${x}px`, top: `${y}px`, width: `${CELL.width}px`, height: `${CELL.height}px` });
+    a.append(element("strong", room.name), element("small", places.get(room.place)?.place.name ?? room.place));
+    if (point) a.dataset.tip = JSON.stringify({ rows: [REACH_WORDS[state(r)]] });
+    box.append(a);
+  }
+
+  // The ways: between rooms side by side, a door on the edge they share (a
+  // stair where it goes up or down); otherwise, and by travel, a line below.
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.classList.add("map-ways");
+  svg.setAttribute("width", box.style.width.replace("px", ""));
+  svg.setAttribute("height", box.style.height.replace("px", ""));
+  svg.innerHTML = '<defs><marker id="way" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" '
+    + 'orient="auto"><path d="M0 0L10 5L0 10z"/></marker></defs>';
+  const drawn = new Set();
+  for (const [r, list] of ways) {
+    for (const way of list) {
+      const pair = [r, way.to].sort().join(" ");
+      if (drawn.has(pair)) continue;
+      drawn.add(pair);
+      const closed = point && [r, way.to].some((x) => state(x) === "closed");
+      const [a, b] = [spot.get(r), spot.get(way.to)];
+      const [[ax, ay], [bx, by]] = [cellAt(a), cellAt(b)];
+      const back = ways.get(way.to).some((w) => w.to === r);
+      const neighbours = Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1 && way.side !== "travel";
+      if (neighbours) {
+        const door = element("span", null, `map-door${a[0] === b[0] ? " across" : ""}${["up", "down"].includes(way.side) ? " stair" : ""}${closed ? " closed" : ""}`);
+        if (a[1] === b[1]) {   // side by side: in the gap between them
+          door.style.left = `${Math.max(ax, bx) - (CELL.column - CELL.width) / 2 - 5}px`;
+          door.style.top = `${ay + CELL.height / 2 - 12}px`;
+        } else {               // one above the other
+          door.style.left = `${ax + CELL.width / 2 - 12}px`;
+          door.style.top = `${Math.max(ay, by) - (CELL.row - CELL.height) / 2 - 5}px`;
+        }
+        if (["up", "down"].includes(way.side)) door.textContent = "↕";
+        door.dataset.tip = JSON.stringify({ rows: [`${way.through ? `Through ${way.through}` : "A way"}${back ? "" : ", one way only"}.`] });
+        box.append(door);
+        continue;
+      }
+      const [x1, y1, x2, y2] = [ax + CELL.width / 2, ay + CELL.height, bx + CELL.width / 2, by + CELL.height];
+      const floor = margin + 10 + (rows - 1) * CELL.row + CELL.height;   // below every room
+      const dip = floor + margin + 6;   // below the outlines too
+      const turn = 10 * Math.sign(x2 - x1);   // down, along below the rooms, up, with rounded corners
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", `M${x1} ${y1} V${dip - 10} Q${x1} ${dip} ${x1 + turn} ${dip} H${x2 - turn} `
+        + `Q${x2} ${dip} ${x2} ${dip - 10} V${y2}`);
+      if (way.side === "travel") path.classList.add("travel");
+      if (closed) path.classList.add("closed");
+      if (!back) path.setAttribute("marker-end", "url(#way)");
+      svg.append(path);
+      if (way.through) {
+        const label = element("span", way.through, "map-way-label");
+        label.style.left = `${(x1 + x2) / 2}px`;
+        label.style.top = `${dip - 6}px`;
+        box.append(label);
+      }
+    }
+  }
+  box.prepend(svg);
+  const legend = element("div", null, "timeline-legend");
+  for (const [className, words] of [["reached", "The player can go here"], ["some", "Only some players can go here"],
+    ["closed", "Not yet, or not any more"]]) {
+    const span = element("span");
+    span.append(element("span", null, `map-swatch ${className}`), words);
+    legend.append(span);
+  }
+  const way = element("span");
+  way.append(element("span", null, "map-swatch way"), "A way closed at this moment");
+  legend.append(way);
+  const holder = element("div", null, "chart-scroll");
+  holder.append(box);
+  // In the whole game, the rooms no chapter reaches yet: unfinished design, or rooms to cut.
+  const unreached = inChapter ? [] : [...everyRoom.keys()].filter((r) => played.length
+    && played.every((c) => c.rooms.every((x) => x.id !== r || x.during === "never")));
+  const loose = element("ul", null, "links");
+  for (const r of unreached) {
+    const li = element("li");
+    li.append(link(roomHref(href, r), everyRoom.get(r).room.name));
+    loose.append(li);
+  }
+  return [intro, ...(points.length ? [moments, legend] : []), panel(null, null, holder),
+    ...(unreached.length ? [panel("No chapter reaches these rooms yet", null, loose)] : [])];
+}
+
 // The game's places, each followed by those within it, as cards with
-// their pictures: #/projects/ID/places[/PLACE].
+// their pictures, each on a screen of its own: #/projects/ID/places[/PLACE].
 const places = {
   id: "places",
   name: "Places",
+  group: "story",
   parts: ["place"],
   count: (files) => ofPart(files, "place").length,
   show({ files, at, href, asset }) {
     const [item] = at;
     const all = placesOf(files);
     if (item && all.has(item)) return placeScreen(item, all, files, href, asset);
+    const intro = element("p", "Where the story happens, as the story tells it. A place can sit within another, as "
+      + "a cellar sits in a house; the player plays places through rooms (see Rooms).", "timeline-intro");
     const grid = element("ul", null, "cards");
-    for (const [id, path, place] of placesInOrder(all)) {
+    for (const [i, path, place] of placesInOrder(all)) {
       const li = shows(path, element("li", null, "card"));
       const body = element("div", null, "card-text");
       body.append(element("strong", place.name));
       const outer = within(all, place);
       if (outer.length) body.append(element("p", `in ${outer.map(([, p]) => p.name).reverse().join(", ")}`));
-      li.append(link(href("places", id), thumb(place.picture, asset), body));
+      li.append(link(placeHref(href, i), thumb(place.picture, asset), body));
       grid.append(li);
     }
-    const list = all.size ? [grid] : [element("p", "No places yet.", "none")];
+    const list = [intro, all.size ? grid : element("p", "No places yet.", "none")];
     if (item) return { workspace: [element("p", `There is no place ${item}.`, "notice"), ...list] };
     return { workspace: list };
   },
@@ -634,15 +929,15 @@ const places = {
     const id = placeId(path);
     const name = (after ?? before)?.name ?? id;
     const entry = { subject: name, section: "Place" };
-    if (!before) return [{ ...entry, detail: "added", href: href("places", id) }];
+    if (!before) return [{ ...entry, detail: "added", href: placeHref(href, id) }];
     if (!after) return [{ ...entry, detail: "removed", href: href("places") }];
     const detail = changed(before, after, { name: "name", description: "description", within: "where it is",
       senses: "senses", picture: "picture", gallery: "gallery" });
-    return detail ? [{ ...entry, detail, href: href("places", id) }] : [];
+    return detail ? [{ ...entry, detail, href: placeHref(href, id) }] : [];
   },
 };
 
-// The art direction (visuals.json): the direction, the palette with its key
+// The visual direction (visuals.json): the direction, the palette with its key
 // colours, the influences.
 function artDirection(visuals) {
   const palette = visuals.palette ?? {};
@@ -663,7 +958,7 @@ function artDirection(visuals) {
     li.append(element("strong", influence.name), text(influence.takes) ?? element("p", "Nothing taken yet.", "none"));
     influences.append(li);
   }
-  return [screenHead(null, "Art direction"), shows("visuals.json", panel(null, null,
+  return [screenHead(null, "Visual direction"), shows("visuals.json", panel(null, null,
     field("Direction", text(visuals.direction), "No direction yet."),
     field("Palette", colours.children.length ? colours : null, "No palette yet."),
     field("Influences", influences.children.length ? influences : null, "No influences yet.")))];
@@ -679,12 +974,13 @@ function artwork(visuals) {
 }
 
 // How the game looks: its sections in the rail, as deep as they go, the
-// art direction first: #/projects/ID/visuals[/SECTION...].
+// visual direction first: #/projects/ID/visuals[/SECTION...].
 const visuals = {
   id: "visuals",
   name: "Visuals",
+  group: "art",
   parts: ["visuals"],
-  sections: [{ id: "direction", name: "Art direction" }, { id: "artwork", name: "Artwork" }],
+  sections: [{ id: "direction", name: "Direction" }, { id: "artwork", name: "Artwork" }],
   show({ files, at }) {
     const [section = "direction"] = at;
     const shown = { direction: artDirection, artwork }[section];
@@ -694,7 +990,7 @@ const visuals = {
   },
   changes({ before, after, href }) {
     return [
-      ["Art direction", "direction", changed(before, after, { direction: "direction", palette: "palette", influences: "influences" })],
+      ["Visual direction", "direction", changed(before, after, { direction: "direction", palette: "palette", influences: "influences" })],
       ["Artwork", "artwork", changed(before?.artwork, after?.artwork, { rendering: "rendering", detail: "detail" })],
     ].filter(([, , detail]) => detail).map(([name, id, detail]) => ({ subject: name, section: "Visuals", detail, href: href("visuals", id) }));
   },
@@ -751,7 +1047,8 @@ function nameOf(files, kind, id) {
 
 // The address of a thing's screen.
 function thingHref(href, kind, id) {
-  return kind === "facts" ? href("puzzles", "facts", id) : href(kind, id);
+  return kind === "facts" ? href("fact", id) : kind === "rooms" ? roomHref(href, id)
+    : kind === "places" ? placeHref(href, id) : href(kind, id);
 }
 
 // A condition as a tag, a link to its thing if `linked`; a fact's tag says it in full when hovered.
@@ -762,9 +1059,53 @@ function tag(files, href, [kind, id], linked) {
   return e;
 }
 
-// The address of a puzzle's screen, in its chapter's: #/projects/ID/puzzles/chapters/CHAPTER/PUZZLE.
+// The address of a chapter's chart, or of one of its puzzles: #/projects/ID/puzzles/CHAPTER[/PUZZLE].
 function puzzleHref(href, chapterId, id) {
-  return href("puzzles", "chapters", chapterId, ...(id ? [id] : []));
+  return href("puzzles", chapterId, ...(id ? [id] : []));
+}
+
+// Gameplay's views each look at the whole game (WHOLE) or at one chapter,
+// as the story spine across their top picks: "Whole game", then each
+// chapter in the story's order. Picking on the spine keeps the view;
+// picking a view in the rail keeps where on the spine it looks.
+const WHOLE = "all";
+
+function spine(view, scope, files, href) {
+  const nav = element("nav", null, "spine");
+  nav.setAttribute("aria-label", "Where in the story");
+  const stop = (id, overline, name) => {
+    const a = link(href(view, id));
+    a.append(element("small", overline), element("span", name));
+    if (id === scope) a.className = "on";
+    nav.append(a);
+  };
+  stop(WHOLE, "All chapters", "Whole game");
+  for (const { chapter, number } of chaptersById(files).values()) stop(chapter.id, `Chapter ${number}`, chapter.title ?? chapter.id);
+  return nav;
+}
+
+// What a chapter receives from the chapters before it that its puzzles
+// need, each with where it comes from: [[condition, source]], the source
+// being the last puzzle before it (or chapter start) that gives it.
+function incoming(map, chapterId, files) {
+  const at = map.chapters.findIndex((c) => c.chapter === chapterId);
+  const mine = map.chapters[at];
+  if (!mine) return [];
+  const chapters = chaptersById(files);
+  const names = (c) => chartsOf(files).get(c.chapter)?.puzzles ?? [];
+  return mine.conditions.filter((c) => c.needed_by.length && !c.start_gives && !c.made_so_by.length)
+    .map((c) => {
+      for (let i = at - 1; i >= 0; i--) {
+        const before = map.chapters[i].conditions.find((x) => x.kind === c.kind && x.id === c.id);
+        if (!before || !(before.start_gives || before.made_so_by.length)) continue;
+        const chapter = chapters.get(map.chapters[i].chapter);
+        const by = before.made_so_by.length
+          ? names(map.chapters[i]).find((p) => p.id === before.made_so_by.at(-1))?.name ?? before.made_so_by.at(-1)
+          : "its beginning";
+        return [[c.kind, c.id], `${chapter ? chapterName(chapter) : map.chapters[i].chapter}, ${by}`];
+      }
+      return [[c.kind, c.id], null];
+    });
 }
 
 // How the chart's puzzles follow from one another, as the map has it:
@@ -775,7 +1116,7 @@ function puzzleHref(href, chapterId, id) {
 const START = "_start";
 
 function arrows(mapped) {
-  return new Map((mapped?.puzzles ?? []).map((p) => [p.id, p.after.length ? p.after : p.start ? [START] : []]));
+  return new Map((mapped?.puzzles ?? []).map((p) => [p.id, p.after.length ? p.after : [START]]));
 }
 
 // Each puzzle's row in the chart, the start's being 0: one below the lowest of what it comes after.
@@ -793,7 +1134,8 @@ function rowsOf(after) {
   return rows;
 }
 
-// A chapter's chart: its start on top, then its puzzles in rows, each
+// A chapter's chart: its start on top, with what the chapter receives
+// from the chapters before it (its tags dashed), then its puzzles in rows, each
 // below what it comes after, as far down as that puts it; in a row, under
 // what they come after, as far as they can. The goal, the puzzle that
 // completes the chapter, stands out; the puzzles solved on only some ways
@@ -801,7 +1143,7 @@ function rowsOf(after) {
 // goes down the gap nearest its ends that no puzzle stands in.
 const NODE = { width: 240, height: 88, column: 264, row: 128 };
 
-function chart(chapterId, chart_, mapped, files, href) {
+function chart(chapterId, chart_, mapped, files, href, map) {
   const after = arrows(mapped);
   const puzzles = new Map((chart_.puzzles ?? []).map((p) => [p.id, p]));
   const solved = new Map((mapped?.puzzles ?? []).map((p) => [p.id, p.solved]));
@@ -873,7 +1215,16 @@ function chart(chapterId, chart_, mapped, files, href) {
     return span;
   };
   const start = place(element("div", null, "node start"), START);
-  start.append(element("small", "The chapter starts"), tags(chart_.start?.gives));
+  const received = element("span", null, "tags received");
+  for (const [condition, from] of incoming(map ?? { chapters: [] }, chapterId, files)) {
+    const t = tag(files, href, condition, false);
+    t.classList.add("incoming");
+    t.title = from ? `From ${from}` : "From an earlier chapter";
+    received.append(t);
+  }
+  const given = tags(chart_.start?.gives);
+  start.append(element("small", "The chapter starts"), ...(given.children.length || !received.children.length ? [given] : []),
+    ...(received.children.length ? [received] : []));
   box.append(start);
   for (const [id, puzzle] of puzzles) {
     const node = place(link(puzzleHref(href, chapterId, id)), id);
@@ -885,7 +1236,11 @@ function chart(chapterId, chart_, mapped, files, href) {
   }
   const scroll = element("div", null, "chart-scroll");
   scroll.append(box);
-  return scroll;
+  if (!received.children.length) return scroll;
+  const both = element("div");
+  both.append(scroll, element("p", "Dashed: what the chapter's puzzles need that an earlier chapter brought. Hover one "
+    + "to see which chapter and puzzle.", "chart-note"));
+  return both;
 }
 
 // Conditions as tags, each linking to its thing: what a puzzle needs, gives or takes.
@@ -941,7 +1296,7 @@ function puzzleScreen(chapterId, chart_, mapped, id, files, href) {
 }
 
 // A chapter's screen among the puzzles: what it sets out to do, and its chart.
-function chartScreen(chapterId, chart_, mapped, files, href) {
+function chartScreen(chapterId, chart_, mapped, files, href, map) {
   const chapter = chaptersById(files).get(chapterId);
   const path = `puzzles/${chapterId}.json`;
   const goal = chart_?.puzzles?.find((p) => p.id === chart_.goal);
@@ -956,7 +1311,7 @@ function chartScreen(chapterId, chart_, mapped, files, href) {
   const head = screenHead(`Chapter ${chapter.number}`, chapter.chapter.title ?? chapter.chapter.id);
   const chapterLink = link(href("story", "chapters", chapterId), "Chapter →");
   const charted = chart_ && ((chart_.puzzles ?? []).length || chart_.start)
-    ? chart(chapterId, chart_, mapped, files, href) : element("p", "No puzzles yet.", "none");
+    ? chart(chapterId, chart_, mapped, files, href, map) : element("p", "No puzzles yet.", "none");
   return {
     workspace: [head, (chart_ ? shows(path, panel(null, null, aims)) : panel(null, null, aims)),
       (chart_ ? shows(path, panel("Chart", chapterLink, charted)) : panel("Chart", chapterLink, charted))],
@@ -971,7 +1326,7 @@ function factScreen(id, files, href) {
   const about = Object.entries(fact.about ?? {}).map(([kind, other]) => {
     const folder = `${kind}s`;
     const p = element("p");
-    p.append(link(href(folder, other), nameOf(files, folder, other)));
+    p.append(link(thingHref(href, folder, other), nameOf(files, folder, other)));
     return p;
   })[0] ?? null;
   const kind = FACT_KINDS.find(([k]) => k === fact.kind);
@@ -991,7 +1346,7 @@ function factsAbout(files, kind, id, href) {
   for (const [path, file] of ofPart(files, "fact")) {
     if (file.data.about?.[kind] !== id) continue;
     const li = element("li");
-    li.append(link(href("puzzles", "facts", factId(path)), file.data.name));
+    li.append(link(href("fact", factId(path)), file.data.name));
     const says = line(file.data.says);
     if (says) li.append(says);
     ul.append(li);
@@ -1024,16 +1379,6 @@ const TIMELINE_WORDS = {
 // take it in that chapter; clicking it opens the thing's screen.
 function overTheStory(puzzles, files, href) {
   const chapters = chaptersById(files);
-  // The chapter, by its number, since which a thing so at `column`'s start has been so: the last one
-  // before it that made it so.
-  const since = (column, kind, id) => {
-    const at = puzzles.chapters.indexOf(column);
-    for (let i = at - 1; i >= 0; i--) {
-      const c = puzzles.chapters[i].conditions.find((x) => x.kind === kind && x.id === id);
-      if (c && (c.start_gives || c.made_so_by.length)) return chapters.get(puzzles.chapters[i].chapter)?.number ?? i + 1;
-    }
-    return chapters.get(puzzles.chapters[0].chapter)?.number ?? 1;
-  };
   const columns = puzzles.chapters.filter((c) => chapters.has(c.chapter));
   const intro = element("p", "Everything the player can have, and in which chapters they have it: the items they "
     + "carry, the places they can go, the characters they can meet, and the facts that are true. Hover over a bar "
@@ -1061,7 +1406,7 @@ function overTheStory(puzzles, files, href) {
   grid.append(element("div", null, "corner"));
   for (const column of columns) {
     const head = element("div", null, "chapter-head");
-    head.append(link(puzzleHref(href, column.chapter), chapterName(chapters.get(column.chapter))));
+    head.append(link(href("state", column.chapter), chapterName(chapters.get(column.chapter))));
     grid.append(head);
   }
   for (const [name, inGroup] of groups) {
@@ -1107,8 +1452,6 @@ function overTheStory(puzzles, files, href) {
     let to = c.at_end === null ? (goes ? 0.5 : 1) : so(c.at_end) ? 1 : 0.5;
     if (from === null) return cell;
     if (from === 0.5 && to === 0.5) [from, to] = [0.25, 0.75];
-    const names = chartsOf(files).get(column.chapter)?.puzzles ?? [];
-    const named = (ids) => ids.map((p) => names.find((x) => x.id === p)?.name ?? p);
     const solved = new Map(column.puzzles.map((p) => [p.id, p.solved]));
     const some = [c.at_start, c.at_end].includes("some");
     const missing = some && c.needed_by.some((p) => solved.get(p) !== "some");
@@ -1117,18 +1460,7 @@ function overTheStory(puzzles, files, href) {
       missing ? "missing" : ""].filter(Boolean).join(" ");
     bar.style.left = `${from * 100}%`;
     bar.style.width = `${(to - from) * 100}%`;
-    // Where it comes from, what it is for here, where it goes, in its kind's words.
-    const words = TIMELINE_WORDS[kind];
-    const rows = [];
-    if (so(c.at_start) && !c.start_gives) rows.push(`${words.already} since chapter ${since(column, kind, id)}.`);
-    if (c.start_gives) rows.push(`${words.startGives}.`);
-    if (c.made_so_by.length) rows.push([words.comes, named(c.made_so_by)]);
-    const arrives = c.start_gives || c.made_so_by.length > 0;
-    rows.push(c.needed_by.length ? [words.needed, named(c.needed_by)]
-      : arrives ? "Nothing in this chapter needs it." : "Nothing in this chapter needs it: it's just carried along.");
-    if (c.start_takes) rows.push(`${words.startTakes}.`);
-    if (c.taken_by.length) rows.push([words.goes, named(c.taken_by)]);
-    bar.dataset.tip = JSON.stringify({ rows,
+    bar.dataset.tip = JSON.stringify({ rows: stateTip(puzzles, column, c, files),
       note: !missing && some ? "Only some players have it." : c.at_start === null ? "Not known yet: a chapter before it has a problem." : null,
       warning: missing ? "Needed, but only some players have it." : null });
     cell.append(bar);
@@ -1136,61 +1468,215 @@ function overTheStory(puzzles, files, href) {
   }
 }
 
-// The game's puzzles: chapter by chapter, the chapters as cards, each on a
-// screen of its own with its chart, and each puzzle on its own in its
-// chapter's; the story's state over the chapters; and the facts, each on
-// its own: #/projects/ID/puzzles[/chapters[/CHAPTER[/PUZZLE]] | /story | /facts/FACT].
+// The whole game's puzzles: every chapter's chart, one after the other, in
+// the story's order, each under its chapter's name and linking to it; what
+// each receives from those before it is on its start.
+function wholeGamePuzzles(map, files, href) {
+  const charts = chartsOf(files);
+  const bands = [...chaptersById(files).values()].map((chapter) => {
+    const id = chapter.chapter.id;
+    const chart_ = charts.get(id);
+    const charted = chart_ && ((chart_.puzzles ?? []).length || chart_.start)
+      ? chart(id, chart_, mapOf(map, id), files, href, map) : element("p", "No puzzles yet.", "none");
+    const band = panel(chapterName(chapter), link(puzzleHref(href, id), "This chapter →"), charted);
+    return chart_ ? shows(`puzzles/${id}.json`, band) : band;
+  });
+  return bands.length ? bands : [element("p", "No chapters yet: puzzles come chapter by chapter.", "none")];
+}
+
+// What a thing is, said in its kind's words, in one chapter of the map
+// (`column`): where it comes from, what needs it, where it goes, as a
+// tip's rows (tip.js).
+function stateTip(map, column, c, files) {
+  const chapters = chaptersById(files);
+  const so = (how) => how === "always" || how === "some";
+  const names = chartsOf(files).get(column.chapter)?.puzzles ?? [];
+  const named = (ids) => ids.map((p) => names.find((x) => x.id === p)?.name ?? p);
+  const words = TIMELINE_WORDS[c.kind];
+  const rows = [];
+  if (so(c.at_start) && !c.start_gives) {
+    const from = broughtBy(map, column, c);
+    rows.push(`${words.already} since chapter ${from ? chapters.get(from.chapter)?.number ?? "?" : 1}.`);
+  }
+  if (c.start_gives) rows.push(`${words.startGives}.`);
+  if (c.made_so_by.length) rows.push([words.comes, named(c.made_so_by)]);
+  const arrives = c.start_gives || c.made_so_by.length > 0;
+  rows.push(c.needed_by.length ? [words.needed, named(c.needed_by)]
+    : arrives ? "Nothing in this chapter needs it." : "Nothing in this chapter needs it: it's just carried along.");
+  if (c.start_takes) rows.push(`${words.startTakes}.`);
+  if (c.taken_by.length) rows.push([words.goes, named(c.taken_by)]);
+  return rows;
+}
+
+// The last chapter before `column` that made a thing so, from the map, or null.
+function broughtBy(map, column, c) {
+  for (let i = map.chapters.indexOf(column) - 1; i >= 0; i--) {
+    const x = map.chapters[i].conditions.find((y) => y.kind === c.kind && y.id === c.id);
+    if (x && (x.start_gives || x.made_so_by.length)) return map.chapters[i];
+  }
+  return null;
+}
+
+// The first chapter after `column` whose puzzles need a thing, from the map, or null.
+function neededNext(map, column, c) {
+  for (const later of map.chapters.slice(map.chapters.indexOf(column) + 1)) {
+    const x = later.conditions.find((y) => y.kind === c.kind && y.id === c.id);
+    if (x?.needed_by.length) return later;
+    if (x && (x.start_takes || x.taken_by.length)) return null;
+  }
+  return null;
+}
+
+// A chapter's state, as the state's progression seen up close: a column
+// for its beginning, one for each step of its chart (the chart's rows of
+// puzzles, those on one row solved in any order) and one for its end; a
+// row for each thing its puzzles need, bring or take, with a line where
+// the player has it, from where it comes to where it goes, and a block at
+// each step whose puzzles need it. An arrow on the left says which chapter
+// before brought it, one on the right which chapter after needs it. What
+// the chapter only carries along is folded away below.
+function chapterState(chapterId, map, files, href) {
+  const column = map.chapters.find((c) => c.chapter === chapterId);
+  if (!column) return [element("p", "This chapter isn't known to the puzzles yet.", "none")];
+  const chapters = chaptersById(files);
+  const puzzles = new Map((chartsOf(files).get(chapterId)?.puzzles ?? []).map((p) => [p.id, p]));
+  const rows = rowsOf(arrows(column));
+  rows.delete(START);
+  const steps = Math.max(0, ...rows.values());
+  const n = steps + 2;   // the beginning, the steps, the end
+  const so = (how) => how === "always" || how === "some";
+  const at = (k) => (k + 0.5) / n;   // the middle of column k
+  const intro = element("p", "What this chapter's puzzles need, bring and take, from its beginning, step by step "
+    + "through its puzzles, to its end. Hover over a line to see which puzzles bring it, need it and take it; click it "
+    + "to open it.", "timeline-intro");
+  const unknown = !column.played
+    ? [element("p", "Not known yet past its beginning: this chapter, or one before it, has a problem.", "notice")] : [];
+
+  const grid = element("div", null, "timeline steps");
+  grid.style.setProperty("--steps", n);
+  grid.append(element("div", null, "corner"), element("div", null, "corner"));
+  const solved = new Map(column.puzzles.map((p) => [p.id, p.solved]));
+  for (let k = 0; k < n; k++) {
+    const head = element("div", null, "step-head");
+    const ids = [...rows].filter(([, r]) => r === k).map(([id]) => id);
+    head.append(element("small", k === 0 ? "Beginning" : k === n - 1 ? "End"
+      : `${k === 1 ? "First" : "Then"}${ids.length > 1 ? ", in any order" : ""}`));
+    for (const id of ids) {
+      const a = link(puzzleHref(href, chapterId, id), puzzles.get(id)?.name ?? id);
+      if (column.puzzles.find((p) => p.id === id)?.goal) a.className = "goal";
+      else if (["some", "never"].includes(solved.get(id))) a.className = "optional";
+      head.append(a);
+    }
+    grid.append(head);
+  }
+  grid.append(element("div", null, "corner"));
+
+  const touched = (c) => c.needed_by.length || c.made_so_by.length || c.taken_by.length || c.start_takes;
+  const carried = column.conditions.filter((c) => !touched(c) && (so(c.at_start) || c.start_gives));
+  const groups = [["Items the player carries", "items"], ["Places the player can go", "places"],
+    ["Characters the player can meet", "characters"], ["Facts that are true", "facts"]];
+  const stepOf = (ids) => ids.map((p) => rows.get(p) ?? 1);
+  for (const [name, kind] of groups) {
+    const members = column.conditions.filter((c) => c.kind === kind && touched(c)).map((c) => {
+      // Something the chapter takes away as it begins was there until then.
+      const from = so(c.at_start) || c.start_gives || c.start_takes ? 0
+        : c.made_so_by.length ? at(Math.min(...stepOf(c.made_so_by))) : null;
+      const to = c.at_end === null ? 1 : so(c.at_end) ? 1
+        : c.taken_by.length ? at(Math.max(...stepOf(c.taken_by))) : c.start_takes ? at(0) : 1;
+      return { c, from, to };
+    }).sort((a, b) => (a.from ?? 1) - (b.from ?? 1) || nameOf(files, kind, a.c.id).localeCompare(nameOf(files, kind, b.c.id)));
+    if (!members.length) continue;
+    grid.append(element("div", name, "timeline-group"));
+    for (const { c, from, to } of members) {
+      const label = element("div", null, "timeline-label");
+      label.append(link(thingHref(href, kind, c.id), nameOf(files, kind, c.id)));
+      grid.append(label);
+      const before = broughtBy(map, column, c);
+      const left = element("div", null, "step-from");
+      if ((so(c.at_start) || c.start_takes) && !c.start_gives && before)
+        left.append(link(href("state", before.chapter), `← chapter ${chapters.get(before.chapter)?.number ?? "?"}`));
+      grid.append(left);
+      const lane = element("div", null, "lane steps-lane");
+      const tip = JSON.stringify({ rows: stateTip(map, column, c, files),
+        note: [c.at_start, c.at_end].includes("some") ? "Only some players have it." : null });
+      const some = [c.at_start, c.at_end].includes("some");
+      const piece = (className, left_, width) => {
+        const bar = link(thingHref(href, kind, c.id));
+        bar.className = `bar ${kind} ${className}${some ? " some" : ""}${c.at_end === null ? " unknown" : ""}`;
+        bar.style.left = `${left_ * 100}%`;
+        bar.style.width = `${width * 100}%`;
+        bar.dataset.tip = tip;
+        lane.append(bar);
+      };
+      if (from !== null && to > from) piece("thin", from, to - from);
+      for (const k of new Set(stepOf(c.needed_by))) piece("thick", (k + 0.2) / n, 0.6 / n);
+      grid.append(lane);
+      const right = element("div", null, "step-onward");
+      const after = so(c.at_end) ? neededNext(map, column, c) : null;
+      if (after) right.append(link(href("state", after.chapter), `→ chapter ${chapters.get(after.chapter)?.number ?? "?"}`));
+      grid.append(right);
+    }
+  }
+
+  const legend = element("div", null, "timeline-legend");
+  const entry = (className, text) => {
+    const span = element("span");
+    if (className) span.append(element("span", null, `swatch ${className}`));
+    span.append(text);
+    legend.append(span);
+  };
+  entry("thin", "The player has it, from where a puzzle brings it to where one takes it");
+  entry("thick", "A puzzle at this step needs it");
+  entry("thick some", "Only some players have it: those who did something optional");
+  entry(null, "← an earlier chapter brought it; → a later chapter needs it");
+  const board = panel(null, null, grid);
+  board.classList.add("wide");
+  const parts = [...unknown, intro, legend, board];
+  if (carried.length) {
+    const words = { items: ["item", "items"], places: ["place", "places"], characters: ["character", "characters"],
+      facts: ["fact", "facts"] };
+    const counts = Object.entries(words).map(([kind, [one, many]]) => {
+      const count = carried.filter((c) => c.kind === kind).length;
+      return count ? `${count} ${count === 1 ? one : many}` : null;
+    }).filter(Boolean);
+    const more = element("details", null, "carried");
+    more.append(element("summary", `Also carried through this chapter, untouched: ${counts.join(", ")}`));
+    const list = element("span", null, "tags");
+    list.append(...carried.map((c) => tag(files, href, [c.kind, c.id], true)));
+    more.append(list);
+    parts.push(more);
+  }
+  return parts;
+}
+
+// The puzzles, at the whole game or at a chapter (the spine), and each
+// puzzle on its own in its chapter's: #/projects/ID/puzzles[/all | /CHAPTER[/PUZZLE]].
 const puzzles = {
   id: "puzzles",
   name: "Puzzles",
-  parts: ["puzzles", "fact"],
-  sections: [{ id: "chapters", name: "Chapters" }, { id: "story", name: "Over the story" }],
+  group: "gameplay",
+  parts: ["puzzles"],
   count: (files) => [...chartsOf(files).values()].reduce((n, chart) => n + (chart.puzzles?.length ?? 0), 0),
   show({ files, puzzles: map, at, href }) {
-    const [section, first, second] = at;
-    if (section === "facts") {
-      if (files[`facts/${first}.json`]?.data) return factScreen(first, files, href);
-      return { workspace: [element("p", `There is no fact ${first}.`, "notice")] };
-    }
-    if (section === "story") return { workspace: overTheStory(map, files, href), crumbs: [["Over the story"]] };
-    const charts = chartsOf(files);
+    const [scope = WHOLE, item] = at;
     const chapters = chaptersById(files);
-    if (chapters.has(first)) {
-      const chart_ = charts.get(first);
-      const mapped = mapOf(map, first);
-      if (second && chart_?.puzzles?.some((p) => p.id === second))
-        return puzzleScreen(first, chart_, mapped, second, files, href);
-      const shown = chartScreen(first, chart_, mapped, files, href);
-      if (second) shown.workspace.unshift(element("p", `There is no puzzle ${second} in this chapter.`, "notice"));
-      return shown;
+    const chapter = chapters.get(scope);
+    const top = spine("puzzles", chapter ? scope : WHOLE, files, href);
+    if (!chapter) {
+      const notice = scope !== WHOLE ? [element("p", `There is no chapter ${scope}.`, "notice")] : [];
+      return { workspace: [top, ...notice, ...wholeGamePuzzles(map, files, href)], crumbs: [["Whole game"]] };
     }
-    const grid = element("ul", null, "cards");
-    for (const chapter of chapters.values()) {
-      const chart_ = charts.get(chapter.chapter.id);
-      const li = element("li", null, "card");
-      if (chart_) shows(`puzzles/${chapter.chapter.id}.json`, li);
-      const body = element("div", null, "card-text");
-      body.append(element("strong", chapterName(chapter)));
-      const goal = line(chapter.chapter.goal);
-      if (goal) body.append(goal);
-      const count = chart_?.puzzles?.length ?? 0;
-      body.append(element("p", count ? `${count} ${count === 1 ? "puzzle" : "puzzles"}` : "No puzzles yet."));
-      li.append(link(puzzleHref(href, chapter.chapter.id), body));
-      grid.append(li);
+    const chart_ = chartsOf(files).get(scope);
+    const mapped = mapOf(map, scope);
+    if (item && chart_?.puzzles?.some((p) => p.id === item)) {
+      const shown = puzzleScreen(scope, chart_, mapped, item, files, href);
+      return { ...shown, workspace: [top, ...shown.workspace] };
     }
-    const list = grid.children.length ? [grid] : [element("p", "No chapters yet: puzzles come chapter by chapter.", "none")];
-    if (first) return { workspace: [element("p", `There is no chapter ${first}.`, "notice"), ...list] };
-    return { workspace: list };
+    const shown = chartScreen(scope, chart_, mapped, files, href, map);
+    if (item) shown.workspace.unshift(element("p", `There is no puzzle ${item} in this chapter.`, "notice"));
+    return { ...shown, workspace: [top, ...shown.workspace] };
   },
   changes({ path, before, after, files, href }) {
-    if (path.startsWith("facts/")) {
-      const id = factId(path);
-      const entry = { subject: (after ?? before)?.name ?? id, section: "Fact" };
-      if (!before) return [{ ...entry, detail: "added", href: href("puzzles", "facts", id) }];
-      if (!after) return [{ ...entry, detail: "removed", href: href("puzzles", "story") }];
-      const detail = changed(before, after, { name: "name", says: "what it says", kind: "kind", about: "what it's about" });
-      return detail ? [{ ...entry, detail, href: href("puzzles", "facts", id) }] : [];
-    }
     const chapterId = path.replace(/^puzzles\//, "").replace(/\.json$/, "");
     const chapter = chaptersById(files).get(chapterId);
     const where = { section: `Puzzles · ${chapter ? chapterName(chapter) : chapterId}` };
@@ -1211,6 +1697,88 @@ const puzzles = {
     const detail = changed(before, after, { start: "start", goal: "goal" });
     if (detail) entries.push({ ...where, subject: "The chart", detail, href: puzzleHref(href, chapterId) });
     return entries;
+  },
+};
+
+// The rooms, at the whole game or at a chapter (the spine), at a moment of
+// it: #/projects/ID/rooms[/all[/CHAPTER:MOMENT] | /CHAPTER[/begins|during|ends]].
+const rooms = {
+  id: "rooms",
+  name: "Rooms",
+  group: "gameplay",
+  parts: ["room"],
+  count: (files) => ofPart(files, "room").length,
+  show({ files, puzzles: map, at, href }) {
+    const [scope = WHOLE, moment] = at;
+    const chapter = chaptersById(files).get(scope);
+    const top = spine("rooms", chapter ? scope : WHOLE, files, href);
+    const notice = !chapter && scope !== WHOLE ? [element("p", `There is no chapter ${scope}.`, "notice")] : [];
+    return { workspace: [top, ...notice, ...roomsScreen(map, files, href, chapter ? scope : WHOLE, moment)],
+      crumbs: [[chapter ? chapterName(chapter) : "Whole game"]] };
+  },
+  changes({ path, before, after, href }) {
+    const id = roomId(path);
+    const entry = { subject: (after ?? before)?.name ?? id, section: "Room" };
+    if (!before) return [{ ...entry, detail: "added", href: roomHref(href, id) }];
+    if (!after) return [{ ...entry, detail: "removed", href: href("rooms") }];
+    const detail = changed(before, after, { name: "name", place: "place", description: "description", exits: "exits",
+      picture: "picture" });
+    return detail ? [{ ...entry, detail, href: roomHref(href, id) }] : [];
+  },
+};
+
+// The state of play: at the whole game, its progression over the chapters;
+// at a chapter, what it begins with, changes and hands on:
+// #/projects/ID/state[/all | /CHAPTER].
+const state = {
+  id: "state",
+  name: "State",
+  group: "gameplay",
+  parts: ["fact"],
+  show({ files, puzzles: map, at, href }) {
+    const [scope = WHOLE] = at;
+    const chapter = chaptersById(files).get(scope);
+    const top = spine("state", chapter ? scope : WHOLE, files, href);
+    if (chapter) return { workspace: [top, screenHead(`Chapter ${chapter.number}`, chapter.chapter.title ?? scope),
+      ...chapterState(scope, map, files, href)], crumbs: [[chapterName(chapter)]] };
+    const notice = scope !== WHOLE ? [element("p", `There is no chapter ${scope}.`, "notice")] : [];
+    return { workspace: [top, ...notice, ...overTheStory(map, files, href)], crumbs: [["Whole game"]] };
+  },
+  changes({ path, before, after, href }) {
+    const id = factId(path);
+    const entry = { subject: (after ?? before)?.name ?? id, section: "Fact" };
+    if (!before) return [{ ...entry, detail: "added", href: href("fact", id) }];
+    if (!after) return [{ ...entry, detail: "removed", href: href("state") }];
+    const detail = changed(before, after, { name: "name", says: "what it says", kind: "kind", about: "what it's about" });
+    return detail ? [{ ...entry, detail, href: href("fact", id) }] : [];
+  },
+};
+
+// A room's and a fact's screens, reached by their links, not listed in the
+// rail: #/projects/ID/room/ROOM, #/projects/ID/fact/FACT.
+const room = {
+  id: "room",
+  name: "Rooms",
+  hidden: true,
+  under: "rooms",
+  parts: [],
+  show({ files, at, href, asset }) {
+    const [id] = at;
+    if (roomsOf(files).has(id)) return roomScreen(id, files, href, asset);
+    return { workspace: [element("p", `There is no room ${id}.`, "notice")] };
+  },
+};
+
+const fact = {
+  id: "fact",
+  name: "Facts",
+  hidden: true,
+  under: "state",
+  parts: [],
+  show({ files, at, href }) {
+    const [id] = at;
+    if (files[`facts/${id}.json`]?.data) return factScreen(id, files, href);
+    return { workspace: [element("p", `There is no fact ${id}.`, "notice")] };
   },
 };
 
@@ -1254,6 +1822,7 @@ function usedIn(files, kind, id, href) {
 const items = {
   id: "items",
   name: "Items",
+  group: "story",
   parts: ["item"],
   count: (files) => ofPart(files, "item").length,
   show({ files, at, href, asset }) {
@@ -1296,4 +1865,8 @@ const items = {
   },
 };
 
-export const DOMAINS = [overview, story, visuals, characters, places, items, puzzles];
+// The groups the rail lists the domains in, in order, by their ids: what
+// the game tells, how it looks and sounds, and how it is played.
+export const GROUPS = { story: "Story", art: "Art direction", gameplay: "Gameplay" };
+
+export const DOMAINS = [overview, story, characters, places, items, visuals, puzzles, rooms, state, room, fact];

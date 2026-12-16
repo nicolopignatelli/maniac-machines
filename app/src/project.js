@@ -7,7 +7,7 @@
 // agent (a choice kept across pages and visits), the view goes wherever the
 // feed's newest entry points, as each change comes in.
 
-import { DOMAINS } from "./domains.js";
+import { DOMAINS, GROUPS } from "./domains.js";
 import { ago, crumbs, element, flash, link, page, status } from "./dom.js";
 import { follow } from "./live.js";
 
@@ -82,8 +82,11 @@ export function showProject(view, id, domain, at) {
     return ul;
   }
 
+  // The domains, each group of them under its name (domains.js).
   function renderRail(current) {
-    rail.replaceChildren(...DOMAINS.map((d) => {
+    const listed = DOMAINS.filter((d) => !d.hidden);
+    rail.replaceChildren(...listed.flatMap((d, i) => {
+      const heading = d.group && d.group !== listed[i - 1]?.group ? [element("li", GROUPS[d.group], "group")] : [];
       const a = link(href(d.id === "overview" ? null : d.id), element("span", d.name));
       a.dataset.domain = d.id;
       if (d === current) a.className = d.sections ? "open" : "on";
@@ -93,7 +96,7 @@ export function showProject(view, id, domain, at) {
       const li = element("li");
       li.append(a);
       if (d.sections) li.append(renderSections(d, d.sections, [], d === current ? where.at ?? [] : null));
-      return li;
+      return [...heading, li];
     }));
   }
 
@@ -138,7 +141,7 @@ export function showProject(view, id, domain, at) {
   function render() {
     const current = DOMAINS.find((d) => d.id === where.domain) ?? DOMAINS[0];
     const name = project.title ?? project.id;
-    renderRail(current);
+    renderRail(DOMAINS.find((d) => d.id === current.under) ?? current);
     renderStatus();
     if (notice || !files) {
       crumbs(["Studio", "#/"], [name]);
@@ -156,9 +159,10 @@ export function showProject(view, id, domain, at) {
     }
     workspace.replaceChildren(...top, ...shown.workspace);
     const within = shown.crumbs ?? [];   // where in the domain: [[text, href?], ...]
+    const home = DOMAINS.find((d) => d.id === current.under) ?? current;
     crumbs(["Studio", "#/"], [name, href()], ...(within.length
-      ? [[current.name, href(current.id)], ...within]
-      : [[current.name]]));
+      ? [[home.name, href(home.id)], ...within]
+      : [[home.name]]));
   }
 
   // Points out what shows a changed file: where it is on the page, or its

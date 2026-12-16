@@ -128,6 +128,11 @@ shows thinking that may change.
   every story meant playing again.
 * No deaths and no dead ends. Maniac Mansion's came from ignorance, not a
   decision.
+* He charted each act on its own while designing it, as easier to edit,
+  and joined the charts into one chart of the whole game once every act
+  was charted.
+* Some puzzles begin in one act and are only finished in a later one, so
+  that something met long before pays off in a moment of realisation.
 * Players don't want easy games; they want clear goals, and a game can be
   hard and clear at once. Difficulty made by withholding information is
   poor design. State goals, repeat them, and reward their completion

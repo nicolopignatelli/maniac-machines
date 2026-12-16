@@ -116,9 +116,9 @@ it in play.
 * **It reads as itself.** One thing, alone and whole, turned so its shape
   reads, recognisable as this very item, not any of its kind.
 * **It sits among the other pictures.** The items are a set: they follow
-  the art direction alike and look like one game's; an item belonging to a
+  the visual direction alike and look like one game's; an item belonging to a
   character or a place looks like theirs.
-* How it is composed, kept in the art direction and made is the visuals
+* How it is composed, kept in the visual direction and made is the visuals
   skill's.
 
 ## In the Studio

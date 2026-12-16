@@ -1,6 +1,6 @@
 ---
 name: visuals
-description: Use when working out or changing how a Maniac Machines game looks with the director (the user), at its start or at any time after: its art direction (how the look reads the genre and tone, the palette, the influences), which every image of the game follows; the direction of its artwork (the pictures made outside the game); and when making one of those pictures.
+description: Use when working out or changing how a Maniac Machines game looks with the director (the user), at its start or at any time after: its visual direction (how the look reads the genre and tone, the palette, the influences), which every image of the game follows; the direction of its artwork (the pictures made outside the game); and when making one of those pictures.
 ---
 
 # How the game looks
@@ -10,14 +10,14 @@ What the visuals hold, field by field, is in the Studio's
 where, is in the schemas of the parts they belong to. The director
 decides how the game looks: you propose, show and make; they choose.
 
-The visuals come in layers. The art direction holds what is true of every
+The visuals come in layers. The visual direction holds what is true of every
 image of the game, whatever it is made with: a painted picture and a room
 on the game's screen follow it alike. So it says what the images are and
 how they read (their idea, shapes, light, colour, framing), never how they
 are made. Each kind of image adds to it what is true of that kind, its
 technique first: the artwork's direction, for the pictures made outside
 the game, is the first. A layer never contradicts the one under it: if it
-has to, the art direction changes first, with the director.
+has to, the visual direction changes first, with the director.
 
 ## Working it out with the director
 
@@ -39,11 +39,11 @@ has to, the art direction changes first, with the director.
   event, at the dilemma and at the climax: it has to carry the game's
   quiet moments and its loud ones, its jokes and its stakes. A direction
   that works for one moment only isn't finished.
-* **Changes ripple.** Every image follows the art direction, so changing
+* **Changes ripple.** Every image follows the visual direction, so changing
   it once images exist means redoing them, or living with images that no
   longer match. Say which images a change touches before making it.
 
-## Art direction
+## Visual direction
 
 ### The direction
 
@@ -96,7 +96,7 @@ and never on existing games: the look must be the game's own.
 ## Artwork
 
 The artwork is the game's pictures made for their own sake, outside the
-game. Its direction adds to the art direction what is true of all of them,
+game. Its direction adds to the visual direction what is true of all of them,
 so that they look like the plates of one book. What differs between them
 is what each shows and how it is composed, not how it is made: what each
 shows is found with the director, one picture at a time (Making a
@@ -105,14 +105,14 @@ picture, below).
 ### Its direction
 
 The artwork's direction says how the pictures are made, never what they
-show, and adds to the art direction without repeating it:
+show, and adds to the visual direction without repeating it:
 
 * **No content.** It names no scene, gesture, object or place that a
   picture would show: what each picture shows is found for it, and a
   direction that names content pulls every picture toward it. Where it
   needs to speak of what is drawn, it speaks of the kinds of thing the art
   direction's hierarchy already ranks, never of particular ones.
-* **No repetition.** What the art direction says (its idea, its
+* **No repetition.** What the visual direction says (its idea, its
   hierarchy, its framing, its palette, its refusals) the artwork's
   direction doesn't say again: it says the technique that carries it out.
 
@@ -174,7 +174,7 @@ the next.
 
 ### Keeping it in the direction
 
-Each picture carries the whole art direction:
+Each picture carries the whole visual direction:
 
 * **Its colours** are the palette's at the moment it shows, from the
   colour script, anchored by the key colours.
@@ -215,7 +215,7 @@ a tool of theirs or have it drawn.
 
 ## In the Studio
 
-* The art direction and the artwork's direction are the project's
+* The visual direction and the artwork's direction are the project's
   `visuals.json`; the field that holds each picture is in the schema of
   what it depicts.
 * After changing them, check the project (see the Studio's guide).

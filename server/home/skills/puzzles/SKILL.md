@@ -85,6 +85,15 @@ player up is padding.
 * **Parallel lines of similar weight,** joined only where the design means
   them to be, so that no line is a dead weight and no shortcut crosses
   them by accident.
+* **A chapter ends narrowed.** Everything it opened leads to its goal,
+  the one way on into the next chapter. Its end is where the player gets a
+  sense of having finished something, and the natural point to take away
+  what the next chapter has no use for (items held, places open,
+  characters there), so that it opens on what it needs.
+* **Threads across chapters,** on purpose: something found, learned or set
+  up in one chapter can be needed chapters later, so that it pays off long
+  after it was met. Design each chapter on its own, then look at the whole
+  game to see the threads that cross them.
 * **Optional puzzles** are the ones the chapter's goal doesn't need. They
   reward the curious; they never hold what a later puzzle needs, unless
   that later puzzle is optional too.
@@ -219,7 +228,10 @@ is so when the game begins is what the first chapter's start gives.
 
 * **The chapter's start** is what the story changes before any of its
   puzzles: for the first chapter, how the game begins; for the others, what
-  the turn between chapters opens and closes.
+  the turn between chapters opens and closes. It can also say which room the
+  protagonists are in when the chapter begins: then a place a puzzle needs
+  must not only be open, but reachable from there, through the rooms'
+  exits into places that are open (the `rooms` skill).
 * **The goal** is the puzzle that completes the chapter: solving it ends
   the chapter, whatever else is unsolved, and the next chapter begins from
   how things stand.
@@ -281,15 +293,18 @@ Knowledge and events, once so, stay so: nothing takes them.
 * **Check the project after each change** (see the Studio's guide). The
   check plays every chapter in every order its puzzles can be solved in,
   each from every way the chapter before can end: it reports a puzzle that
-  can never be solved, a goal out of reach, and an order of play that
-  leaves the goal out of reach for good, named by the puzzles solved to get
-  there. Fix the design, not the check: give what is missing, or keep what
-  is taken until nothing still needs it.
+  can never be solved, a goal out of reach, an order of play that leaves
+  the goal out of reach for good, named by the puzzles solved to get there,
+  and a place open but cut off, where the chapter names the room it begins
+  in. Fix the design, not the check: give what is missing, keep what is
+  taken until nothing still needs it, or give the rooms a way through.
 * **Read the map** (`./maniac puzzles --help` says what it holds) before
   changing a chapter's puzzles and after. It says, for every puzzle,
-  whether it is solved on every way through its chapter or only on some,
-  and for everything a chapter refers to, whether it is so when the chapter
-  starts and ends, and what makes it so, needs it and takes it. Look for:
+  whether it is solved on every way through its chapter or only on some;
+  for everything a chapter refers to, whether it is so when the chapter
+  starts and ends, and what makes it so, needs it and takes it; and for
+  every room, whether the player can reach it when the chapter starts and
+  ends. Look for:
   * a puzzle meant to be essential that is solved on some ways only;
   * something needed in a later chapter that is so at the end of this one
     on some ways only;
@@ -303,5 +318,7 @@ Knowledge and events, once so, stay so: nothing takes them.
   chapter's id; each fact is a file of its own (see the schemas). Puzzles
   name what they need, give and take by its id.
 * After changing them, check the project (see the Studio's guide).
-* The director sees each chapter's chart and the map over the story in the
-  Studio's app, as they change.
+* The director sees, in the Studio's app and as they change, each
+  chapter's chart and the whole game's, what each chapter begins with,
+  changes and hands on, what the player has over the whole game, and
+  where the player can go.

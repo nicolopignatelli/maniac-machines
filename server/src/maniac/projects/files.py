@@ -26,6 +26,7 @@ from .model import (
     PARTS,
     PLACES,
     PUZZLES,
+    ROOMS,
     BrokenDocument,
     Details,
     Document,
@@ -42,6 +43,8 @@ from .model import (
     item_id,
     place_id,
     places_problem,
+    room_id,
+    rooms_problem,
     sort_key,
     stray_assets,
 )
@@ -153,8 +156,18 @@ class ProjectFiles:
                 problem = places_problem(path, document.data, places)
                 if problem is not None:
                     found[PLACES][path] = BrokenDocument(problem, document.data)
+        rooms = {room_id(path): d.data if isinstance(d, Document) else None for path, d in found[ROOMS].items()}
+        for path, document in found[ROOMS].items():
+            if isinstance(document, Document):
+                problem = rooms_problem(path, document.data, set(places), rooms)
+                if problem is not None:
+                    found[ROOMS][path] = BrokenDocument(problem, document.data)
+        geography = puzzles.Geography(
+            {id: {"place": room["place"], "exits": [e["to"] for e in room.get("exits", [])]}
+             for id, room in rooms.items() if room is not None},
+            {id: place.get("within") for id, place in places.items()})
         things = {"items": {item_id(path) for path in found[ITEMS]}, "characters": characters,
-                  "places": set(places), "facts": {fact_id(path) for path in found[FACTS]}}
+                  "places": set(places), "facts": {fact_id(path) for path in found[FACTS]}, "rooms": set(rooms)}
         for path, document in found[FACTS].items():
             if isinstance(document, Document):
                 problem = facts_problem(path, document.data, things)
@@ -166,7 +179,7 @@ class ProjectFiles:
         chapter_ids = ([] if chapters is None else [c["id"] for c in chapters.data]
                        if isinstance(chapters, Document) else None)
         charts = {chart_id(path): d.data if isinstance(d, Document) else None for path, d in found[PUZZLES].items()}
-        problems, mapped = puzzles.analyse(charts, chapter_ids, things, kinds)
+        problems, mapped = puzzles.analyse(charts, chapter_ids, things, kinds, geography)
         for chapter, problem in problems.items():
             path = f"puzzles/{chapter}.json"
             found[PUZZLES][path] = BrokenDocument(problem, charts[chapter])

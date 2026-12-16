@@ -52,11 +52,12 @@ STORY = Part("story", "story.json")                 # its story's foundation: ou
 CHAPTERS = Part("chapters", "chapters.json")        # the story's chapters, in order
 CHARACTERS = Part("character", "characters/*.json")    # one file per character
 PLACES = Part("place", "places/*.json")                # one file per place
+ROOMS = Part("room", "rooms/*.json")                   # one file per room
 ITEMS = Part("item", "items/*.json")                   # one file per item
 FACTS = Part("fact", "facts/*.json")                   # one file per fact
 PUZZLES = Part("puzzles", "puzzles/*.json")            # one file per chapter: its puzzles
-VISUALS = Part("visuals", "visuals.json")           # how it looks: its art direction
-PARTS = (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ITEMS, FACTS, PUZZLES, VISUALS)
+VISUALS = Part("visuals", "visuals.json")           # how it looks: its visual direction
+PARTS = (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VISUALS)
 ASSETS = "assets"
 
 
@@ -73,6 +74,44 @@ def place_id(path: str) -> str:
 def item_id(path: str) -> str:
     """The id of the item whose file is `path` (items/ID.json)."""
     return path.removeprefix("items/").removesuffix(".json")
+
+
+def room_id(path: str) -> str:
+    """The id of the room whose file is `path` (rooms/ID.json)."""
+    return path.removeprefix("rooms/").removesuffix(".json")
+
+
+OPPOSITE = {"left": "right", "right": "left", "back": "front", "front": "back", "up": "down", "down": "up",
+            "travel": "travel"}
+
+
+def rooms_problem(file: str, room: dict, places: set[str], rooms: dict[str, dict | None]) -> str | None:
+    """What is wrong with `room`, the content of `file`, as its schema has
+    it, that the schema can't tell: being part of a place the project
+    doesn't have (`places`, their ids); an exit to a room it doesn't have
+    (`rooms`: every room's content by id, None if its file is broken), or
+    to itself; or a way that doesn't agree with the way back: none, where
+    it doesn't go one way only, or one on a side that isn't the opposite."""
+    id = room_id(file)
+    if room["place"] not in places:
+        return f"{file}: it is part of {room['place']!r}, which isn't one of the places (places/{room['place']}.json)"
+    for exit in room.get("exits", []):
+        to = exit["to"]
+        if to == id:
+            return f"{file}: an exit leads to the room itself"
+        if to not in rooms:
+            return f"{file}: an exit leads to {to!r}, which isn't one of the rooms (rooms/{to}.json)"
+        if rooms[to] is None or exit.get("one_way") or "side" not in exit:
+            continue
+        back = [e for e in rooms[to].get("exits", []) if e["to"] == id]
+        if not back:
+            return (f"{file}: the way {exit['side']} to {to!r} has no way back from there: give it one, "
+                    f"or say it goes one way only (one_way)")
+        sides = {e.get("side") for e in back}
+        if OPPOSITE[exit["side"]] not in sides and None not in sides:
+            return (f"{file}: the way {exit['side']} to {to!r} comes back {' or '.join(sorted(sides))}, "
+                    f"not {OPPOSITE[exit['side']]}: ways agree on opposite sides")
+    return None
 
 
 def fact_id(path: str) -> str:

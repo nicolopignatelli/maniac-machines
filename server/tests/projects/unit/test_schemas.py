@@ -259,6 +259,28 @@ class PuzzlesSchemaTest(unittest.TestCase):
         self.assertIsNotNone(self.problem({"facts": {"letter-read": "Read."}}))
 
 
+class RoomSchemaTest(unittest.TestCase):
+    def problem(self, data) -> str | None:
+        return schemas.problem("room", "rooms/kitchen.json", data)
+
+    def test_a_room_has_a_name_and_a_place_and_maybe_exits_and_a_picture(self):
+        self.assertIsNone(self.problem({"name": "Kitchen", "place": "house"}))
+        self.assertIsNone(self.problem({"name": "Kitchen", "place": "house", "description": "Steam.",
+                                        "exits": [{"to": "hall", "through": "the door", "side": "left"},
+                                                  {"to": "yard", "side": "travel", "one_way": True}],
+                                        "picture": "assets/rooms/kitchen.png"}))
+        for data in ({"name": "Kitchen"}, {"place": "house"}, {"name": "", "place": "house"},
+                     {"name": "K", "place": "house", "exits": [{"through": "the door"}]},
+                     {"name": "K", "place": "house", "exits": [{"to": ""}]},
+                     {"name": "K", "place": "house", "exits": [{"to": "hall", "side": "north"}]},
+                     {"name": "K", "place": "house", "picture": "kitchen.png"}):
+            self.assertIsNotNone(self.problem(data), data)
+
+    def test_a_chapter_may_begin_in_a_room(self):
+        self.assertIsNone(schemas.problem("puzzles", "puzzles/one.json", {"start": {"room": "kitchen"}}))
+        self.assertIsNotNone(schemas.problem("puzzles", "puzzles/one.json", {"start": {"room": ""}}))
+
+
 class FactSchemaTest(unittest.TestCase):
     def problem(self, data) -> str | None:
         return schemas.problem("fact", "facts/letter-read.json", data)

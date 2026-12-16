@@ -87,7 +87,7 @@ happens, it shows where it all happens.
 * **It is the ground of the other pictures.** The chapters' pictures and
   the cover are set in this world, so what it establishes (its places,
   its people, its light) carries into them.
-* How it is composed, kept in the art direction and made is the visuals
+* How it is composed, kept in the visual direction and made is the visuals
   skill's.
 
 ## Goal and conflict
@@ -147,8 +147,8 @@ included.
 * **The pictures make a series.** Read in order, they tell the story as
   the synopses do: each shows something its neighbours don't, the
   characters and places carry over from one to the next, and the light
-  and colours follow the art direction through the stages of the outline.
-* How it is composed, kept in the art direction and made is the visuals
+  and colours follow the visual direction through the stages of the outline.
+* How it is composed, kept in the visual direction and made is the visuals
   skill's.
 
 ## In the Studio

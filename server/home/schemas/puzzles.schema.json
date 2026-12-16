@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "puzzles.schema.json",
   "title": "Puzzles",
-  "description": "A chapter's puzzles, its chart: its file is puzzles/CHAPTER.json in the project, CHAPTER being the id of one of the chapters (chapters.json). Each puzzle needs things to be so (items held, places open, characters there, facts true: facts/ID.json), makes some so and makes some no longer so; a puzzle comes after those that make so what it needs. What is so when the game begins is what the first chapter's start makes so: nothing is so that nothing made so. Text is Markdown.",
+  "description": "A chapter's puzzles, its chart: its file is puzzles/CHAPTER.json in the project, CHAPTER being the id of one of the chapters (chapters.json). Each puzzle needs things to be so (items held, places open, characters there, facts true: facts/ID.json), makes some so and makes some no longer so; a puzzle comes after those that make so what it needs. Where a chapter's start says which room it begins in, a place a puzzle needs must also be reachable, through the rooms' exits (room.schema.json). What is so when the game begins is what the first chapter's start makes so: nothing is so that nothing made so. Text is Markdown.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -11,6 +11,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "room": {
+          "description": "The id of the room the protagonists are in when the chapter begins (rooms/ID.json), whose place is open then. With it, a puzzle that needs a place needs one of its rooms to be reachable: its place open, and an exit leading to it from a room that can be reached, from this one.",
+          "type": "string",
+          "minLength": 1
+        },
         "gives": {
           "description": "What it makes so.",
           "type": "object",

@@ -40,7 +40,7 @@ the genre and the tone in one picture.
   the tone.
 * **It shows the game as someone who hasn't played it should meet it:**
   what the premise reveals, and nothing the player is meant to discover.
-* How it is composed, kept in the art direction and made is the visuals
+* How it is composed, kept in the visual direction and made is the visuals
   skill's.
 
 ## In the Studio
