@@ -576,9 +576,9 @@ class SeveralProtagonistsTest(unittest.TestCase):
         chart = {"start": self.start(items=["key", {"id": "oil", "to": "bo"}]), "goal": "a",
                  "puzzles": [puzzle("a", needs={"items": ["key", "oil"]})]}
         found, mapped = self.analyse(chart)
-        self.assertEqual(found, {})   # they meet, and one hands the other what it lacks
+        self.assertEqual(found, {})   # they meet, so what each holds is theirs together: either hands it over
         held = {c["id"]: c["at_start"] for c in mapped["chapters"][0]["conditions"] if c["kind"] == "holds"}
-        self.assertEqual((held["ann:key"], held["bo:oil"]), ("always", "always"))
+        self.assertEqual(held, {"ann+bo:key": "always", "ann+bo:oil": "always"})
 
     def test_who_cant_meet_cant_hand_anything_over(self):
         chart = {"start": {**self.start(items=["key", {"id": "oil", "to": "bo"}]),
@@ -600,12 +600,25 @@ class SeveralProtagonistsTest(unittest.TestCase):
                                "once"})
 
     def test_what_a_puzzle_gives_goes_to_who_solves_it_or_to_whom_it_says(self):
-        chart = {"start": self.start(), "goal": "b", "puzzles": [
-            {**puzzle("a", gives={"items": ["key"]}), "solved_by": {"verb": "push", "by": "bo",
-                                                                     "on": {"room": "pier", "spot": "rope"}}},
+        apart = {"player": "ann", "gives": {"places": ["jetty", "sea"], "characters": [
+            {"id": "ann", "room": "pier", "point": "end"}, {"id": "bo", "room": "boat", "point": "bow"}]}}
+        chart = {"start": apart, "goal": "b", "puzzles": [
+            {**puzzle("a", gives={"items": ["key", {"id": "oil", "to": "bo"}]}),
+             "solved_by": {"verb": "push", "by": "ann", "on": {"room": "pier", "spot": "rope"}}},
             puzzle("b", needs={"items": ["key"]})]}
         mapped = self.analyse(chart)[1]["chapters"][0]
-        self.assertIn("bo:key", {c["id"] for c in mapped["conditions"] if c["kind"] == "holds"})
+        held = {c["id"]: c["at_end"] for c in mapped["conditions"] if c["kind"] == "holds"}
+        self.assertEqual(held, {"ann:key": "always", "bo:oil": "always"})
+
+    def test_what_they_held_together_is_shared_out_when_they_part(self):
+        together = {"player": "ann", "gives": {"places": ["jetty", "sea"], "items": ["key"], "characters": [
+            {"id": "ann", "room": "pier", "point": "end"}, {"id": "bo", "room": "pier", "point": "end"}]}}
+        chart = {"start": together, "goal": "part", "puzzles": [
+            puzzle("part", gives={"characters": [{"id": "bo", "room": "boat", "point": "bow"}]})]}
+        mapped = self.analyse(chart)[1]["chapters"][0]
+        held = {c["id"]: (c["at_start"], c["at_end"]) for c in mapped["conditions"] if c["kind"] == "holds"}
+        self.assertEqual(held, {"ann+bo:key": ("always", "never"), "ann:key": ("never", "some"),
+                                "bo:key": ("never", "some")})
 
     def test_whom_the_start_gives_to_is_said(self):
         chart = {"start": {"gives": {"items": ["key"]}}}

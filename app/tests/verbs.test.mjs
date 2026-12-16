@@ -129,5 +129,8 @@ describe("several protagonists", () => {
     assert.equal(how.querySelector("p").textContent, "Use Oil can with Clock, in Workbench (by Old Osk)");
     const labels = texts(show(several(), "state").root, ".timeline-label a");
     assert.ok(labels.includes("Rope (Old Osk)"));
+    const together = several();
+    together.puzzles.chapters[0].conditions.push(condition("holds", "osk+wren:spring", { at_end: "always" }));
+    assert.ok(texts(show(together, "state").root, ".timeline-label a").includes("Mainspring (Old Osk or Wren)"));
   });
 });

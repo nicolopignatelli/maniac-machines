@@ -1239,9 +1239,10 @@ function conditions(changes) {
 // The name of one of the project's things, by its kind and id, or its id if it has none.
 function nameOf(files, kind, id) {
   if (kind === "verbs") return verbsOf(files).find((v) => v.id === id)?.name ?? id;
-  if (kind === "holds" || kind === "has") {   // PROTAGONIST:ITEM, PROTAGONIST:VERB
+  if (kind === "holds" || kind === "has") {   // PROTAGONIST:ITEM, PROTAGONIST:VERB; held by any of those who can meet, ANN+BO
     const [who, what] = id.split(":");
-    return `${nameOf(files, kind === "holds" ? "items" : "verbs", what)} (${nameOf(files, "characters", who)})`;
+    const whom = who.split("+").map((c) => nameOf(files, "characters", c)).join(" or ");
+    return `${nameOf(files, kind === "holds" ? "items" : "verbs", what)} (${whom})`;
   }
   if (kind === "positions") {   // CHARACTER@ROOM/POINT
     const [character, at] = id.split("@");
