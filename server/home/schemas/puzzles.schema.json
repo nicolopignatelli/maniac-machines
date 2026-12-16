@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "puzzles.schema.json",
   "title": "Puzzles",
-  "description": "A chapter's puzzles, its chart: its file is puzzles/CHAPTER.json in the project, CHAPTER being the id of one of the chapters (chapters.json). Each puzzle needs things to be so (items held, places open, characters there, facts true: facts/ID.json, verbs the player has: verbs.json, items lying at spots of the rooms), makes some so and makes some no longer so; a puzzle comes after those that make so what it needs. Where a chapter's start says which room it begins in, a place a puzzle needs must also be reachable, through the rooms' exits (room.schema.json). What is so when the game begins is the verbs the player has from the start (verbs.json), the items lying at spots from the start (room.schema.json) and what the first chapter's start makes so: nothing else is so that nothing made so. Text is Markdown.",
+  "description": "A chapter's puzzles, its chart: its file is puzzles/CHAPTER.json in the project, CHAPTER being the id of one of the chapters (chapters.json). Each puzzle needs things to be so, and so does each event the game makes happen by itself, (items held, places open, characters there, facts true: facts/ID.json, verbs the player has: verbs.json, items lying at spots of the rooms), makes some so and makes some no longer so; a puzzle comes after those that make so what it needs. Where a chapter's start says which room it begins in, a place a puzzle needs must also be reachable, through the rooms' exits (room.schema.json). What is so when the game begins is the verbs the player has from the start (verbs.json), the items lying at spots from the start (room.schema.json) and what the first chapter's start makes so: nothing else is so that nothing made so. Text is Markdown.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -651,6 +651,350 @@
           "outcome": {
             "description": "What solving it changes in the story: what happens, what the protagonists learn.",
             "type": "string"
+          }
+        }
+      }
+    },
+    "events": {
+      "description": "What the game makes happen by itself in the chapter, not the player: once what an event needs is so, it happens (at once, or after a while), whatever the player is doing; it changes what is so as a puzzle does. Things that change over time (something wearing off, someone arriving, a window that closes) are events.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "description": "Names the event in the Studio, one of the chapter's puzzles' and events' only: lowercase letters a-z, digits and single hyphens between them.",
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "name": {
+            "description": "What happens, in a few words.",
+            "type": "string",
+            "minLength": 1
+          },
+          "description": {
+            "description": "What happens, as the player sees it, and why.",
+            "type": "string"
+          },
+          "needs": {
+            "description": "What must be so for it to happen.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. With several protagonists, each holds their own (countable items are held in common): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to).",
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      },
+                      "minProperties": 2
+                    }
+                  ]
+                },
+                "uniqueItems": true
+              },
+              "places": {
+                "description": "Places, by their ids (places/ID.json): open to the protagonists, who can go there.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "characters": {
+                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point (in place of wherever they were), and needed so, there at that point.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "room",
+                        "point"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "room": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "point": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "facts": {
+                "description": "Facts, by their ids (facts/ID.json): true.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "verbs": {
+                "description": "Verbs, by their ids (verbs.json): the player's to use.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "lying": {
+                "description": "Items lying at spots of the rooms' layouts, each as ROOM/SPOT: a spot whose item it is (room.schema.json). The player can pick up what lies at a spot of a room they can reach, unless a puzzle is solved at that spot: then that puzzle is how.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^/]+/[^/]+$"
+                }
+              }
+            }
+          },
+          "gives": {
+            "description": "What its happening makes so; items it gives, with several protagonists, go to the one the player plays as the chapter begins, unless it says to whom.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. With several protagonists, each holds their own (countable items are held in common): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to).",
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "to": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "minProperties": 2
+                    }
+                  ]
+                },
+                "uniqueItems": true
+              },
+              "places": {
+                "description": "Places, by their ids (places/ID.json): open to the protagonists, who can go there.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "characters": {
+                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point (in place of wherever they were), and needed so, there at that point.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "room",
+                        "point"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "room": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "point": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              "facts": {
+                "description": "Facts, by their ids (facts/ID.json): true.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "verbs": {
+                "description": "Verbs, by their ids (verbs.json): the player's to use.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "lying": {
+                "description": "Items lying at spots of the rooms' layouts, each as ROOM/SPOT: a spot whose item it is (room.schema.json). The player can pick up what lies at a spot of a room they can reach, unless a puzzle is solved at that spot: then that puzzle is how.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^/]+/[^/]+$"
+                }
+              }
+            }
+          },
+          "takes": {
+            "description": "What its happening makes no longer so.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "items": {
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. With several protagonists, each holds their own (countable items are held in common): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to).",
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      },
+                      "minProperties": 2
+                    }
+                  ]
+                },
+                "uniqueItems": true
+              },
+              "places": {
+                "description": "Places, by their ids (places/ID.json): open to the protagonists, who can go there.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "characters": {
+                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "facts": {
+                "description": "Facts, by their ids (facts/ID.json): true.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "verbs": {
+                "description": "Verbs, by their ids (verbs.json): the player's to use.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "lying": {
+                "description": "Items lying at spots of the rooms' layouts, each as ROOM/SPOT: a spot whose item it is (room.schema.json). The player can pick up what lies at a spot of a room they can reach, unless a puzzle is solved at that spot: then that puzzle is how.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^/]+/[^/]+$"
+                }
+              }
+            }
+          },
+          "delay": {
+            "description": "How long after what it needs is so it happens, in seconds of play; without it, at once. The player can act in the meantime, before it or not.",
+            "type": "number",
+            "minimum": 0
+          },
+          "repeat": {
+            "description": "Whether it happens again each time what it needs is so again: a cycle, a schedule, a window that comes back.",
+            "type": "boolean"
           }
         }
       }

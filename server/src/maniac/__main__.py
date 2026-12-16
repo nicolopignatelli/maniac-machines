@@ -156,14 +156,17 @@ order they can be solved, and prints their map as JSON:
 
 in the chapters' order. "played" says whether the chapter was played: the
 chapters after one with a problem (see maniac check) aren't. "room" is the
-room the chapter begins in, if its start names one. Each of its puzzles is
+room the chapter begins in, if its start names one. Each of its puzzles, and
+of its events, is
 
-  {"id", "after", "start", "goal", "solved"}
+  {"id", "after", "start", "goal", "event", "solved"}
 
-the puzzles it comes after (those that give something it needs), whether it
-needs something the chapter's start gives, whether it is the chapter's goal,
-and whether it is solved on every way through the chapter to its goal
-("always"), on some ("some") or on none ("never"); null if not played. Each
+the puzzles (and events) it comes after (those that give something it
+needs), whether it needs something the chapter's start gives, whether it is
+the chapter's goal, whether it is an event the game makes happen by itself
+rather than a puzzle, and whether it is solved (or happens) on every way
+through the chapter to its goal ("always"), on some ("some") or on none
+("never"); null if not played. Each
 condition is something the chapter refers to or begins with, an item held, a
 place open, a character there, a fact true, a verb the player has (a
 puzzle needs the verb it is solved with, whether it says so or not) or an

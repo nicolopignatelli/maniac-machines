@@ -5,7 +5,7 @@
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { all, fixture, hrefOf, hrefs, show, texts } from "./support/fixture.mjs";
+import { all, changes, fixture, hrefOf, hrefs, show, texts } from "./support/fixture.mjs";
 
 const href = hrefs("tide-clock");
 const NODE = { width: 240, height: 88, column: 264, row: 128 };   // as domains.js draws them
@@ -224,5 +224,42 @@ describe("a puzzle's screen", () => {
     const { root } = show(fixture(), "puzzles", "workshop", "open-case");
     const fact = all(root, "a.tag.facts")[0];
     assert.equal(fact.title, "Osk believes Wren can mend the clock.");
+  });
+});
+
+describe("an event", () => {
+  const withEvent = () => {
+    const project = fixture();
+    project.files["puzzles/harbour.json"].data.events = [{ id: "tide", name: "The tide comes in", delay: 30, repeat: true,
+      description: "The water rises over the pier.", needs: { facts: ["winch-fixed"] }, gives: { facts: ["ferry-ready"] } }];
+    project.puzzles.chapters[1].puzzles.push({ id: "tide", after: ["fix-winch"], start: false, goal: false, event: true,
+      solved: "some" });
+    return project;
+  };
+
+  test("stands in its chapter's chart, saying it happens by itself, under what gives what it needs", () => {
+    const chart = show(withEvent(), "puzzles", "harbour").root.querySelector(".chart");
+    const node = all(chart, ".node").find((n) => n.querySelector("strong")?.textContent === "The tide comes in");
+    assert.ok(node.classList.contains("event"));
+    assert.ok(texts(node, "small").includes("Happens by itself"));
+    assert.equal(hrefOf(node), href("puzzles", "harbour", "tide"));
+  });
+
+  test("has a screen: that the game makes it happen, when, how often, and what it changes", () => {
+    const { root, crumbs } = show(withEvent(), "puzzles", "harbour", "tide");
+    assert.equal(root.querySelector(".screen-head .overline").textContent, "Event");
+    assert.deepEqual(crumbs.at(-1), ["The tide comes in"]);
+    const fields = new Map(all(root, ".field").map((f) => [f.querySelector("h4").textContent, f.querySelector("p, .tags")?.textContent]));
+    assert.equal(fields.get("When"), "30 seconds of play after what it needs is so");
+    assert.equal(fields.get("How often"), "Again each time what it needs is so again");
+    assert.equal(fields.get("Gives"), "The ferry is ready");
+    assert.ok(texts(root, "p").includes("It happens on some ways through the chapter, not all."));
+  });
+
+  test("is in the feed of its chapter's changes", () => {
+    const before = fixture().files["puzzles/harbour.json"].data;
+    const after = withEvent().files["puzzles/harbour.json"].data;
+    assert.deepEqual(changes(fixture(), "puzzles", "puzzles/harbour.json", before, after),
+      [{ section: "Puzzles · 2. Low Tide", subject: "The tide comes in", detail: "added", href: href("puzzles", "harbour", "tide") }]);
   });
 });

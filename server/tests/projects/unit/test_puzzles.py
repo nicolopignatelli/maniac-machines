@@ -130,9 +130,9 @@ class MapTest(unittest.TestCase):
         mapped = analyse({"one": self.CHART})[1]["chapters"][0]
         self.assertEqual((mapped["chapter"], mapped["played"]), ("one", True))
         self.assertEqual(mapped["puzzles"], [
-            {"id": "a", "after": [], "start": True, "goal": False, "solved": "always"},
-            {"id": "b", "after": [], "start": True, "goal": False, "solved": "some"},
-            {"id": "c", "after": ["a"], "start": False, "goal": True, "solved": "always"}])
+            {"id": "a", "after": [], "start": True, "goal": False, "event": False, "solved": "always"},
+            {"id": "b", "after": [], "start": True, "goal": False, "event": False, "solved": "some"},
+            {"id": "c", "after": ["a"], "start": False, "goal": True, "event": False, "solved": "always"}])
 
     def test_each_condition_when_it_is_so_and_what_makes_it_so_needs_it_and_takes_it(self):
         conditions = {(c["kind"], c["id"]): c for c in analyse({"one": self.CHART})[1]["chapters"][0]["conditions"]}
@@ -158,7 +158,7 @@ class MapTest(unittest.TestCase):
         chapters = analyse({"one": broken, "two": later})[1]["chapters"]
         self.assertEqual([c["played"] for c in chapters], [False, False])
         self.assertEqual(chapters[1]["puzzles"], [{"id": "d", "after": [], "start": False, "goal": True,
-                                                   "solved": None}])
+                                                   "event": False, "solved": None}])
         self.assertIsNone(chapters[1]["conditions"][0]["at_start"])
 
 
@@ -618,3 +618,39 @@ class SeveralProtagonistsTest(unittest.TestCase):
         self.assertEqual(self.analyse(chart)[0],
                          {"c": "puzzles/c.json: puzzle 'a' gives an item to 'zed', who isn't one of the protagonists "
                                "the player plays (characters/ID.json, role protagonist, with others)"})
+
+
+class EventsTest(unittest.TestCase):
+    """What the game makes happen by itself, once what it needs is so: played in every order with the player's moves."""
+
+    def test_an_event_happens_once_what_it_needs_is_so(self):
+        chart = {"goal": "b", "puzzles": [puzzle("a", gives={"facts": ["read"]}), puzzle("b", needs={"facts": ["f1"]})],
+                 "events": [{"id": "dawn", "name": "Dawn", "needs": {"facts": ["read"]}, "gives": {"facts": ["f1"]}}]}
+        found, mapped = analyse({"c": chart})
+        self.assertEqual(found, {})
+        steps = {p["id"]: (p["after"], p["event"], p["solved"]) for p in mapped["chapters"][0]["puzzles"]}
+        self.assertEqual(steps, {"a": ([], False, "always"), "b": (["dawn"], False, "always"),
+                                 "dawn": (["a"], True, "always")})
+
+    def test_something_that_wears_off_can_leave_the_goal_out_of_reach(self):
+        chart = {"start": {"gives": {"facts": ["f1"]}}, "goal": "b",
+                 "puzzles": [puzzle("a", gives={"facts": ["read"]}), puzzle("b", needs={"facts": ["f1", "read"]})],
+                 "events": [{"id": "wear-off", "name": "It wears off", "needs": {"facts": ["f1"]},
+                             "takes": {"facts": ["f1"]}, "delay": 30}]}
+        self.assertEqual(check({"c": chart}),
+                         {"c": "puzzles/c.json: 'wear-off' happening leaves its goal out of reach"})
+        chart["events"].append({"id": "renew", "name": "It comes back", "needs": {"facts": ["read"]},
+                                "gives": {"facts": ["f1"]}, "repeat": True})
+        chart["events"][0]["repeat"] = True
+        self.assertEqual(check({"c": chart}), {})
+
+    def test_an_event_is_named_apart_from_the_puzzles(self):
+        chart = {"puzzles": [puzzle("a")], "events": [{"id": "a", "name": "A"}]}
+        self.assertEqual(check({"c": chart}),
+                         {"c": "puzzles/c.json: the event 'a' is called as a puzzle or another event is"})
+        chart = {"goal": "e", "events": [{"id": "e", "name": "E"}]}
+        self.assertEqual(check({"c": chart}), {"c": "puzzles/c.json: its goal is 'e', which isn't one of its puzzles"})
+        chart = {"events": [{"id": "e", "name": "E", "gives": {"items": ["nope"]}}]}
+        self.assertEqual(check({"c": chart}),
+                         {"c": "puzzles/c.json: event 'e' gives the item 'nope', which isn't one of the items "
+                               "(items/nope.json)"})

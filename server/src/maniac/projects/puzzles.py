@@ -332,8 +332,13 @@ def references(chapter: str, chart: dict, chapters: list[str] | None, things: di
         if puzzle["id"] in seen:
             return f"{where}: two puzzles are called {puzzle['id']!r}"
         seen.add(puzzle["id"])
+    solvable = set(seen)
+    for event in chart.get("events", []):
+        if event["id"] in seen:
+            return f"{where}: the event {event['id']!r} is called as a puzzle or another event is"
+        seen.add(event["id"])
     goal = chart.get("goal")
-    if goal is not None and goal not in seen:
+    if goal is not None and goal not in solvable:
         return f"{where}: its goal is {goal!r}, which isn't one of its puzzles"
     room = chart.get("start", {}).get("room")
     if room is not None and room not in things.get("rooms", set()):
@@ -348,10 +353,11 @@ def references(chapter: str, chart: dict, chapters: list[str] | None, things: di
                                                for kind in ("items", "verbs")):
         return (f"{where}: its start gives or takes items or verbs, but the game has several protagonists: say "
                 f"whom the player plays as the chapter begins (player)")
-    for puzzle in [start] + list(chart.get("puzzles", [])):
+    for puzzle in [start] + list(chart.get("puzzles", [])) + list(chart.get("events", [])):
         for to in recipients(puzzle.get("gives")).values():
             if to not in protagonists:
-                who = "its start" if puzzle is start else f"puzzle {puzzle['id']!r}"
+                who = ("its start" if puzzle is start else f"event {puzzle['id']!r}" if "solved_by" not in puzzle
+                       and puzzle in chart.get("events", []) else f"puzzle {puzzle['id']!r}")
                 return (f"{where}: {who} gives an item to {to!r}, who isn't one of the protagonists the player "
                         f"plays (characters/ID.json, role protagonist, with others)")
         by = puzzle.get("solved_by", {}).get("by")
@@ -360,6 +366,7 @@ def references(chapter: str, chart: dict, chapters: list[str] | None, things: di
                     f"player plays (characters/ID.json, role protagonist, with others)")
     sources = [("its start", chart.get("start", {}), ("gives", "takes"))]
     sources += [(f"puzzle {p['id']!r}", p, CHANGES) for p in chart.get("puzzles", [])]
+    sources += [(f"event {e['id']!r}", e, CHANGES) for e in chart.get("events", [])]
     for who, what, changes in sources:
         for change in changes:
             ids = [e["id"] if isinstance(e, dict) else e for e in (what.get(change) or {}).get("items", [])]
@@ -516,9 +523,14 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
     rooms = {p["id"]: p["solved_by"]["on"]["room"] for p in chart.get("puzzles", [])
              if p.get("solved_by", {}).get("on", {}).get("room") in geography.rooms}
     order = [p["id"] for p in chart.get("puzzles", [])]
+    # What the game makes happen by itself: once what an event needs is so, it may happen at any moment, so every
+    # order of it and the player's moves is played; what it gives goes to the protagonist the player plays.
+    events = {e["id"]: (amounts(e.get("needs")), own(amounts(e.get("gives")), player, caps, recipients(e.get("gives"))),
+                        own(amounts(e.get("takes")), player, caps)) for e in chart.get("events", [])}
+    recurring = {e["id"] for e in chart.get("events", []) if e.get("repeat")}
     goal = chart.get("goal")
     begins = {settle(changed(entry, gives, takes, caps)) for entry in entries}
-    result = {"problem": None, "begins": begins, "ends": None, "solved": {id: "never" for id in order},
+    result = {"problem": None, "begins": begins, "ends": None, "solved": {id: "never" for id in order + list(events)},
               "states": begins}
     room = start.get("room")
     if room is not None and room in geography.rooms:
@@ -534,7 +546,7 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
             geography.reachable(here, state, p) for kind, p in needs if kind == "places")) and (
             id not in rooms or rooms[id] in geography.reach(here, state)) and meets(id, state, who)
 
-    if not order:   # a chapter without puzzles goes on as it begins
+    if not order and not events:   # a chapter without puzzles goes on as it begins
         result["ends"] = begins
         return result
 
@@ -560,6 +572,10 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
                 if solvable(id, state, who):
                     after = settle(changed(state, own(adds, who, caps, given_to[id]), own(removes, who, caps), caps))
                     moves.append((("solving", id), (after, solved | {id})))
+        for id, (needs, adds, removes) in events.items():
+            if (id in solved and id not in recurring) or not holds(state, needs, caps):
+                continue
+            moves.append((("happening", id), (settle(changed(state, adds, removes, caps)), solved | {id})))
         players = list(several) or [None]
         reached = {who: geography.reach(room_of(who, state), state) for who in players}
         for kind, at in sorted(state):
@@ -587,14 +603,14 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
                 if len(came) >= LIMIT:
                     result["problem"] = (f"{where}: its puzzles can be solved in too many orders to check them all "
                                          f"(more than {LIMIT} situations)")
-                    result["solved"] = {id: None for id in order}
+                    result["solved"] = {id: None for id in result["solved"]}
                     return result
                 came[after] = (situation, step)
                 queue.append(after)
 
     result["states"] = {state for state, _ in came}
     reached = set().union(*(solved for _, solved in came))
-    for id in order:
+    for id in result["solved"]:
         if id in reached:
             everywhere = ending and all(id in solved for _, solved in ending)
             result["solved"][id] = "always" if everywhere else "some"
@@ -650,7 +666,7 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
         said, last = [], None
         for verb, what in reversed(steps):   # "solving 'a', 'b', then taking the item 'key'"
             said.append(repr(what) if verb == last == "solving" else f"{verb} {what!r}" if verb == "solving"
-                        else f"{verb} the item {what!r}")
+                        else f"{what!r} happening" if verb == "happening" else f"{verb} the item {what!r}")
             last = verb
         result["problem"] = (f"{where}: {', then '.join(said)} leaves its goal out of reach" if steps else
                              f"{where}: from one of the ways the chapters before it can end, its goal is out of reach")
@@ -695,16 +711,18 @@ def chart_map(chapter: str, chart: dict, played: dict | None, geography: Geograp
     and how it was played (None if it wasn't)."""
     start = chart.get("start", {})
     start_gives = conditions(start.get("gives"))
+    steps = list(chart.get("puzzles", [])) + list(chart.get("events", []))
+    happenings = {e["id"] for e in chart.get("events", [])}
     givers: dict[Condition, list[str]] = {}
-    for puzzle in chart.get("puzzles", []):
+    for puzzle in steps:
         for condition in conditions(puzzle.get("gives")):
             givers.setdefault(condition, []).append(puzzle["id"])
     puzzles = []
-    for puzzle in chart.get("puzzles", []):
+    for puzzle in steps:
         needs = needs_of(puzzle)
         after = sorted({g for c in needs for g in givers.get(c, []) if g != puzzle["id"]})
         puzzles.append({"id": puzzle["id"], "after": after, "start": bool(set(needs) & start_gives),
-                        "goal": puzzle["id"] == chart.get("goal"),
+                        "goal": puzzle["id"] == chart.get("goal"), "event": puzzle["id"] in happenings,
                         "solved": played["solved"].get(puzzle["id"]) if played else None})
     referred: dict[Condition, dict] = {}
 
@@ -717,7 +735,7 @@ def chart_map(chapter: str, chart: dict, played: dict | None, geography: Geograp
         entry(condition)["start_gives"] = True
     for condition in conditions(start.get("takes")):
         entry(condition)["start_takes"] = True
-    for puzzle in chart.get("puzzles", []):
+    for puzzle in steps:
         for change, said in (("gives", "made_so_by"), ("needs", "needed_by"), ("takes", "taken_by")):
             for condition in (needs_of(puzzle) if change == "needs" else conditions(puzzle.get(change))):
                 entry(condition)[said].append(puzzle["id"])

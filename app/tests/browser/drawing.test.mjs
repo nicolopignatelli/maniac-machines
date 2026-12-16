@@ -56,6 +56,24 @@ describe("the game's verbs", () => {
   });
 });
 
+describe("a chapter's chart", () => {
+  test("draws an event dotted, apart from the puzzles", async () => {
+    const page = await chrome.open(`${PROJECT}/puzzles/harbour`, { ready: ".chart .node" });
+    const look = await page.evaluate(`(() => {
+      const chart = document.querySelector(".chart");
+      const event = document.createElement("a");
+      event.className = "node event";
+      chart.append(event);
+      const style = (e) => { const s = getComputedStyle(e); return { border: s.borderTopStyle, fill: s.backgroundColor }; };
+      return { event: style(event), puzzle: style(chart.querySelector(".node:not(.start):not(.event)")) };
+    })()`);
+    assert.equal(look.event.border, "dotted");
+    assert.notEqual(look.event.border, look.puzzle.border);
+    assert.notEqual(look.event.fill, look.puzzle.fill);
+    await page.close();
+  });
+});
+
 describe("the kinds of what is so", () => {
   test("an item lying around is drawn in the items' colour, outlined", async () => {
     const page = await chrome.open(`${PROJECT}/puzzles/workshop/find-key`, { ready: ".tag" });

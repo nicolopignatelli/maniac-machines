@@ -89,7 +89,7 @@ class PuzzlesCommandTest(unittest.TestCase):
         code, reply = self.puzzles("--project", "night-shift", cwd=self.home)
         self.assertEqual(code, 0)
         self.assertEqual(reply["chapters"][0]["puzzles"],
-                         [{"id": "a", "after": [], "start": True, "goal": True, "solved": "always"}])
+                         [{"id": "a", "after": [], "start": True, "goal": True, "event": False, "solved": "always"}])
 
     def test_outside_a_project_is_an_error(self):
         code, reply = self.puzzles(cwd=self.home)

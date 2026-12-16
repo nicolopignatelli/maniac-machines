@@ -787,7 +787,7 @@ function placedIn(files, roomId) {
   const charts = chartsOf(files);
   for (const chapterId of inChapterOrder(files)) {
     const chart_ = charts.get(chapterId);
-    const sources = [[null, chart_.start?.gives], ...(chart_.puzzles ?? []).map((p) => [p, p.gives])];
+    const sources = [[null, chart_.start?.gives], ...stepsOf(chart_).map((p) => [p, p.gives])];
     for (const [puzzle, gives] of sources)
       for (const entry of gives?.characters ?? [])
         if (entry?.room === roomId) out.push({ character: entry.id, point: entry.point, chapterId, puzzle });
@@ -1202,6 +1202,11 @@ function chapterName({ chapter, number }) {
   return `${number}. ${chapter.title ?? chapter.id}`;
 }
 
+// A chart's puzzles, then the events the game makes happen by itself (each marked event): its steps.
+function stepsOf(chart_) {
+  return [...(chart_?.puzzles ?? []), ...(chart_?.events ?? []).map((e) => ({ ...e, event: true }))];
+}
+
 // Each chapter's puzzles, its chart (puzzles/CHAPTER.json), by the chapter's id.
 function chartsOf(files) {
   return new Map(ofPart(files, "puzzles").map(([path, file]) => [path.replace(/^puzzles\//, "").replace(/\.json$/, ""),
@@ -1362,7 +1367,7 @@ function incoming(map, chapterId, files) {
   const mine = map.chapters[at];
   if (!mine) return [];
   const chapters = chaptersById(files);
-  const names = (c) => chartsOf(files).get(c.chapter)?.puzzles ?? [];
+  const names = (c) => stepsOf(chartsOf(files).get(c.chapter));
   return mine.conditions.filter((c) => c.needed_by.length && !c.start_gives && !c.made_so_by.length)
     .map((c) => {
       for (let i = at - 1; i >= 0; i--) {
@@ -1417,7 +1422,7 @@ const NODE = { width: 240, height: 88, column: 264, row: 128 };
 
 function chart(chapterId, chart_, mapped, files, href, map) {
   const after = arrows(mapped);
-  const puzzles = new Map((chart_.puzzles ?? []).map((p) => [p.id, p]));
+  const puzzles = new Map(stepsOf(chart_).map((p) => [p.id, p]));
   const solved = new Map((mapped?.puzzles ?? []).map((p) => [p.id, p.solved]));
   const rows = rowsOf(after);
   // A puzzle the map doesn't have yet (the chart changed, the map is on its way) stands in the first row.
@@ -1504,8 +1509,9 @@ function chart(chapterId, chart_, mapped, files, href, map) {
   for (const [id, puzzle] of puzzles) {
     const node = place(link(puzzleHref(href, chapterId, id)), id);
     const goal = id === chart_.goal;
-    node.className = `node${goal ? " goal" : ""}${["some", "never"].includes(solved.get(id)) ? " optional" : ""}`;
+    node.className = `node${goal ? " goal" : ""}${puzzle.event ? " event" : ""}${["some", "never"].includes(solved.get(id)) ? " optional" : ""}`;
     if (goal) node.append(element("small", "Completes the chapter"));
+    if (puzzle.event) node.append(element("small", "Happens by itself"));
     node.append(element("strong", puzzle.name), tags(puzzle.needs));
     box.append(node);
   }
@@ -1530,11 +1536,11 @@ function conditionTags(files, href, changes) {
 // A puzzle's screen: where it sits in its chapter's chart, what it is, and
 // what it needs, gives and takes.
 function puzzleScreen(chapterId, chart_, mapped, id, files, href) {
-  const puzzle = chart_.puzzles.find((p) => p.id === id);
+  const byId = new Map(stepsOf(chart_).map((p) => [p.id, p]));
+  const puzzle = byId.get(id);
   const chapter = chaptersById(files).get(chapterId);
   const path = `puzzles/${chapterId}.json`;
   const after = arrows(mapped);
-  const byId = new Map(chart_.puzzles.map((p) => [p.id, p]));
   const links = (list) => {
     const ul = element("ul", null, "links");
     for (const other of list) {
@@ -1552,6 +1558,7 @@ function puzzleScreen(chapterId, chart_, mapped, id, files, href) {
     field("Before", leads.length ? links(leads) : null,
       id === chart_.goal ? "It completes the chapter." : "Nothing in this chapter needs what it gives."));
   const solved = mapped?.puzzles.find((p) => p.id === id)?.solved;
+  if (puzzle.event) return eventScreen(chapterId, chart_, puzzle, mapped, where, files, href);
   const role = id === chart_.goal ? "It completes the chapter."
     : solved === "always" ? "It is solved on every way through the chapter."
       : solved === "some" ? "It is optional: solved on some ways through the chapter, not all." : null;
@@ -1573,6 +1580,28 @@ function puzzleScreen(chapterId, chart_, mapped, id, files, href) {
   };
 }
 
+// An event's screen: that the game makes it happen by itself, when and how
+// often, where it sits in its chapter's chart, and what it needs and changes.
+function eventScreen(chapterId, chart_, event, mapped, where, files, href) {
+  const chapter = chaptersById(files).get(chapterId);
+  const path = `puzzles/${chapterId}.json`;
+  const happens = mapped?.puzzles.find((p) => p.id === event.id)?.solved;
+  const when = event.delay ? `${event.delay} seconds of play after what it needs is so` : "As soon as what it needs is so";
+  const about = panel(null, null, element("p", "The game makes it happen by itself, whatever the player is doing."),
+    ...(happens === "some" ? [element("p", "It happens on some ways through the chapter, not all.")] : []), where,
+    ...pairs([field("When", element("p", when), ""), field("How often", element("p", event.repeat
+      ? "Again each time what it needs is so again" : "Once"), "")]),
+    field("What happens", text(event.description), "Not described yet."));
+  const changes = panel("What it needs and changes", null,
+    field("Needs", conditionTags(files, href, event.needs), "Nothing."),
+    field("Gives", conditionTags(files, href, event.gives), "Nothing."),
+    field("Takes", conditionTags(files, href, event.takes), "Nothing."));
+  return {
+    workspace: [screenHead("Event", event.name), ...[about, changes].map((e) => shows(path, e))],
+    crumbs: [[chapter ? chapterName(chapter) : chapterId, puzzleHref(href, chapterId)], [event.name]],
+  };
+}
+
 // A chapter's screen among the puzzles: what it sets out to do, and its chart.
 function chartScreen(chapterId, chart_, mapped, files, href, map) {
   const chapter = chaptersById(files).get(chapterId);
@@ -1588,7 +1617,7 @@ function chartScreen(chapterId, chart_, mapped, files, href, map) {
     field("Completed by", completed, "No puzzle completes it yet."));
   const head = screenHead(`Chapter ${chapter.number}`, chapter.chapter.title ?? chapter.chapter.id);
   const chapterLink = link(href("story", "chapters", chapterId), "Chapter →");
-  const charted = chart_ && ((chart_.puzzles ?? []).length || chart_.start)
+  const charted = chart_ && (stepsOf(chart_).length || chart_.start)
     ? chart(chapterId, chart_, mapped, files, href, map) : element("p", "No puzzles yet.", "none");
   return {
     workspace: [head, (chart_ ? shows(path, panel(null, null, aims)) : panel(null, null, aims)),
@@ -1771,7 +1800,7 @@ function wholeGamePuzzles(map, files, href) {
   const bands = [...chaptersById(files).values()].map((chapter) => {
     const id = chapter.chapter.id;
     const chart_ = charts.get(id);
-    const charted = chart_ && ((chart_.puzzles ?? []).length || chart_.start)
+    const charted = chart_ && (stepsOf(chart_).length || chart_.start)
       ? chart(id, chart_, mapOf(map, id), files, href, map) : element("p", "No puzzles yet.", "none");
     const band = panel(chapterName(chapter), link(puzzleHref(href, id), "This chapter →"), charted);
     return chart_ ? shows(`puzzles/${id}.json`, band) : band;
@@ -1785,7 +1814,7 @@ function wholeGamePuzzles(map, files, href) {
 function stateTip(map, column, c, files) {
   const chapters = chaptersById(files);
   const so = (how) => how === "always" || how === "some";
-  const names = chartsOf(files).get(column.chapter)?.puzzles ?? [];
+  const names = stepsOf(chartsOf(files).get(column.chapter));
   const named = (ids) => ids.map((p) => names.find((x) => x.id === p)?.name ?? p);
   const words = TIMELINE_WORDS[c.kind];
   const rows = [];
@@ -1835,7 +1864,7 @@ function chapterState(chapterId, map, files, href) {
   const column = map.chapters.find((c) => c.chapter === chapterId);
   if (!column) return [element("p", "This chapter isn't known to the puzzles yet.", "none")];
   const chapters = chaptersById(files);
-  const puzzles = new Map((chartsOf(files).get(chapterId)?.puzzles ?? []).map((p) => [p.id, p]));
+  const puzzles = new Map(stepsOf(chartsOf(files).get(chapterId)).map((p) => [p.id, p]));
   const rows = rowsOf(arrows(column));
   rows.delete(START);
   const steps = Math.max(0, ...rows.values());
@@ -1968,7 +1997,7 @@ const puzzles = {
     }
     const chart_ = chartsOf(files).get(scope);
     const mapped = mapOf(map, scope);
-    if (item && chart_?.puzzles?.some((p) => p.id === item)) {
+    if (item && stepsOf(chart_).some((p) => p.id === item)) {
       const shown = puzzleScreen(scope, chart_, mapped, item, files, href);
       return { ...shown, workspace: [top, ...shown.workspace] };
     }
@@ -1980,8 +2009,8 @@ const puzzles = {
     const chapterId = path.replace(/^puzzles\//, "").replace(/\.json$/, "");
     const chapter = chaptersById(files).get(chapterId);
     const where = { section: `Puzzles · ${chapter ? chapterName(chapter) : chapterId}` };
-    const old = new Map((before?.puzzles ?? []).map((p) => [p.id, p]));
-    const now = new Map((after?.puzzles ?? []).map((p) => [p.id, p]));
+    const old = new Map(stepsOf(before).map((p) => [p.id, p]));
+    const now = new Map(stepsOf(after).map((p) => [p.id, p]));
     const entries = [];
     for (const [id, puzzle] of now) {
       const at = puzzleHref(href, chapterId, id);
@@ -1989,7 +2018,8 @@ const puzzles = {
       else {
         const detail = changed(old.get(id), puzzle, { name: "name", needs: "needs", gives: "gives", takes: "takes",
           obstacle: "obstacle", solution: "solution", clues: "clues", motivation: "motivation", outcome: "outcome",
-          solved_by: "how it is solved", repeatable: "whether it can be solved again" });
+          solved_by: "how it is solved", repeatable: "whether it can be solved again", description: "description",
+          delay: "when it happens", repeat: "how often it happens" });
         if (detail) entries.push({ ...where, subject: puzzle.name, detail, href: at });
       }
     }
@@ -2238,7 +2268,7 @@ function inThePuzzles(files, kind, id, href) {
     const has = (changes) => (changes?.[kind] ?? []).some((entry) => (entry?.id ?? entry) === id);
     for (const change of ["gives", "takes"])
       if (has(chart_.start?.[change])) found[change].push(link(puzzleHref(href, chapterId), `The start of ${named}`));
-    for (const puzzle of chart_.puzzles ?? [])
+    for (const puzzle of stepsOf(chart_))
       for (const change of ["gives", "needs", "takes"])
         if (has(puzzle[change]) || (change === "needs" && kind === "verbs" && puzzle.solved_by?.verb === id)) found[change].push(link(puzzleHref(href, chapterId, puzzle.id), `${puzzle.name} (${named})`));
   }
