@@ -1,6 +1,6 @@
 ---
 name: items
-description: Use when working out or changing a Maniac Machines game's items with the director (the user): the things the protagonists find, take, carry, give and use, what each is for in the story and in the puzzles, how it is described, and its picture.
+description: Use when working out or changing a Maniac Machines game's items with the director (the user): the things the protagonists find, take, carry, give and use, what each is for in the story and in the puzzles, how items change, combine and come apart, where they lie, how they are described, and their pictures.
 ---
 
 # The game's items
@@ -10,9 +10,12 @@ What an item holds, and in which file, is in the Studio's
 
 What follows comes from adventure game designers, interactive fiction
 authors and critics on the things a player carries
-([references/items.md](references/items.md) has where each point comes
-from). The references are for you: pass the knowledge on in your own
-words, without citing the people or the games they come from.
+([references/items.md](references/items.md)), and from what classic
+adventures do with them in play
+([references/items-in-play.md](references/items-in-play.md)); each says
+where every point comes from. The references are for you: pass the
+knowledge on in your own words, without citing the people or the games
+they come from.
 
 An item here is a thing the protagonists can hold: find, take, carry,
 give, use. How the game shows it in play is not the item's.
@@ -75,12 +78,20 @@ chapter (the `puzzles` skill says how to read it). Look at it as a whole:
   that returns later, reward the player for keeping it. An item useful for
   everything is a problem: it solves puzzles it wasn't meant for.
 * **Combining.** Items can be put together into something new, as some
-  games make central and others avoid. What a combination does follows the
-  world's logic, a little beyond the obvious, never into a chain no player
-  could follow.
+  games make central and others avoid; one can be a tool that stays while
+  the other is used, several can make one, and one can come apart into
+  several. What a combination does follows the world's logic, a little
+  beyond the obvious, never into a chain no player could follow. Using one
+  item on another is a puzzle like any other, solved on the item the other
+  is used on; the player may pick either first, and both work.
+* **Several of a kind.** Some things come by number (coins, matches, a box
+  of something) and are spent one at a time, or a few at once; a source
+  can be taken from again and again, or give only a few. Held by number,
+  an item is counted: puzzles give, take and need as many as they say.
 * **Never lost for good.** An item the player needs can't be missed
   forever, nor used up in the wrong place: it stays to be found, or comes
-  back.
+  back. One taken from the protagonists by the story (stolen, confiscated,
+  lost) turns up again somewhere they can find it.
 * **Red herrings.** Things that solve nothing are where designers
   disagree most: some keep them for a world that feels real, some allow a
   few when they plainly belong where they are, some avoid them. A thing
@@ -88,7 +99,45 @@ chapter (the `puzzles` skill says how to read it). Look at it as a whole:
   the player's trust. Decide with the director, and keep to it.
 * **Several protagonists.** Where several protagonists carry items, giving
   items from one to another is part of the play, and each line of the
-  story has its share of items, with some passing between them.
+  story has its share of items, with some passing between them. Each holds
+  their own, and hands it over where the two can meet; what comes by number
+  is held in common.
+
+## Items that change
+
+An item can change while the protagonists hold it: by what is done to it,
+step by step, each step what the next one needs; by being used up, a
+little or all at once; or by itself, as time passes, until it is no use
+if not used in time (the `puzzles` skill says how the game makes things
+happen by itself).
+
+* **A new look, or a new name, is a new form.** When the change shows
+  (the player would call it something else, or it looks otherwise), the
+  changed thing is another form of the item: an item of its own, marked as
+  a form of the first, which a puzzle gives as it takes the one before. The
+  forms make a chain back to the first, and each is described and pictured
+  as what it has become.
+* **A change that doesn't show** (charged, loaded, wound) is a fact about
+  the item, of the kind state, which puzzles need, give and take.
+* **What it was stays readable.** Through every form, the player can tell
+  it is the same thing changed, and why it changed.
+
+## Where items are
+
+An item is held by the protagonists, or lies somewhere in the world: at a
+spot of a room's layout (the `rooms` skill), from the start, or once a
+chapter's start or a puzzle puts it there.
+
+* **Found where such a thing would be,** as above; the player picks up what
+  lies where they can reach it, unless getting it is a puzzle of its own,
+  solved at its spot.
+* **Set down, and taken back.** An item put somewhere keeps its place, and
+  can do its work there (prop something, cross something, show the way),
+  before the player takes it again. The same item can lie at spots of
+  several rooms, at different moments.
+* **Lost, and found elsewhere.** Where the story takes things from the
+  protagonists, they end up somewhere: a place the player can reach, to get
+  them back.
 
 ## Describing it
 
@@ -123,9 +172,15 @@ it in play.
 
 ## In the Studio
 
-* Each item is a file of the project's (see the schema). The puzzles name
-  the items they need, give and take by their ids, and facts can be about
-  an item (the `puzzles` skill).
+* Each item is a file of the project's (see the schema): it can say which
+  item it is a form of, and whether it is held by number. The puzzles name
+  the items they need, give and take by their ids, by number for those held
+  by number, and where items lie at spots of the rooms, by the room and the
+  spot; facts can be about an item (the `puzzles` skill). A spot of a
+  room's layout says the item that lies there, and whether from the start
+  (the `rooms` skill).
+* The check reports an item that is a form of one there isn't, or of
+  itself, and a number of an item not held by number.
 * Its picture is an asset of the project's: the assets skill says where
   it goes.
 * After changing them, check the project (see the Studio's guide).

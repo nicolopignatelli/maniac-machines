@@ -1,6 +1,6 @@
 ---
 name: puzzles
-description: Use when designing or changing a Maniac Machines game's puzzles with the director (the user): how each chapter is played from its start to its goal, what each puzzle needs and what it makes so or no longer so (items, places, characters, facts, verbs), where in the rooms each is solved, what makes a puzzle fair and satisfying, and how to read the map of a game's puzzles over its story.
+description: Use when designing or changing a Maniac Machines game's puzzles with the director (the user): how each chapter is played from its start to its goal, what each puzzle needs and what it makes so or no longer so (items held or lying around, places, characters and where they stand, facts, verbs), how the player solves each, what the game makes happen by itself, what makes a puzzle fair and satisfying, and how to read the map of a game's puzzles over its story.
 ---
 
 # The game's puzzles
@@ -11,15 +11,18 @@ What a chapter's puzzles hold, and in which file, is in the Studio's
 
 What follows comes from adventure game designers, interactive fiction
 authors, a game scholar and critics, on single puzzles and on a whole
-game's ([references/](references/) has where each point comes from:
-`good-puzzles.md` and `charting-and-composing.md`). The references are
-for you: pass the knowledge on in your own words, without citing the
-people or the games it comes from.
+game's, and from what classic adventures ask of their puzzles
+([references/](references/) has where each point comes from:
+`good-puzzles.md`, `charting-and-composing.md` and `mechanics.md`). The
+references are for you: pass the knowledge on in your own words, without
+citing the people or the games it comes from.
 
 The chapters tell the story (the `story` skill); a chapter's puzzles are
 how it is played, from the chapter's start to its goal. The items they
 turn on are the `items` skill's; the characters and places they involve,
-the `characters` and `places` skills'.
+the `characters` and `places` skills'; the rooms they happen in, the
+`rooms` skill's; the verbs they are solved with, the `verbs` skill's; and
+what is said in them, the `conversations` skill's.
 
 ## What a puzzle is
 
@@ -58,7 +61,9 @@ player up is padding.
   character, a place or a fact the project doesn't have yet: make it in the
   same change, with nothing but its name, and work it out with the
   director afterwards (the `items`, `characters` and `places` skills; facts
-  below).
+  below). A verb is different: which verbs the game has is the director's
+  decision, made for the whole game (the `verbs` skill), so a puzzle that
+  calls for a verb the game doesn't have is put to them.
 * **Where to begin is open.** Designers have started from the plot, from
   each character's want, from the world, from the places, from an image;
   and have started from the end of the whole game or from the end of each
@@ -198,6 +203,10 @@ meant, so that getting through brings no satisfaction:
 * **What only one can do** has a reason in who they are.
 * **Somewhere else to go:** with several protagonists, a player stuck with
   one can turn to another.
+* **Each their own.** Each protagonist carries their own things and stands
+  in their own place; they hand things to each other where they can meet,
+  and a verb can be one protagonist's alone (the `verbs` skill). A puzzle
+  can need one of them standing somewhere while another acts.
 
 ## Writing a puzzle down
 
@@ -217,21 +226,27 @@ Each puzzle in a chapter's chart has a name and an id, and:
   protagonists learn, how the people involved are changed.
 * **Needs, gives, takes:** what must be so for the player to solve it, what
   solving it makes so, and what it makes no longer so (below).
-* **Where:** once the room it happens in is laid out (the `rooms` skill),
-  where the player solves it: the spot they click, the verb the solution's
-  last step uses on it (one of the game's verbs, the `verbs` skill's) and,
-  when that verb takes an item, the item, one of those it needs. It is the solution, said as the player says it to
-  the game; when no spot of the room fits the solution, the room's layout
-  is missing one.
+* **How the player solves it:** the solution's last step, said as the
+  player says it to the game. Either a sentence: one of the game's verbs
+  (the `verbs` skill), done to a spot of a room's layout (once the room is
+  laid out, the `rooms` skill), to an item the player carries or to a
+  character, with an item for a verb that takes one, one of those the
+  puzzle needs. Or something the player says in a conversation: one of its
+  choices (the `conversations` skill). With several protagonists, it can
+  say which of them solves it, where only that one can. When no spot of
+  the room fits the solution, the room's layout is missing one.
+* **Again and again:** a puzzle the player can solve as often as they like,
+  as long as what it needs is so: a source to take from.
 
 ## What is so
 
-A chapter's puzzles are tied together by what is so: an item held, a
-place open, a character there, a fact true, a verb the player has. Each
-puzzle needs some of it, makes some of it so, and makes some no longer so;
-a puzzle comes after whatever makes so what it needs. Nothing is so that
-nothing made so: what is so when the game begins is the verbs the player
-has from the start and what the first chapter's start gives.
+A chapter's puzzles are tied together by what is so: an item held, an
+item lying somewhere, a place open, a character there, a fact true, a verb
+the player has. Each puzzle needs some of it, makes some of it so, and
+makes some no longer so; a puzzle comes after whatever makes so what it
+needs. Nothing is so that nothing made so: what is so when the game begins
+is the verbs the player has from the start, the items lying where the
+rooms have them from the start, and what the first chapter's start gives.
 
 * **The chapter's start** is what the story changes before any of its
   puzzles: for the first chapter, how the game begins; for the others, what
@@ -239,20 +254,40 @@ has from the start and what the first chapter's start gives.
   protagonists are in when the chapter begins: then a place a puzzle needs
   must not only be open, but reachable from there, through the rooms'
   exits into places that are open (the `rooms` skill), and so must the room
-  a puzzle is solved in.
+  a puzzle is solved in, and the room where whoever it is solved with
+  stands. With several protagonists, it says which of them the player plays
+  as the chapter begins: what it gives goes to them, unless it says to
+  whom.
 * **The goal** is the puzzle that completes the chapter: solving it ends
   the chapter, whatever else is unsolved, and the next chapter begins from
   how things stand.
-* **Items, places, characters** are what can be held, gone to and met.
-  What a puzzle happens in, who it involves and what it is solved with are
-  what it needs; what it hands over, opens or brings in, what it gives;
-  what it uses up, gives away, closes or sends off, what it takes.
+* **Items** are held, or lie somewhere. What a puzzle is solved with is
+  held; what it hands over, it gives, and what it uses up or gives away, it
+  takes. An item lying at a spot of a room is picked up by the player as
+  soon as they reach it, unless a puzzle is solved at that spot: then that
+  puzzle is how it is taken. A puzzle can put an item somewhere (set it
+  down, hide it, send it where lost things end up), and the same item can
+  lie in different rooms at different moments. A countable item is held by
+  number: puzzles give, take and need as many as they say. With several
+  protagonists, each holds their own, and countable items are held in
+  common (the `items` skill).
+* **Places** are open or not: what a puzzle happens in, it needs; what it
+  opens, it gives; what it closes, it takes.
+* **Characters** are there to meet or not, and where they stand: a start
+  or a puzzle brings a character in, at a point of a room or anywhere, and
+  moves them; a puzzle sends them off. Who a puzzle involves, it needs
+  there, and a puzzle solved on a character or with them in a conversation
+  needs them there, where the player can reach them.
 * **Verbs** are what the player can do (the `verbs` skill). The player
   has a verb from the start, unless it comes later: then a chapter's start
   or a puzzle gives it, and either can take any verb away. A puzzle needs
   the verb it is solved with without saying so; it needs another verb only
   where its solution uses that one too.
 * **Facts** are everything else that is so (below).
+* **The game's own doing.** Besides the player's puzzles and the chapters'
+  starts, only events change what is so: what the game makes happen by
+  itself (below). A conversation changes nothing by itself: a puzzle
+  solved by something said does.
 
 ## Facts
 
@@ -264,7 +299,8 @@ a sentence what is true once it is, and has a kind:
 * *mind*: what a character believes, has agreed to or feels, about that
   character;
 * *state*: how a place, or a thing that stays where it is, stands, about
-  that place or thing;
+  that place or thing; or how a character is (what they wear, what they
+  have become), about that character;
 * *event*: something that has happened.
 
 Knowledge and events, once so, stay so: nothing takes them.
@@ -277,16 +313,17 @@ Knowledge and events, once so, stay so: nothing takes them.
   puzzle waits on another. Ask what the first puzzle changes that the
   second depends on, and say that; if nothing, the second has no reason
   to wait, and shouldn't.
-* **Item, place, character or fact.** What can be held is an item, where
-  the protagonists can go is a place, and whether someone is there to meet
-  is a character's being there. A fact is everything else: what someone
-  knows, thinks, feels or has agreed to; how something that stays put
-  stands; what has happened.
+* **Item, place, character or fact.** What can be held, or lie
+  somewhere, is an item; where the protagonists can go is a place; whether
+  someone is there to meet, and where they stand, is a character's being
+  there. A fact is everything else: what someone knows, thinks, feels or
+  has agreed to; how something that stays put stands, or how someone is;
+  what has happened.
 * **Its sentence** says what holds from then on, plainly, so that anyone
   reading it knows whether it is so; its name labels it in a few words.
 * **Its kind, and what it is about.** A mind is about the character whose
-  mind it is; a state, about the place or thing that stands so; knowledge
-  and events may be about something, or not. What it is about is where the
+  mind it is; a state, about the place, thing or character that stands so;
+  knowledge and events may be about something, or not. What it is about is where the
   director finds it, beside that character, place or item.
 * **One truth each.** A fact that says two things can't be needed for one
   of them; split it when puzzles depend on its parts separately, and not
@@ -301,24 +338,49 @@ Knowledge and events, once so, stay so: nothing takes them.
   is what keeps the player from acting on what the protagonists couldn't
   know.
 
+## What happens by itself
+
+Some changes are the game's, not the player's: something wears off,
+someone arrives after a while, a chance opens and closes again, a
+character keeps to a routine, what the player did somewhere shows up
+somewhere else. An event says what it needs, and once that is so the game
+makes it happen, at once or after a while, once or each time it is so
+again, changing what is so as a puzzle does. The player can act before it
+happens or not: both are part of the play.
+
+* **Timing that leaves room to think.** A timed stretch follows the drama,
+  not a clock that ignores the player; a time limit with nothing to reason
+  from becomes trial and error. A chance the player can miss comes back,
+  or the player can see it coming.
+* **Nothing lost for good by being slow.** Something that wears off before
+  the player can use it, with nothing to renew it, leaves them unable to
+  finish; something that renews it (another of the same, a chance that
+  comes back) keeps the game whole.
+* **What has happened, if it matters later,** is a fact of the kind event,
+  given by the event that makes it happen.
+
 ## Checking it
 
 * **Check the project after each change** (see the Studio's guide). The
-  check plays every chapter in every order its puzzles can be solved in,
-  each from every way the chapter before can end: it reports a puzzle that
-  can never be solved, a goal out of reach, an order of play that leaves
-  the goal out of reach for good, named by the puzzles solved to get there,
-  a place open but cut off, where the chapter names the room it begins
-  in, and a puzzle whose room can't be reached while what it needs is so.
-  Fix the design, not the check: give what is missing, keep what is
-  taken until nothing still needs it, or give the rooms a way through.
+  check plays every chapter in every order its puzzles can be solved, its
+  items picked up and handed over and its events happen in, each from
+  every way the chapter before can end: it reports a puzzle that can never
+  be solved, a goal out of reach, an order of play that leaves the goal
+  out of reach for good, named by what was done and what happened to get
+  there, a place open but cut off, where the chapter names the room it
+  begins in, and a puzzle whose room, or whose character's, can't be
+  reached while what it needs is so. Fix the design, not the check: give
+  what is missing, keep what is taken until nothing still needs it, renew
+  what wears off, or give the rooms a way through.
 * **Read the map** (`./maniac puzzles --help` says what it holds) before
-  changing a chapter's puzzles and after. It says, for every puzzle,
-  whether it is solved on every way through its chapter or only on some;
-  for everything a chapter refers to, whether it is so when the chapter
-  starts and ends, and what makes it so, needs it and takes it; and for
-  every room, whether the player can reach it when the chapter starts and
-  ends. Look for:
+  changing a chapter's puzzles and after. It says, for every puzzle and
+  event, whether it is solved, or happens, on every way through its
+  chapter or only on some; for everything a chapter refers to, whether it
+  is so when the chapter starts and ends, and what makes it so, needs it
+  and takes it (where characters stand among it, and, with several
+  protagonists, who holds what and has which verb); and for every room,
+  whether the player can reach it when the chapter starts and ends. Look
+  for:
   * a puzzle meant to be essential that is solved on some ways only;
   * something needed in a later chapter that is so at the end of this one
     on some ways only;
@@ -328,12 +390,13 @@ Knowledge and events, once so, stay so: nothing takes them.
 
 ## In the Studio
 
-* Each chapter's puzzles are a file of the project's, named after the
-  chapter's id; each fact is a file of its own (see the schemas). Puzzles
-  name what they need, give and take by its id, and where they are solved
-  by the room's and the spot's.
+* Each chapter's puzzles, and its events, are a file of the project's,
+  named after the chapter's id; each fact is a file of its own (see the
+  schemas). Puzzles and events name what they need, give and take by its
+  id, a puzzle how it is solved by the ids of the verb, the room and spot,
+  the item or the character, or the conversation and its choice.
 * After changing them, check the project (see the Studio's guide).
 * The director sees, in the Studio's app and as they change, each
-  chapter's chart and the whole game's, what each chapter begins with,
-  changes and hands on, what the player has over the whole game, and
-  where the player can go.
+  chapter's chart and the whole game's (its events among its puzzles),
+  what each chapter begins with, changes and hands on, what the player has
+  over the whole game, and where the player can go.

@@ -1,6 +1,6 @@
 ---
 name: verbs
-description: Use when working out or changing a Maniac Machines game's verbs with the director (the user): what the player can do to what they see and carry, how many verbs the game has and what each means, which take an item, which the player gets later in the game or loses, and how the verbs shape its puzzles.
+description: Use when working out or changing a Maniac Machines game's verbs with the director (the user): what the player can do to what they see and carry, how many verbs the game has and what each means, which take an item, which the player gets later in the game or loses, which belong to some of the protagonists only, and how the verbs shape its puzzles.
 ---
 
 # The game's verbs
@@ -96,6 +96,15 @@ as what they carry does.
   acts from then on: the puzzles in that stretch are made for the verbs that
   remain.
 
+## Verbs of their own
+
+Where the player plays several protagonists, each can have verbs of their
+own: what one can do and another can't. The game is then solved by
+combining them, each taking on what only they can do, at some risk of
+confusing the player about who can do what. A verb that belongs to one has
+a reason in who they are (the `characters` skill); a verb that comes later
+comes to the one who gets it.
+
 ## Verbs and puzzles
 
 * **The solution makes sense of the verb.** Which verb solves a puzzle
@@ -130,8 +139,9 @@ as what they carry does.
 
 * **Check the project after each change** (see the Studio's guide). It
   reports a puzzle solved with a verb the game doesn't have, an item with a
-  verb that takes none, a verb that takes an item with none, and a puzzle
-  whose verb the player doesn't have yet when it could otherwise be solved.
+  verb that takes none, a verb that takes an item with none, a verb named
+  for a character who isn't one of the protagonists, and a puzzle whose verb
+  the player doesn't have yet when it could otherwise be solved.
 * **Look at the verbs over the whole game and chapter by chapter,** as the
   director sees them in the app: a verb no puzzle uses; a game, or a
   chapter, whose puzzles are nearly all solved with one verb; a verb that
@@ -140,8 +150,10 @@ as what they carry does.
 ## In the Studio
 
 * The game's verbs are one file of the project's, in the order the game
-  shows them (see the schema). Puzzles name the verb they are solved with,
-  and chapter starts and puzzles name the verbs they give and take, by id.
+  shows them (see the schema): a verb some of the protagonists have from
+  the start names them. Puzzles name the verb they are solved with, and
+  chapter starts and puzzles name the verbs they give and take, by id; with
+  several protagonists, a puzzle gives a verb to the one who solves it.
 * After changing them, check the project (see the Studio's guide).
 * The director sees, in the Studio's app and as they change, the game's
   verbs and how much each chapter's puzzles use them, each chapter's

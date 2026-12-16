@@ -185,10 +185,11 @@ there.
 ### Laying it out
 
 1. **Start from its spots:** the ways out, each on the side its exit
-   names; the fixtures its puzzles use; the items lying there. Each spot's
-   area is where the pointer finds it: where something is made of parts
-   with empty space between them, the parts are spots of their own, so
-   that the empty space does nothing.
+   names; the fixtures its puzzles use; the items lying there, from the
+   start or once put there (an item can lie at spots of several rooms, at
+   different moments). Each spot's area is where the pointer finds it:
+   where something is made of parts with empty space between them, the
+   parts are spots of their own, so that the empty space does nothing.
 2. **Rough it several ways** before settling: layouts that differ widely,
    judged against the puzzles worked on there and the purposes the room
    serves. Don't get attached to the first.
@@ -213,7 +214,8 @@ there.
    it, so the game moves them off it first; a shape's being closed can
    keep out only the player's character.
 8. **Named points:** where the player arrives through each way in, where
-   someone waits, where the game walks characters to.
+   characters stand (the chapters' starts and the puzzles place them there,
+   the `puzzles` skill), where the game walks characters to.
 9. **Look at it:** draw it after every change (see In the Studio below),
    and read the drawing for what is played, where the eye goes and how
    the player gets around.
@@ -274,14 +276,15 @@ the game's background.
 * Its layout is part of its file, every position a proportion of the
   room. The check reports what leaves a room broken: a floor in pieces or
   a shape that crosses itself, a point or a stand point off the floor, a
-  way out with no spot, an item lying in two rooms, more sets of layers
-  than the engine can hide characters behind. `./maniac layout ROOM`
+  way out with no spot, more sets of layers than the engine can hide
+  characters behind. `./maniac layout ROOM`
   draws the layout as a picture: look at it after every change, for
   positions written without seeing them go wrong.
-* Once a room is laid out, each puzzle solved in it names the spot it is
-  solved at (the `puzzles` skill): the check reports a spot there isn't, or
-  one that is scenery, and a room the player can't reach while the puzzle
-  can otherwise be solved.
+* Once a room is laid out, each puzzle solved at one of its spots names
+  it, puzzles put items at its spots, and chapters' starts and puzzles
+  place characters at its points (the `puzzles` skill): the check reports
+  a spot or a point there isn't, a spot that is scenery, and a room the
+  player can't reach while a puzzle can otherwise be solved there.
 * Its picture is an asset of the project's: the assets skill says where it
   goes.
 * After changing them, check the project (see the Studio's guide).

@@ -15,8 +15,10 @@ each point comes from). The references are for you: pass the knowledge on
 in your own words, without citing the people or the games it comes from.
 
 A character here is who they are, as the story has them. How they are
-played (what the player can do with them, the puzzles they take part in)
-is not the character's.
+played is not the character's: where they stand in the rooms and when,
+what the player can do with them and the puzzles they take part in are the
+puzzles' (the `puzzles` skill), and what they say to the player, the
+conversations' (the `conversations` skill).
 
 ## What a character is for
 
@@ -99,7 +101,8 @@ a character follows from their kind alone.
   they come from, what they do, how they take the world), so voices
   contrast as the characters do, not through habits stuck on. It changes
   as they change. They sound like themselves even when that costs a better
-  line, and never step out of character to say what the game means.
+  line, and never step out of character to say what the game means. Their
+  lines in the game's conversations are written in it.
 * **Their personality**: their traits, as others meet them; their values,
   what they hold to and what they won't do; their contradictions. Depth is
   the gap between what a character shows and what is beneath: one who is
@@ -127,7 +130,9 @@ a character follows from their kind alone.
   way, it reaches the player through what the character does and says,
   not as a told history.
 * **Their abilities**: what they are good at and what they are bad at, as
-  the story has it. Their weaknesses are where the story can press.
+  the story has it. Their weaknesses are where the story can press. Where
+  the player plays several protagonists, what only one of them can do can
+  be a verb of theirs alone (the `verbs` skill).
 
 ## How they stand with one another
 
@@ -149,8 +154,9 @@ they began as a failure, others count a steady character among the arcs.
 An arc is earned through the story; a change put in at the end because it
 is wanted rings false. Along the way, what the protagonists change in a
 character through play, what that character comes to believe, agree to or
-feel, is a fact about them, of the kind mind (the `puzzles` skill). The chapters that advance an arc are the story's
-(the `story` skill).
+feel, is a fact about them, of the kind mind; what they wear, or what they
+have become, is one of the kind state (the `puzzles` skill). The chapters
+that advance an arc are the story's (the `story` skill).
 
 ## Their pictures
 
@@ -208,7 +214,10 @@ them from it alone. It fixes the look, not the acting.
 ## In the Studio
 
 * Each character is a file of the project's (see the schema). A
-  relationship names the other character by their id. The goal the
+  relationship names the other character by their id. The protagonists are
+  the characters whose role is protagonist: the ones the player plays.
+  Chapters' starts and puzzles bring characters to points of rooms, and
+  conversations name the characters in them, by their ids. The goal the
   protagonists pursue is in the story, and so are its chapters, some of
   which advance a character's arc (the `story` skill).
 * Their pictures are assets of the project's: the assets skill says where
