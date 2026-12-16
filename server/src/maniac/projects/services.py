@@ -5,10 +5,12 @@ wrong with it."""
 
 from __future__ import annotations
 
+import tempfile
 from pathlib import Path
 
+from . import layout
 from .files import ProjectFiles
-from .model import BrokenDocument, Details, Project, codename_problem
+from .model import ROOMS, BrokenDocument, Details, Project, codename_problem
 
 
 def list_projects(files: ProjectFiles) -> list[Project]:
@@ -38,3 +40,24 @@ def check_project(files: ProjectFiles, id: str) -> list[str] | None:
     problems = [p for p in [codename_problem(id)] if p]
     problems += [e.document.problem for e in details.files.values() if isinstance(e.document, BrokenDocument)]
     return problems + files.stray_assets(id)
+
+
+def draw_layout(files: ProjectFiles, id: str, room: str, out: Path | None) -> tuple[str | None, Path | None]:
+    """A picture of the layout of the room `room` in the project `id`,
+    written to `out` (by default a file in the system's temporary folder):
+    (None, its path), or (what keeps it from being drawn, None): no such
+    project or room, a room file that isn't as its schema has it, a room
+    with no layout."""
+    folder = files.folder(id)
+    if folder is None:
+        return f"there is no project {id}", None
+    path = f"rooms/{room}.json"
+    document = files.documents(folder, ROOMS).get(path)
+    if document is None:
+        return f"there is no room {room} ({path})", None
+    if isinstance(document, BrokenDocument):
+        return document.problem, None
+    if "layout" not in document.data:
+        return f"{path} has no layout yet", None
+    target = out if out is not None else Path(tempfile.gettempdir()) / f"maniac-{id}-{room}-layout.png"
+    return None, layout.draw(document.data, target)

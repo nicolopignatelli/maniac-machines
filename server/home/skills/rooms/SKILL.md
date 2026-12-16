@@ -1,6 +1,6 @@
 ---
 name: rooms
-description: Use when laying out or changing a Maniac Machines game's rooms with the director (the user): the screens the player sees and walks around in, which place each shows part of, the ways between them, how the game's world opens as the story goes, and a room's picture.
+description: Use when laying out or changing a Maniac Machines game's rooms with the director (the user): the screens the player sees and walks around in, which place each shows part of, the ways between them, how the game's world opens as the story goes, a room's layout (its floor and what the player clicks, before any art), and a room's picture.
 ---
 
 # The game's rooms
@@ -11,8 +11,11 @@ What a room holds, and in which file, is in the Studio's
 
 What follows comes from adventure game designers, interactive fiction
 authors, a game scholar and critics on rooms and the geography they make
-([references/rooms-and-geography.md](references/rooms-and-geography.md)
-has where each point comes from). The references are for you: pass the
+([references/rooms-and-geography.md](references/rooms-and-geography.md)),
+and from designers, background artists and engine programmers on laying
+out a single room for play
+([references/laying-out-rooms.md](references/laying-out-rooms.md)); each
+says where every point comes from. The references are for you: pass the
 knowledge on in your own words, without citing the people or the games it
 comes from.
 
@@ -82,11 +85,12 @@ them; players notice either way.
 * **The player always knows where they are:** each room recognisable as
   itself, things seen in more than one room, areas with an identity, and
   the way back to the main paths plain.
-* **Ways that agree.** Each way out is on a side of the room: left or
-  right, back (away from the player) or front (toward them), up or down,
-  or travel, for a ride rather than a walk. A way out on one side comes
-  back in on the opposite side of the room it leads to: where the player
-  left, they come back in. A way that goes one way only has a reason the
+* **Ways that agree.** Each way out is on a side of the room, as the
+  player sees it: left or right, back (into the picture) or front (toward
+  the player), between them (back-left, back-right, front-left,
+  front-right), up or down, or travel, for a ride rather than a walk. A
+  way out on one side comes back in on the opposite side of the room it
+  leads to: where the player left, they come back in. A way that goes one way only has a reason the
   player can see, and says so.
 * **Mazes** are cheap to make and costly to play; most designers avoid
   them.
@@ -104,7 +108,9 @@ rooms.
 
 A room can be met again at other moments of the story: after an event, at
 another hour, in another state. Before adding a room, ask whether an
-existing one, changed, will do. A room keeps what the player did there;
+existing one, changed, will do: within a room, its spots change by their
+states and its floor by the shapes the game closes and opens. A room as it
+was at another time, seen in a flashback, is a room of its own. A room keeps what the player did there;
 coming back, the player finds it changed by what has happened since, and
 by the people who have moved on. How a place stands, and how it changes
 through play, is a fact about the place (the `puzzles` skill).
@@ -128,6 +134,96 @@ in it, the way its place does (the `places` skill), but only what the
 player needs to read in play has to be found there. Things that belong to
 the room and do nothing are fair; things that look useful and aren't
 mislead the player, and cost their trust.
+
+## Laying out a room
+
+A room's layout is its geometry before any art: how wide it is, the floor
+characters walk on and how big they are on it, the scenery they walk
+behind, the spots the player clicks, and named points. The game's
+background is drawn to it, and the room can be walked and tried while it
+is still only a layout, when changing it costs little. Lay out a room once
+what it is for and its ways out are known, alongside the puzzles worked on
+there.
+
+### What a layout aims for
+
+* **The background is part of play.** It is where the ways out are, where
+  the items lie and where characters walk: the player must be able to
+  tell, at a glance, where they can go and what they can use.
+* **What is played sits where the eye goes.** The spots the player uses go
+  toward the middle of the screen, apart from one another and away from
+  its edges; what isn't played goes toward the edges, framing the scene,
+  giving it texture without catching the eye. The strongest light and
+  contrast belong where the play is, not in a corner: a confusing
+  background makes puzzles nobody meant.
+* **Ways out read as ways out.** The player sees where each one is, and
+  what it leads to: by light, by a shape they know, by a path toward it.
+  Nothing in front hides a way in or out. Unclear exits are among the
+  first causes of frustration.
+* **How much a room holds** is where designers differ. Some fill rooms
+  with detail, since a sparse room gives its solution away and detail
+  rewards looking; others keep what isn't played at the edges and the
+  playable part neat and clear. Either way, something that looks as if it
+  matters and doesn't misleads the player. Work it out with the director.
+* **The angle** is another: some keep playable rooms within a narrow range
+  of angles, plain to read, and leave dramatic views to rooms that are
+  only looked at; others avoid flat, symmetrical views and seek dramatic
+  ones. Work it out with the director, room by room.
+* **Depth and size.** Characters are drawn smaller toward the back of the
+  floor and full size at the front, or at one size throughout. Designers
+  differ here too: some keep most characters full size and grow or shrink
+  them only where it matters (walking off into the distance), others scale
+  them across every floor, and others keep floors shallow to need no
+  scaling at all. Whatever is chosen, a character's size has to look right
+  against the room they stand in.
+* **Width.** A room one screen wide shows everything at once; a wider one
+  scrolls as the player walks, and suits a long space seen as one. A
+  stretch the player only crosses can be part of a wider room rather than
+  a room of its own, and a wide room can be split into rooms of a screen
+  each where play is better for it.
+
+### Laying it out
+
+1. **Start from its spots:** the ways out, each on the side its exit
+   names; the fixtures its puzzles use; the items lying there. Each spot's
+   area is where the pointer finds it: where something is made of parts
+   with empty space between them, the parts are spots of their own, so
+   that the empty space does nothing.
+2. **Rough it several ways** before settling: layouts that differ widely,
+   judged against the puzzles worked on there and the purposes the room
+   serves. Don't get attached to the first.
+3. **The floor:** shapes of four corners where characters can walk. The
+   engine joins two shapes only where a side of each lies on the same
+   level or upright line and the two share a stretch of it: shapes that
+   meet on a slant, at a corner, or that only overlap, aren't joined. Every
+   way out is reached over the floor.
+4. **Where the player stands:** each spot the player uses has a stand point
+   on the floor, near enough to reach it, with the way they face to use
+   it.
+5. **How big characters are** on each floor shape, from the back to the
+   front.
+6. **Layers** only where a character can really be behind the scenery,
+   judged from the floor and the characters' height; each over the floor
+   shapes a character stands on to be behind it. A character on a floor
+   shape is drawn behind every layer over it, and a room has a limit on
+   how many different sets of layers its floor shapes can have.
+7. **What changes in it:** the states of spots that change how they look,
+   and floor shapes closed when the game begins, which the game opens
+   where a way through opens. Closing a floor shape doesn't move whoever stands on
+   it, so the game moves them off it first; a shape's being closed can
+   keep out only the player's character.
+8. **Named points:** where the player arrives through each way in, where
+   someone waits, where the game walks characters to.
+9. **Look at it:** draw it after every change (see In the Studio below),
+   and read the drawing for what is played, where the eye goes and how
+   the player gets around.
+
+### Close-ups
+
+A close-up is a room with no floor: a thing seen up close, a page, a map,
+a view through something. Its spots are clicked where they are, with
+nobody walking. Close-ups count apart from the rooms the player walks
+around in; they suit what has to be seen in detail or read.
 
 ## Its picture
 
@@ -156,9 +252,16 @@ the game's background.
   cut off, and `./maniac puzzles --help` says how the map tells which
   rooms the player can reach when each chapter begins, during it, and
   when it ends.
+* Its layout is part of its file, every position a proportion of the
+  room. The check reports what leaves a room broken: a floor in pieces or
+  a shape that crosses itself, a point or a stand point off the floor, a
+  way out with no spot, an item lying in two rooms, more sets of layers
+  than the engine can hide characters behind. `./maniac layout ROOM`
+  draws the layout as a picture: look at it after every change, for
+  positions written without seeing them go wrong.
 * Its picture is an asset of the project's: the assets skill says where it
   goes.
 * After changing them, check the project (see the Studio's guide).
 * The director sees the rooms in the Studio's app, the ways between them,
   and where the player can go at each moment of the story, in the whole
-  game and in each chapter, as they change.
+  game and in each chapter, and each room's layout, as they change.

@@ -17,6 +17,9 @@ tools/bootstrap     # from app/, once and after deps.lock changes: vendors the d
 then `tools/maniac serve` in `server/`, open <http://127.0.0.1:8641/>, and
 start your agent in the Studio's home (`~/Maniac Machines`).
 
+Its tests are in `tests/`, run by `tools/test` (from `app/`; its top says
+how to run some of them).
+
 ## What is decided
 
 * The app talks to the server only through the server's API
@@ -28,8 +31,15 @@ start your agent in the Studio's home (`~/Maniac Machines`).
   rather than asking again.
 * Its pages are addressed by the fragment (`#/projects/ID`), so the server
   knows nothing of them.
-* Dependencies are single JavaScript modules, pinned in `deps.lock` and
-  loaded as they are: no package manager, no bundler.
+* The page's dependencies are single JavaScript modules, pinned in
+  `deps.lock` and loaded as they are: no package manager, no bundler.
 * It has its own stack, lockfile, tools and tests here in `app/`, under the
-  rules of the [root AGENTS.md](../AGENTS.md). It has no tests of its own
-  yet; the server's tests cover what it relies on.
+  rules of the [root AGENTS.md](../AGENTS.md).
+* The tests run on Node's own test runner, with the page's DOM from
+  linkedom, both pinned in `deps.lock` like the page's dependencies: a
+  single binary and a single module, where a browser or jsdom would bring a
+  driver or a tree of packages. The views build elements from the server's
+  data, so the tests check the elements, from small projects shaped like the
+  server's JSON; what needs a real browser (layout, how it looks) they
+  leave out. A behaviour known to be wrong is a `todo` test, saying why,
+  until it is fixed.

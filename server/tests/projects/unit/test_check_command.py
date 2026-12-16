@@ -99,3 +99,35 @@ class PuzzlesCommandTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LayoutCommandTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name) / "home"
+        link(self.home)
+        self.folder = self.home / "night-shift"
+        (self.folder / "rooms").mkdir(parents=True)
+        (self.folder / "places").mkdir()
+        (self.folder / "places" / "house.json").write_text(json.dumps({"name": "House"}))
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def layout(self, *args: str) -> tuple[int, dict]:
+        proc = subprocess.run([MANIAC, "layout", *args], cwd=self.folder, capture_output=True, text=True, timeout=30)
+        return proc.returncode, json.loads(proc.stdout)
+
+    def test_it_draws_a_rooms_layout(self):
+        floor = [{"id": "floor", "corners": [[0, 0.6], [1, 0.6], [1, 1], [0, 1]]}]
+        (self.folder / "rooms" / "kitchen.json").write_text(json.dumps(
+            {"name": "Kitchen", "place": "house", "layout": {"screens": 1, "floor": floor}}))
+        out = Path(self.tmp.name) / "kitchen.png"
+        self.assertEqual(self.layout("kitchen", "--out", str(out)), (0, {"ok": True, "file": str(out)}))
+        self.assertTrue(out.is_file())
+
+    def test_a_room_without_layout_or_no_room_is_an_error(self):
+        (self.folder / "rooms" / "hall.json").write_text(json.dumps({"name": "Hall", "place": "house"}))
+        self.assertEqual(self.layout("hall"), (1, {"ok": False, "error": "rooms/hall.json has no layout yet"}))
+        self.assertEqual(self.layout("cellar"),
+                         (1, {"ok": False, "error": "there is no room cellar (rooms/cellar.json)"}))

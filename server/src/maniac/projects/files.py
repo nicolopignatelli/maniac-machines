@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from . import puzzles, schemas
+from . import layout, puzzles, schemas
 from .model import (
     ASSETS,
     CHAPTERS,
@@ -132,7 +132,8 @@ class ProjectFiles:
         a character there isn't are broken, for instance, and so are a
         character related to one there isn't, a place within one there
         isn't, a chapter's puzzles needing an item there isn't, or leaving
-        the chapter's goal out of reach (maniac.projects.puzzles), and a
+        the chapter's goal out of reach (maniac.projects.puzzles), a room
+        whose layout leaves it broken (maniac.projects.layout), and a
         file holding an asset that isn't there."""
         folder = self.folder(id)
         if folder is None:
@@ -157,16 +158,20 @@ class ProjectFiles:
                 if problem is not None:
                     found[PLACES][path] = BrokenDocument(problem, document.data)
         rooms = {room_id(path): d.data if isinstance(d, Document) else None for path, d in found[ROOMS].items()}
+        items = {item_id(path) for path in found[ITEMS]}
+        lying = layout.items_lying(rooms)
         for path, document in found[ROOMS].items():
             if isinstance(document, Document):
-                problem = rooms_problem(path, document.data, set(places), rooms)
+                problem = (rooms_problem(path, document.data, set(places), rooms)
+                           or layout.layout_problem(path, document.data, items)
+                           or layout.lying_problem(path, room_id(path), lying))
                 if problem is not None:
                     found[ROOMS][path] = BrokenDocument(problem, document.data)
         geography = puzzles.Geography(
             {id: {"place": room["place"], "exits": [e["to"] for e in room.get("exits", [])]}
              for id, room in rooms.items() if room is not None},
             {id: place.get("within") for id, place in places.items()})
-        things = {"items": {item_id(path) for path in found[ITEMS]}, "characters": characters,
+        things = {"items": items, "characters": characters,
                   "places": set(places), "facts": {fact_id(path) for path in found[FACTS]}, "rooms": set(rooms)}
         for path, document in found[FACTS].items():
             if isinstance(document, Document):

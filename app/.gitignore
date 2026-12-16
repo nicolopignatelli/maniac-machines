@@ -1,4 +1,5 @@
-# Downloads and the vendored modules are reproducible from deps.lock via
-# tools/bootstrap.
+# Downloads, the vendored modules and the test toolchain are reproducible
+# from deps.lock via tools/bootstrap.
 /.cache/
 /src/vendor/
+/toolchain/

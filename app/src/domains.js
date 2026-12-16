@@ -320,7 +320,7 @@ function chaptersOf(files) {
 // #/projects/ID/story[/SECTION[/CHAPTER]].
 const story = {
   id: "story",
-  name: "Story",
+  name: "Plot",
   group: "story",
   parts: ["story", "chapters"],
   sections: [
@@ -359,7 +359,7 @@ const story = {
       ["World", "world", changed(before?.world, after?.world, { description: "description", image: "picture",
         type: "type", time: "time", society: "society", rules: "rules" })],
       ["Goal and conflict", "goal", changed(before, after, { goal: "goal", conflict: "conflict" })],
-    ].filter(([, , detail]) => detail).map(([name, id, detail]) => ({ subject: name, section: "Story", detail, href: href("story", id) }));
+    ].filter(([, , detail]) => detail).map(([name, id, detail]) => ({ subject: name, section: "Plot", detail, href: href("story", id) }));
   },
 };
 
@@ -382,7 +382,7 @@ function chapterChanges(before, after, href) {
     if (!now.has(id)) entries.push({ ...name(chapter), detail: "removed", href: href("story", "chapters") });
   }
   const stayed = (chapters) => [...chapters.keys()].filter((id) => old.has(id) && now.has(id)).join("/");
-  if (stayed(old) !== stayed(now)) entries.push({ subject: "Chapters", section: "Story", detail: "reordered", href: href("story", "chapters") });
+  if (stayed(old) !== stayed(now)) entries.push({ subject: "Chapters", section: "Plot", detail: "reordered", href: href("story", "chapters") });
   return entries;
 }
 
@@ -630,7 +630,103 @@ function roomsOf(files) {
   return new Map(ofPart(files, "room").map(([path, file]) => [roomId(path), { path, room: file.data }]));
 }
 
-// A room's screen: what it shows, its place, its exits and its picture,
+// A room's layout (room.schema.json), drawn: its floor, with how big
+// characters are on each shape and the shapes closed when the game begins;
+// the layers drawn in front of characters; its spots by kind, each with
+// where the player stands to use it and the way they face; its named
+// points; and where each screen ends. Every position is a proportion of
+// the room, a screen being 16 by 10 (the engine's room view, 320 by 200).
+// Hovering a spot says what it is; a way out or an item opens its screen.
+const SVG = "http://www.w3.org/2000/svg";
+const SCREEN = { width: 16, height: 10 };
+
+function svg(tag, attributes = {}, text_ = null) {
+  const node = document.createElementNS(SVG, tag);
+  for (const [k, v] of Object.entries(attributes)) node.setAttribute(k, v);
+  if (text_ !== null) node.textContent = text_;
+  return node;
+}
+
+function layoutDrawing(room, files, href) {
+  const layout = room.layout;
+  const height = 340;
+  const width = Math.round(height * layout.screens * SCREEN.width / SCREEN.height);
+  const at = ([x, y]) => [x * width, y * height];
+  const points = (list) => list.map((p) => at(p).join(",")).join(" ");
+  const drawing = svg("svg", { width: width + 2, height: height + 2, viewBox: `-1 -1 ${width + 2} ${height + 2}`,
+    class: "layout" });
+  drawing.append(svg("rect", { x: 0, y: 0, width, height, class: "room-edge" }));
+  for (let s = 1; s < layout.screens; s++) {
+    const x = s * height * SCREEN.width / SCREEN.height;
+    drawing.append(svg("line", { x1: x, y1: 0, x2: x, y2: height, class: "screen-edge" }));
+  }
+  for (const shape of layout.floor ?? []) {
+    const g = svg("g", { class: `floor${shape.closed ? " closed" : ""}` });
+    g.append(svg("polygon", { points: points(shape.corners) }));
+    const [cx, cy] = shape.corners.map(at).reduce(([a, b], [x, y]) => [a + x / 4, b + y / 4], [0, 0]);
+    const size = shape.size === undefined ? null : typeof shape.size === "number" ? `${Math.round(shape.size * 100)}%`
+      : `${Math.round(shape.size.back * 100)}% → ${Math.round(shape.size.front * 100)}%`;
+    g.append(svg("text", { x: cx, y: cy, "text-anchor": "middle" }, [shape.closed ? "closed" : null, size]
+      .filter(Boolean).join(" · ")));
+    g.dataset.tip = JSON.stringify({ title: "Floor", rows: [
+      shape.closed ? (shape.only_the_player
+        ? "Closed to the player's character when the game begins, until the game opens it; others walk here."
+        : "Closed when the game begins: nobody walks here until the game opens it.") : "Where characters walk.",
+      ...(size ? [["How big characters are", [size]]] : [])] });
+    drawing.append(g);
+  }
+  for (const layer of layout.layers ?? []) {
+    const g = svg("g", { class: "layer" });
+    g.append(svg("polygon", { points: points(layer.shape) }));
+    g.dataset.tip = JSON.stringify({ title: layer.name ?? "In front", rows: ["Drawn in front of the characters who walk behind it."] });
+    drawing.append(g);
+  }
+  for (const spot of layout.spots ?? []) {
+    const kind = spot.exit ? "exit" : spot.item ? "item" : spot.scenery ? "scenery" : "fixture";
+    const target = spot.exit ? roomHref(href, spot.exit) : spot.item ? thingHref(href, "items", spot.item) : null;
+    const g = svg(target ? "a" : "g", { class: `spot ${kind}` });
+    if (target) g.setAttribute("href", target);
+    const [x, y] = at([spot.area[0], spot.area[1]]);
+    g.append(svg("rect", { x, y, width: spot.area[2] * width, height: spot.area[3] * height }));
+    g.append(svg("text", { x: x + 3, y: y - 4 }, spot.name));
+    if (spot.stand) {
+      const [sx, sy] = at(spot.stand);
+      g.append(svg("circle", { cx: sx, cy: sy, r: 4 }));
+      const [dx, dy] = { left: [-1, 0], right: [1, 0], back: [0, -1], front: [0, 1] }[spot.facing] ?? [0, 0];
+      if (dx || dy) g.append(svg("line", { x1: sx, y1: sy, x2: sx + dx * 12, y2: sy + dy * 12 }));
+    }
+    const rows = [kind === "exit" ? ["A way out to", [nameOf(files, "rooms", spot.exit)]]
+      : kind === "item" ? ["An item lying here", [nameOf(files, "items", spot.item)]]
+        : kind === "scenery" ? "Scenery: it changes how it looks, but can't be clicked." : "Part of the room, to look at or use."];
+    if (spot.states) rows.push(["How it can look", spot.states]);
+    if (spot.stand) rows.push(`The player stands at the dot to use it${spot.facing ? `, facing ${spot.facing}` : ""}.`);
+    g.dataset.tip = JSON.stringify({ title: spot.name, rows });
+    drawing.append(g);
+  }
+  for (const point of layout.points ?? []) {
+    const [px, py] = at(point.at);
+    const g = svg("g", { class: "point" });
+    g.append(svg("path", { d: `M${px - 5},${py - 5}L${px + 5},${py + 5}M${px - 5},${py + 5}L${px + 5},${py - 5}` }),
+      svg("text", { x: px + 8, y: py + 4 }, point.id));
+    g.dataset.tip = JSON.stringify({ title: point.id, rows: ["A point the game walks or puts characters to."] });
+    drawing.append(g);
+  }
+  const holder = element("div", null, "chart-scroll");
+  holder.append(drawing);
+  const legend = element("div", null, "timeline-legend layout-legend");
+  for (const [className, words] of [["floor", "The floor, where characters walk, with how big they are"],
+    ["closed", "Floor closed when the game begins"], ["layer", "Drawn in front of characters"],
+    ["exit", "Ways out"], ["item", "Items lying here"], ["fixture", "Parts of the room"], ["scenery", "Scenery"]]) {
+    const span = element("span");
+    span.append(element("span", null, `swatch layout-${className}`), words);
+    legend.append(span);
+  }
+  const both = element("div");
+  both.append(legend, holder);
+  return both;
+}
+
+// A room's screen: what it shows, its place, its exits and its picture, its layout,
 // and where its place is in the puzzles.
 function roomScreen(id, files, href, asset) {
   const { path, room } = roomsOf(files).get(id);
@@ -651,6 +747,9 @@ function roomScreen(id, files, href, asset) {
   beside.append(about, picture(room.picture, "No picture yet", asset, "wide"));
   return {
     workspace: [screenHead("Room", room.name), shows(path, panel(null, null, beside)),
+      shows(path, panel("Layout", null, room.layout ? layoutDrawing(room, files, href)
+        : element("p", "No layout yet: the room's geometry before any art, where its floor and what the player "
+          + "clicks are.", "none"))),
       shows(path, usedIn(files, "places", room.place, href))],
     crumbs: [[room.name]],
   };
@@ -726,7 +825,8 @@ function roomsScreen(puzzles, files, href, scope, moment) {
   // up above, front and down below), the nearest free cell that way; a way
   // without a side takes the first free side; rooms reached only by travel,
   // or by no way at all, start a group of their own, further right.
-  const STEP = { left: [-1, 0], right: [1, 0], back: [0, -1], front: [0, 1], up: [0, -1], down: [0, 1] };
+  const STEP = { left: [-1, 0], right: [1, 0], back: [0, -1], front: [0, 1], up: [0, -1], down: [0, 1],
+    "back-left": [-1, -1], "back-right": [1, -1], "front-left": [-1, 1], "front-right": [1, 1] };
   const ways = new Map([...rooms.keys()].map((r) => [r, []]));   // room -> [{to, side, through, oneWay}]
   for (const [r, { room }] of rooms)
     for (const exit of room.exits ?? []) if (rooms.has(exit.to)) ways.get(r).push({ ...exit, oneWay: !!exit.one_way });
@@ -745,7 +845,8 @@ function roomsScreen(puzzles, files, href, scope, moment) {
       const [x, y] = spot.get(r);
       const all = [...ways.get(r), ...[...ways].flatMap(([from, list]) => list.filter((w) => w.to === r)
         .map((w) => ({ to: from, side: { left: "right", right: "left", back: "front", front: "back", up: "down",
-          down: "up", travel: "travel" }[w.side] })))];
+          down: "up", travel: "travel", "back-left": "front-right", "front-right": "back-left",
+          "back-right": "front-left", "front-left": "back-right" }[w.side] })))];
       for (const way of all) {
         if (spot.has(way.to)) continue;
         if (way.side === "travel") continue;   // placed after the walk around it
@@ -1148,9 +1249,11 @@ function chart(chapterId, chart_, mapped, files, href, map) {
   const puzzles = new Map((chart_.puzzles ?? []).map((p) => [p.id, p]));
   const solved = new Map((mapped?.puzzles ?? []).map((p) => [p.id, p.solved]));
   const rows = rowsOf(after);
+  // A puzzle the map doesn't have yet (the chart changed, the map is on its way) stands in the first row.
+  for (const id of puzzles.keys()) if (!rows.has(id)) rows.set(id, 1);
   const count = Math.max(...rows.values()) + 1;
   const byRow = Array.from({ length: count }, () => []);
-  [START, ...puzzles.keys()].forEach((id) => byRow[rows.get(id) ?? 1].push(id));
+  [START, ...puzzles.keys()].forEach((id) => byRow[rows.get(id)].push(id));
   const column = new Map();
   byRow.forEach((row, r) => {
     const under = (id) => {
@@ -1448,7 +1551,8 @@ function overTheStory(puzzles, files, href) {
     const so = (how) => how === "always" || how === "some";
     const comes = c.start_gives || c.made_so_by.length > 0;
     const goes = c.start_takes || c.taken_by.length > 0;
-    let from = so(c.at_start) ? 0 : comes ? 0.5 : null;
+    // Where it isn't known whether the player has it as the chapter begins, its bar is there, outlined.
+    let from = so(c.at_start) || c.at_start === null ? 0 : comes ? 0.5 : null;
     let to = c.at_end === null ? (goes ? 0.5 : 1) : so(c.at_end) ? 1 : 0.5;
     if (from === null) return cell;
     if (from === 0.5 && to === 0.5) [from, to] = [0.25, 0.75];
@@ -1722,7 +1826,7 @@ const rooms = {
     if (!before) return [{ ...entry, detail: "added", href: roomHref(href, id) }];
     if (!after) return [{ ...entry, detail: "removed", href: href("rooms") }];
     const detail = changed(before, after, { name: "name", place: "place", description: "description", exits: "exits",
-      picture: "picture" });
+      layout: "layout", picture: "picture" });
     return detail ? [{ ...entry, detail, href: roomHref(href, id) }] : [];
   },
 };

@@ -1,10 +1,21 @@
 # Pinned third-party inputs for the Maniac Machines app.
 # tools/bootstrap downloads each package, verifies its sha256, and puts its
-# file `entry` (a path inside the package) into src/vendor/NAME.mjs, the
-# package's license beside it as src/vendor/NAME.LICENSE. Each entry must be a
-# single JavaScript module with no imports, so the page loads it as it is.
+# file `entry` (a path inside the package) where its `use` says, the
+# package's license beside it as NAME.LICENSE:
+#   page  the page loads it: src/vendor/NAME.mjs. It must be a single
+#         JavaScript module with no imports, so the page loads it as it is.
+#   test  tools/test runs with it: toolchain/NAME.mjs for a JavaScript
+#         module (.js, .mjs; single, with no imports, as above), toolchain/NAME
+#         for a program.
+# A package is for "any" platform, or has one entry per platform
+# tools/bootstrap supports (macos-arm64, linux-x86_64, linux-aarch64), of
+# which it takes the host's.
 # To bump a dependency: change version+url, set sha256 to "-", run
 # `tools/bootstrap --print-hashes`, paste the new hash here.
 #
-# name          version   sha256                                                            url                                                                 entry
-markdown-it     15.0.3    98a7453983ab0e268c17dbd5260bf7190ba46b4cca912327fc1c1a2578e4b56d  https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.3.tgz     dist/browser/markdown-it.esm.min.mjs
+# name          version   use   platform        sha256                                                            url                                                                     entry
+markdown-it     15.0.3    page  any             98a7453983ab0e268c17dbd5260bf7190ba46b4cca912327fc1c1a2578e4b56d  https://registry.npmjs.org/markdown-it/-/markdown-it-15.0.3.tgz         dist/browser/markdown-it.esm.min.mjs
+node            26.15.0   test  macos-arm64     6de622de10ad1bd66a25d6d5d9cef09aafc9b9985a79e83dfa0d52f0c93be406  https://nodejs.org/dist/v26.15.0/node-v26.15.0-darwin-arm64.tar.gz      bin/node
+node            26.15.0   test  linux-x86_64    a531f5c08156828506cb0db029ef0ed4c4411482a2961763bcb1408ff2dbc0c0  https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-x64.tar.gz         bin/node
+node            26.15.0   test  linux-aarch64   7fee839b2ac4e5f1ed4cf56c2e484b317e9ca8e06b7829fa10ba465a98251e67  https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-arm64.tar.gz       bin/node
+linkedom        0.18.15   test  any             8497b257d8d2960b38639345452c1f91ae191b236d075441941e900a93ca3c3a  https://registry.npmjs.org/linkedom/-/linkedom-0.18.15.tgz              worker.js

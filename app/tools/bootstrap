@@ -1,20 +1,21 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Vendor the app's pinned dependencies (deps.lock) into src/vendor/, where the
-# page loads them from. See README.md.
+# Vendor the app's pinned dependencies (deps.lock): what the page loads into
+# src/vendor/, what the tests run with into toolchain/. See README.md.
 #
+# Platforms: macOS on Apple Silicon; Linux (glibc) on x86_64 and aarch64.
 # Host requirements: curl, tar, and shasum (macOS) or sha256sum (Linux).
 #
 # Usage:
 #   tools/bootstrap                 vendor everything in deps.lock (again)
-#   tools/bootstrap --print-hashes  download everything and print sha256s
+#   tools/bootstrap --print-hashes  download everything, for every platform,
+#                                   and print sha256s
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CACHE="$ROOT/.cache/downloads"
-VENDOR="$ROOT/src/vendor"
 
 say() { printf '\033[1;34m==>\033[0m %s\n' "$*"; }
 die() { printf '\033[1;31merror:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -27,6 +28,13 @@ else
 	sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
 fi
 
+case "$(uname -s)-$(uname -m)" in
+	Darwin-arm64)  PLATFORM=macos-arm64 ;;
+	Linux-x86_64)  PLATFORM=linux-x86_64 ;;
+	Linux-aarch64) PLATFORM=linux-aarch64 ;;
+	*) die "unsupported platform: $(uname -s) $(uname -m) (supported: macos-arm64 linux-x86_64 linux-aarch64)" ;;
+esac
+
 PRINT_HASHES=
 case "${1:-}" in
 	"") ;;
@@ -34,16 +42,18 @@ case "${1:-}" in
 	*) die "unknown option: $1 (see the usage at the top of tools/bootstrap)" ;;
 esac
 
-# deps.lock: name version sha256 url entry, one package a line.
+# deps.lock: name version use platform sha256 url entry, one package a line;
+# all of them to print hashes, else those for any platform or this one.
 ROWS=()
-while read -r row; do ROWS+=("$row"); done < <(awk '!/^#/ && NF {print $1, $2, $3, $4, $5}' "$ROOT/deps.lock")
+while read -r row; do ROWS+=("$row"); done < <(awk -v p="$PLATFORM" -v all="$PRINT_HASHES" \
+	'!/^#/ && NF && (all || $4 == "any" || $4 == p) {print $1, $2, $3, $4, $5, $6, $7}' "$ROOT/deps.lock")
 
-fetch() { # name version sha256 url -> prints the path of the verified download
-	local name="$1" version="$2" sha="$3" url="$4" file
-	file="$CACHE/$name-$version-$(basename "$url")"
+fetch() { # name version platform sha256 url -> prints the path of the verified download
+	local name="$1" version="$2" platform="$3" sha="$4" url="$5" file
+	file="$CACHE/$name-$version-$platform-$(basename "$url")"
 	mkdir -p "$CACHE"
 	if [ ! -f "$file" ]; then
-		say "downloading $name $version" >&2
+		say "downloading $name $version ($platform)" >&2
 		curl -sSfL --retry 3 -o "$file.part" "$url" || die "download failed: $url"
 		mv "$file.part" "$file"
 	fi
@@ -56,33 +66,50 @@ fetch() { # name version sha256 url -> prints the path of the verified download
 
 if [ -n "$PRINT_HASHES" ]; then
 	for row in "${ROWS[@]}"; do
-		read -r name version sha url entry <<<"$row"
-		printf '%-14s %-9s %s\n' "$name" "$version" "$(sha256 "$(fetch "$name" "$version" "$sha" "$url")")"
+		read -r name version use platform sha url entry <<<"$row"
+		printf '%-14s %-9s %-14s %s\n' "$name" "$version" "$platform" \
+			"$(sha256 "$(fetch "$name" "$version" "$platform" "$sha" "$url")")"
 	done
 	exit 0
 fi
 
-# Built aside, then put in place whole: what is in src/vendor/ is always
-# exactly what deps.lock lists.
+# Each use's folder is built aside, then put in place whole: what is in
+# src/vendor/ and toolchain/ is always exactly what deps.lock lists.
+USES="page test"
+into() { # use -> its folder
+	case "$1" in
+		page) echo "$ROOT/src/vendor" ;;
+		test) echo "$ROOT/toolchain" ;;
+	esac
+}
 mkdir -p "$ROOT/.cache"
 NEW="$(mktemp -d "$ROOT/.cache/vendor.XXXXXX")"
 trap 'rm -rf "$NEW"' EXIT
+for use in $USES; do mkdir "$NEW/$use"; done
+seen=" "
 for row in "${ROWS[@]}"; do
-	read -r name version sha url entry <<<"$row"
+	read -r name version use platform sha url entry <<<"$row"
 	[ -n "$entry" ] || die "deps.lock: $name needs an entry"
-	tarball="$(fetch "$name" "$version" "$sha" "$url")"
+	[ -n "$(into "$use")" ] || die "deps.lock: $name's use is page or test, not $use"
+	case "$seen" in *" $name "*) die "deps.lock: $name is listed twice for $PLATFORM" ;; esac
+	seen+="$name "
+	tarball="$(fetch "$name" "$version" "$platform" "$sha" "$url")"
 	package="$NEW/.$name"
 	mkdir -p "$package"
 	tar -xzf "$tarball" -C "$package" --strip-components=1
 	[ -f "$package/$entry" ] || die "$name $version has no $entry"
 	license="$(find "$package" -maxdepth 1 -type f -iname 'license*' | head -1)"
 	[ -n "$license" ] || die "$name $version has no license file"
-	cp "$package/$entry" "$NEW/$name.mjs"
-	cp "$license" "$NEW/$name.LICENSE"
+	case "$entry" in
+		*.js|*.mjs) cp "$package/$entry" "$NEW/$use/$name.mjs" ;;
+		*)          cp "$package/$entry" "$NEW/$use/$name"; chmod 755 "$NEW/$use/$name" ;;
+	esac
+	cp "$license" "$NEW/$use/$name.LICENSE"
 	rm -rf "$package"
-	say "vendored $name $version"
+	say "vendored $name $version ($use)"
 done
-chmod 755 "$NEW"
-rm -rf "$VENDOR"
-mv "$NEW" "$VENDOR"
-trap - EXIT
+for use in $USES; do
+	chmod 755 "$NEW/$use"
+	rm -rf "$(into "$use")"
+	mv "$NEW/$use" "$(into "$use")"
+done

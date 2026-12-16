@@ -9,6 +9,22 @@
       "description": "One of the project's assets: the path, from the project's folder, of its file or of the folder of files that make it, in assets/. The assets skill says how assets are kept in order.",
       "type": "string",
       "pattern": "^assets(/(?!\\.\\.?(/|$))[^/]+)+$"
+    },
+    "point": {
+      "description": "A point of the room, as proportions: across its whole width from its left edge (0) to its right (1), and down its height from its top (0) to its bottom (1).",
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+      }
+    },
+    "id": {
+      "description": "An id, unique among its kind in the room.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
     }
   },
   "additionalProperties": false,
@@ -32,7 +48,7 @@
       "type": "string"
     },
     "exits": {
-      "description": "The ways out of the room, each to another room, on a side of the room. Ways agree: a way out on one side has its way back on the opposite side of the room it leads to (left and right, back and front, up and down, travel and travel), unless it goes one way only.",
+      "description": "The ways out of the room, each to another room, on a side of the room. Ways agree: a way out on one side has its way back on the opposite side of the room it leads to (left and right, back and front, back-left and front-right, back-right and front-left, up and down, travel and travel), unless it goes one way only.",
       "type": "array",
       "items": {
         "type": "object",
@@ -52,12 +68,16 @@
             "minLength": 1
           },
           "side": {
-            "description": "Where the way out is: on the room's left or right, at its back (away from the player) or its front (toward the player), up or down (stairs, a ladder, a hatch), or travel (a ride, a crossing: not a way on foot). The Studio lays the rooms out on its map by their sides.",
+            "description": "Where the way out is, as the player sees the room: on its left or right, at its back (into the picture) or its front (toward the player), between them (back-left, back-right, front-left, front-right), up or down (stairs, a ladder, a hatch), or travel (a ride, a crossing: not a way on foot). It describes the way: the Studio lays the rooms out on its map by their sides, and ways agree by them; where the way's spot is in the room's layout is the layout's.",
             "enum": [
               "left",
               "right",
               "back",
               "front",
+              "back-left",
+              "back-right",
+              "front-left",
+              "front-right",
               "up",
               "down",
               "travel"
@@ -66,6 +86,222 @@
           "one_way": {
             "description": "Whether the way goes one way only, with no way back: true only where the story or the world gives a reason.",
             "type": "boolean"
+          }
+        }
+      }
+    },
+    "layout": {
+      "description": "The room's layout: its geometry before any art, which the game's background is drawn to. Every position is a proportion of the room (definitions/point).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "screens"
+      ],
+      "properties": {
+        "screens": {
+          "description": "How wide the room is, in screens: 1 shows it whole; wider, it scrolls as the player walks.",
+          "type": "number",
+          "minimum": 1
+        },
+        "floor": {
+          "description": "Where characters walk: shapes of four corners, joined where their edges meet. A room without floor (a close-up: a desk seen from above, a letter, a map) has its spots clicked where they are, with nobody walking.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "corners"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/id"
+              },
+              "corners": {
+                "description": "Its four corners, in order around it: a shape with no crossing edges and no corner turning in. Two corners may be one point, for a shape of three.",
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "items": {
+                  "$ref": "#/definitions/point"
+                }
+              },
+              "size": {
+                "description": "How big characters are on it, as a proportion of their full size: one size, or a size at its back and one at its front, growing between them.",
+                "oneOf": [
+                  {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "back",
+                      "front"
+                    ],
+                    "properties": {
+                      "back": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1
+                      },
+                      "front": {
+                        "type": "number",
+                        "exclusiveMinimum": 0,
+                        "maximum": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "closed": {
+                "description": "Whether nobody can walk on it when the game begins (a bridge not yet built, a floor behind a locked gate): the game opens it, and may close any shape, as it goes.",
+                "type": "boolean"
+              },
+              "only_the_player": {
+                "description": "Whether its being closed keeps out only the player's character, letting the others walk on it.",
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "layers": {
+          "description": "Scenery drawn in front of characters: what they walk behind. A character standing on a floor shape is drawn behind every layer over it; a room has at most seven different sets of layers over its floor shapes.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "shape",
+              "over"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/id"
+              },
+              "name": {
+                "description": "What it is.",
+                "type": "string",
+                "minLength": 1
+              },
+              "shape": {
+                "description": "Its outline: three corners or more, in order around it.",
+                "type": "array",
+                "minItems": 3,
+                "items": {
+                  "$ref": "#/definitions/point"
+                }
+              },
+              "over": {
+                "description": "The floor shapes (their ids) whose characters it is drawn in front of.",
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "$ref": "#/definitions/id"
+                }
+              }
+            }
+          }
+        },
+        "spots": {
+          "description": "What the player points at and clicks: the ways out, the room's fixtures, the items lying in it.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "area"
+            ],
+            "not": {
+              "required": [
+                "exit",
+                "item"
+              ]
+            },
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/id"
+              },
+              "name": {
+                "description": "What the player sees it called.",
+                "type": "string",
+                "minLength": 1
+              },
+              "area": {
+                "description": "Where the pointer finds it: its top left corner, its width and its height, as proportions of the room.",
+                "type": "array",
+                "minItems": 4,
+                "maxItems": 4,
+                "items": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "stand": {
+                "description": "Where the player stands to use it, on the floor.",
+                "$ref": "#/definitions/point"
+              },
+              "facing": {
+                "description": "Which way the player faces there.",
+                "enum": [
+                  "left",
+                  "right",
+                  "back",
+                  "front"
+                ]
+              },
+              "states": {
+                "description": "The ways it can look, the first as the game begins (a door shut, then open): each a picture of its own.",
+                "type": "array",
+                "minItems": 2,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "scenery": {
+                "description": "Whether it can't be clicked: something that only changes how it looks (a light, a flag in the wind).",
+                "type": "boolean"
+              },
+              "exit": {
+                "description": "The room (its id) that the way out it stands for leads to: one of this room's exits.",
+                "type": "string",
+                "minLength": 1
+              },
+              "item": {
+                "description": "The item (items/ID.json) lying here until the player takes it.",
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        "points": {
+          "description": "Named points the game walks or puts characters to: where the player arrives, where someone waits.",
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "at"
+            ],
+            "properties": {
+              "id": {
+                "$ref": "#/definitions/id"
+              },
+              "at": {
+                "$ref": "#/definitions/point"
+              }
+            }
           }
         }
       }

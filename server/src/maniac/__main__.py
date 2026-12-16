@@ -186,6 +186,20 @@ whose place is open).""")
     sp.add_argument("--project", type=Path, default=Path("."), metavar="DIR",
                     help="the project's folder (default: the current folder)")
 
+    sp = sub.add_parser("layout", help="draw a room's layout as a picture",
+                        description="Draws the layout of a project's room (rooms/ROOM.json) as a PNG: its "
+                                    "floor, with how big characters are on each shape and those closed; the "
+                                    "layers in front; its spots by kind (ways out, items, fixtures, scenery), "
+                                    "each with the point the player stands at and the way they face; its named "
+                                    "points; and where each screen ends. Everything is labelled with its id. "
+                                    "Prints JSON with \"ok\" and the picture's \"file\", or an \"error\"; "
+                                    "what is wrong with the layout is the check's (maniac check).")
+    sp.add_argument("room", help="the room's id")
+    sp.add_argument("--project", type=Path, default=Path("."), metavar="DIR",
+                    help="the project's folder (default: the current folder)")
+    sp.add_argument("--out", type=Path, metavar="FILE",
+                    help="where to write the picture (default: a file in the system's temporary folder)")
+
     sp = sub.add_parser("skills", help="link the Studio's skills where an agent looks for them",
                         description="The Studio's skills are in the home's .agents/skills, where agents look "
                                     "by the Agent Skills standard. For an agent that looks elsewhere, this links "
@@ -265,6 +279,16 @@ whose place is open).""")
                 return 1
             print(json.dumps({"ok": True, **details.puzzles}, ensure_ascii=False))
             return 0
+        if a.cmd == "layout":
+            folder = a.project.resolve()
+            if not is_home(folder.parent):
+                print(json.dumps({"ok": False, "error": f"{folder} is not a project's folder: run it in one, "
+                                                        "or give it with --project"}, ensure_ascii=False))
+                return 1
+            error, drawn = project_services.draw_layout(ProjectFiles(folder.parent), folder.name, a.room, a.out)
+            print(json.dumps({"ok": False, "error": error} if error else {"ok": True, "file": str(drawn)},
+                             ensure_ascii=False))
+            return 1 if error else 0
         if a.cmd == "skills":
             linked, problems = studio_home.link_skills_for(command_home(a.home), a.agent)
             print(json.dumps({"ok": True, "linked": linked, "warnings": problems}, ensure_ascii=False))

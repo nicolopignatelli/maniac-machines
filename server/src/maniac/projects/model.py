@@ -81,8 +81,9 @@ def room_id(path: str) -> str:
     return path.removeprefix("rooms/").removesuffix(".json")
 
 
-OPPOSITE = {"left": "right", "right": "left", "back": "front", "front": "back", "up": "down", "down": "up",
-            "travel": "travel"}
+OPPOSITE = {"left": "right", "right": "left", "back": "front", "front": "back", "back-left": "front-right",
+            "front-right": "back-left", "back-right": "front-left", "front-left": "back-right", "up": "down",
+            "down": "up", "travel": "travel"}
 
 
 def rooms_problem(file: str, room: dict, places: set[str], rooms: dict[str, dict | None]) -> str | None:

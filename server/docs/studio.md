@@ -51,6 +51,16 @@ in time and an order of play that strands the player are problems while
 they are cheap to fix. The same play gives the map the app shows and
 `maniac puzzles` prints, so the director and the agent see one map.
 
+A room's layout is its geometry before any art, and it follows SCUMM's own
+room model (walk boxes, layers in front of actors, objects with a stand
+point and states, named points, rooms with no floor), so that whatever a
+SCUMM room can be, a layout can say: the schema describes, it doesn't
+narrow the games. Positions are proportions of the room rather than pixels,
+so a layout doesn't depend on the game's screen. `src/maniac/projects/layout.py`
+checks only what leaves a room broken; how a room is composed is taught in
+the `rooms` skill, and `maniac layout` draws a layout for agents, who can't
+place what they can't see.
+
 ## The server
 
 `src/maniac/studio/app.py` puts it together: the app's files, each domain's

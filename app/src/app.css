@@ -1591,6 +1591,102 @@ details.carried .tags {
   margin-top: 8px;
 }
 
+/* A room's layout: its geometry before any art (room.schema.json) */
+
+svg.layout {
+  display: block;
+  font-size: 12px;
+}
+
+.layout .room-edge {
+  fill: var(--panel);
+  stroke: var(--line-strong);
+}
+
+.layout .screen-edge {
+  stroke: var(--line-strong);
+  stroke-dasharray: 4 6;
+}
+
+.layout .floor polygon {
+  fill: color-mix(in srgb, var(--place) 18%, transparent);
+  stroke: var(--place);
+  stroke-width: 1.5;
+}
+
+.layout .floor.closed polygon {
+  fill: none;
+  stroke: var(--faint);
+  stroke-dasharray: 5 4;
+}
+
+.layout .floor text {
+  fill: var(--place);
+}
+
+.layout .floor.closed text {
+  fill: var(--faint);
+}
+
+.layout .layer polygon {
+  fill: color-mix(in srgb, var(--soft) 30%, transparent);
+  stroke: var(--soft);
+}
+
+.layout .spot {
+  --kind: var(--tint);
+}
+
+.layout .spot.exit { --kind: var(--accent); }
+.layout .spot.item { --kind: var(--item); }
+.layout .spot.scenery { --kind: var(--faint); }
+
+.layout .spot rect {
+  fill: color-mix(in srgb, var(--kind) 8%, transparent);
+  stroke: var(--kind);
+  stroke-width: 1.5;
+}
+
+.layout .spot text {
+  fill: var(--kind);
+}
+
+.layout .spot circle {
+  fill: var(--kind);
+}
+
+.layout .spot line {
+  stroke: var(--kind);
+  stroke-width: 2.5;
+}
+
+.layout a.spot:hover rect {
+  fill: color-mix(in srgb, var(--kind) 22%, transparent);
+}
+
+.layout .point path {
+  stroke: var(--character);
+  stroke-width: 2;
+}
+
+.layout .point text {
+  fill: var(--character);
+}
+
+.layout-legend .swatch {
+  height: 12px;
+  border: 1.5px solid;
+  border-radius: 2px;
+}
+
+.swatch.layout-floor { border-color: var(--place); background: color-mix(in srgb, var(--place) 18%, transparent); }
+.swatch.layout-closed { border: 1.5px dashed var(--faint); }
+.swatch.layout-layer { border-color: var(--soft); background: color-mix(in srgb, var(--soft) 30%, transparent); }
+.swatch.layout-exit { border-color: var(--accent); }
+.swatch.layout-item { border-color: var(--item); }
+.swatch.layout-fixture { border-color: var(--tint); }
+.swatch.layout-scenery { border-color: var(--faint); }
+
 /* What a thing says of itself when hovered (tip.js) */
 
 .tip {
