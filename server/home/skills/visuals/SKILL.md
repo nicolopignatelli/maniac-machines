@@ -177,7 +177,9 @@ the next.
 Each picture carries the whole visual direction:
 
 * **Its colours** are the palette's at the moment it shows, from the
-  colour script, anchored by the key colours.
+  colour script, anchored by the key colours. A picture that shows no
+  moment of the story, as a place's or a room's doesn't, has the colours
+  of an ordinary day there.
 * **Its hierarchy and framing** are the direction's, as above: what stands
   out in the game stands out in the picture.
 * **Its technique** is the artwork's rendering, where the influences

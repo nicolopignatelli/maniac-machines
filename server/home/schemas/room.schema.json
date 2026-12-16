@@ -307,7 +307,7 @@
       }
     },
     "picture": {
-      "description": "The room's picture, artwork made outside the game (not the game's background): an image, one of the project's assets, wide, 16:9.",
+      "description": "The room's picture, artwork made outside the game (not the game's background): an image, one of the project's assets, of any size: usually in the room's own proportions, as many screens wide as the room.",
       "$ref": "#/definitions/asset"
     }
   }

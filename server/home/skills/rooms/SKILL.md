@@ -234,8 +234,20 @@ the game's background.
 * **Its concept comes from the room:** what it is for, what is in it,
   which ways lead out, and the place it shows part of. The ways out are in
   the picture, where the player can see them.
+* **Outside the story's time.** As its place's picture does, it shows the
+  room as it is on any day, as neutral as possible about the story: none
+  of the story's events, none of the changes they leave in the room (its
+  spots in their first state, its floor as it is when the game begins),
+  none of the story's characters, and the light of an ordinary day there,
+  not the hour of a chapter. The room at a moment of the story is a
+  chapter's picture, not the room's.
 * **It sits among the other pictures.** The room is part of its place and
   follows the place's picture; rooms side by side look like one world.
+* **Its shape is the room's.** It shows the room whole, as wide as its
+  layout's screens (a room of one screen, the screen's shape; a room of
+  one and a half, half as wide again), so that what is in it stands where
+  the layout has it. Before making it, lay it over the layout's drawing:
+  the ways out, the spots and the floor are where the picture shows them.
 * How it is composed, kept in the visual direction and made is the visuals
   skill's.
 

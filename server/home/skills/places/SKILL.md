@@ -117,6 +117,13 @@ seen, recognisable at a glance.
 * **The angles to come at it from,** when proposing concepts: what it is
   for, at its everyday; who lives there, through their traces; what
   happened there; how it feels to be there.
+* **Outside the story's time.** The picture shows the place as it is on
+  any day, as neutral as possible about the story: none of the story's
+  events, none of the changes they leave behind, none of the story's
+  characters, and the light of an ordinary day there, not the hour of a
+  chapter. The traces it shows are those of what happened before the
+  story. The place at a moment of the story is a chapter's picture, not
+  the place's; the same holds for the gallery.
 * **It sits among the other pictures.** The place is in the game's world,
   so it follows what the world's picture establishes; a place within
   another looks part of it; the chapters' pictures set in it show this

@@ -744,7 +744,8 @@ function roomScreen(id, files, href, asset) {
   about.append(field("Description", text(room.description), "No description yet."),
     field("Shows part of", place, ""), field("Exits", exits.children.length ? exits : null, "No exits yet."));
   const beside = element("div", null, "beside");
-  beside.append(about, picture(room.picture, "No picture yet", asset, "wide"));
+  // A room's picture has no fixed shape: it is usually as wide as the room.
+  beside.append(about, picture(room.picture, "No picture yet", asset));
   return {
     workspace: [screenHead("Room", room.name), shows(path, panel(null, null, beside)),
       shows(path, panel("Layout", null, room.layout ? layoutDrawing(room, files, href)
