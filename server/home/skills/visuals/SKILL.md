@@ -209,7 +209,9 @@ a tool of theirs or have it drawn.
    the director has already accepted.
 3. **Look at the result** against the brief: does it show the concept,
    composed as planned, the way the directions say? If not, change the
-   prompt and make it again rather than settling.
+   prompt and make it again rather than settling. A picture of something
+   laid out, as a room is, is also laid over its layout's drawing (the
+   `rooms` skill says how).
 4. **Show it to the director.** They decide whether it stays; until they
    accept it, it is not the project's.
 5. **Save it** once accepted, as one of the project's assets: the assets

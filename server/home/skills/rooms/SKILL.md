@@ -246,8 +246,15 @@ the game's background.
 * **Its shape is the room's.** It shows the room whole, as wide as its
   layout's screens (a room of one screen, the screen's shape; a room of
   one and a half, half as wide again), so that what is in it stands where
-  the layout has it. Before making it, lay it over the layout's drawing:
-  the ways out, the spots and the floor are where the picture shows them.
+  the layout has it. Its brief places each thing by where the layout puts
+  it: how far across the room, and how high.
+* **Laid over the layout.** Once it is made, and before the director sees
+  it, scale it to the layout's drawing (`./maniac layout ROOM`) and look at
+  the two blended into one: each way out and each spot where the picture
+  shows it, the floor where the picture's ground is, nothing in front of a
+  way out. Where they disagree, make the picture again, or change the
+  layout with the director. Show the director the drawing, the picture and
+  the two laid over each other.
 * How it is composed, kept in the visual direction and made is the visuals
   skill's.
 
