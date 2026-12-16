@@ -56,6 +56,26 @@ describe("the game's verbs", () => {
   });
 });
 
+describe("the kinds of what is so", () => {
+  test("an item lying around is drawn in the items' colour, outlined", async () => {
+    const page = await chrome.open(`${PROJECT}/puzzles/workshop/find-key`, { ready: ".tag" });
+    const look = await page.evaluate(`(() => {
+      const probe = (kind) => {
+        const e = document.createElement("span");
+        e.className = "tag " + kind;
+        document.querySelector(".workspace").append(e);
+        const style = getComputedStyle(e);
+        return { color: style.color, ring: style.boxShadow, fill: style.backgroundColor };
+      };
+      return { items: probe("items"), lying: probe("lying") };
+    })()`);
+    assert.equal(look.lying.color, look.items.color);
+    assert.notEqual(look.lying.ring, "none");
+    assert.notEqual(look.lying.fill, look.items.fill);
+    await page.close();
+  });
+});
+
 describe("the story spine and the moments", () => {
   test("the moments' cells stand under the spine's own", async () => {
     const page = await chrome.open(`${PROJECT}/rooms`, { ready: "nav.moments" });

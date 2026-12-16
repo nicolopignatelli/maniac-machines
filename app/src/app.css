@@ -1032,6 +1032,12 @@ a.node:hover {
   color: var(--fact);
 }
 
+/* An item lying around is an item, outlined: it isn't the player's yet. */
+.tag.lying {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--item) 50%, transparent);
+  color: var(--item);
+}
+
 .tag.verbs {
   background: color-mix(in srgb, var(--verb) 16%, transparent);
   color: var(--verb);
@@ -1168,6 +1174,7 @@ a.tag:hover {
 .lane .characters { --kind: var(--character); }
 .lane .facts { --kind: var(--fact); }
 .lane .verbs { --kind: var(--verb); }
+.lane .lying { --kind: var(--item); }
 
 .lane .bar {
   position: absolute;

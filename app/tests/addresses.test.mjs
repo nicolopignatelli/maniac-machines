@@ -129,6 +129,17 @@ describe("items", () => {
     assert.deepEqual(used.get("Needed by"), ["Fix the winch (2. Low Tide)", "Wind the clock (3. tower)"]);
   });
 
+  test("says where an item lies, and whether it is held by number", () => {
+    const project = fixture();
+    const field = (id, name) => all(show(project, "items", id).root, ".field").find((f) => f.querySelector("h4").textContent === name);
+    assert.deepEqual(all(field("oil-can", "Lies at"), "li").map((li) => [hrefOf(li.querySelector("a")), li.textContent]),
+      [[href("room", "bench"), "Oil can, in WorkbenchFrom the start"]]);
+    assert.equal(field("rope", "Lies at"), undefined);
+    project.files["items/rope.json"].data.countable = true;
+    assert.ok(texts(show(project, "items", "rope").root, "p").includes(
+      "Held by number: puzzles give, take and need as many of it as they say."));
+  });
+
   test("shows an item's forms, from the first, each before those that are forms of it", () => {
     const project = fixture();
     project.files["items/wound.json"] = { part: "item", data: { name: "Wound spring", form_of: "spring" } };

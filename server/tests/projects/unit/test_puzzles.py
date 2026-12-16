@@ -385,3 +385,103 @@ class OnAnItemTest(unittest.TestCase):
                               "solved_by": {"verb": "use", "item": "oil", "on": {"item": "key"}}}]}
         self.assertEqual(puzzles.analyse({"c": chart}, ["c"], GeographyTest.THINGS, KINDS, GeographyTest.GEOGRAPHY,
                                          verbs=self.VERBS)[0], {})
+
+
+class LyingTest(unittest.TestCase):
+    """Items lying at spots: from the start or once put there, picked up where the player can reach them, or taken
+    only by the puzzle solved at their spot."""
+    GEOGRAPHY = GeographyTest.GEOGRAPHY
+    THINGS = GeographyTest.THINGS
+    VERBS = {"push": {"id": "push", "name": "Push"}}
+
+    def spots(self, **more):
+        return {"pier": {"crate": {"id": "crate", "item": "key", **more}}, "lamp": {"shelf": {"id": "shelf",
+                                                                                          "item": "oil"}}}
+
+    def analyse(self, chart, spots=None, countable=frozenset()):
+        return puzzles.analyse({"c": chart}, ["c"], self.THINGS, KINDS, self.GEOGRAPHY, spots or self.spots(),
+                               self.VERBS, countable)
+
+    def test_an_item_lying_where_the_player_can_reach_is_picked_up(self):
+        chart = {"start": {"room": "pier", "gives": {"places": ["jetty"]}}, "goal": "a",
+                 "puzzles": [puzzle("a", needs={"items": ["key"]})]}
+        found, mapped = self.analyse(chart)
+        self.assertEqual(found, {})
+        lying = {c["id"]: (c["at_start"], c["at_end"])
+                 for c in mapped["chapters"][0]["conditions"] if c["kind"] == "lying"}
+        self.assertEqual(lying, {"pier/crate": ("always", "never"), "lamp/shelf": ("always", "always")})
+
+    def test_out_of_reach_it_stays_where_it_lies(self):
+        chart = {"start": {"room": "pier", "gives": {"places": ["jetty"]}}, "goal": "a",
+                 "puzzles": [puzzle("a", needs={"items": ["oil"]})]}
+        self.assertEqual(self.analyse(chart)[0],
+                         {"c": "puzzles/c.json: its goal, 'a', can never be solved: nothing makes the item 'oil' so "
+                               "in time"})
+
+    def test_an_item_that_lies_there_later_is_put_there_by_a_puzzle(self):
+        chart = {"start": {"room": "pier", "gives": {"places": ["jetty"]}}, "goal": "b", "puzzles": [
+            puzzle("a", gives={"lying": ["pier/crate"]}), puzzle("b", needs={"items": ["key"]})]}
+        self.assertEqual(self.analyse(chart, self.spots(later=True))[0], {})
+        chart["puzzles"] = [puzzle("b", needs={"items": ["key"]})]
+        self.assertIn("nothing makes the item 'key' so", self.analyse(chart, self.spots(later=True))[0]["c"])
+
+    def test_a_puzzle_at_its_spot_is_how_it_is_taken(self):
+        take = {**puzzle("a", gives={"items": ["key"]}), "solved_by": {"verb": "push", "on": {"room": "pier",
+                                                                                         "spot": "crate"}}}
+        chart = {"start": {"room": "pier", "gives": {"places": ["jetty"]}}, "goal": "b", "puzzles": [
+            take, puzzle("b", needs={"items": ["key"]})]}
+        found, mapped = self.analyse(chart)
+        self.assertEqual(found, {})
+        self.assertEqual([p["solved"] for p in mapped["chapters"][0]["puzzles"]], ["always", "always"])
+        crate = next(c for c in mapped["chapters"][0]["conditions"] if c["id"] == "pier/crate")
+        self.assertEqual((crate["at_end"], crate["needed_by"], crate["taken_by"]), ("never", [], []))
+
+    def test_what_lies_at_a_spot_there_isnt_is_said(self):
+        chart = {"puzzles": [puzzle("a", gives={"lying": ["pier/nowhere"]})]}
+        self.assertEqual(self.analyse(chart)[0],
+                         {"c": "puzzles/c.json: puzzle 'a' gives the item lying at 'pier/nowhere', which isn't a "
+                               "spot an item lies at (ROOM/SPOT: a spot of a room's layout with its item)"})
+
+    def test_a_dead_end_may_come_from_taking_something(self):
+        chart = {"start": {"room": "pier", "gives": {"places": ["jetty"]}}, "goal": "b", "puzzles": [
+            puzzle("a", needs={"lying": ["pier/crate"]}, gives={"facts": ["read"]}),
+            puzzle("b", needs={"facts": ["read"]})]}
+        self.assertEqual(self.analyse(chart)[0],
+                         {"c": "puzzles/c.json: taking the item 'key' leaves its goal out of reach"})
+
+
+class CountableTest(unittest.TestCase):
+    """Countable items, held by number, and puzzles the player can solve again."""
+
+    def analyse(self, chart):
+        return puzzles.analyse({"c": chart}, ["c"], THINGS, KINDS, countable=frozenset({"oil"}))
+
+    def test_puzzles_need_at_least_as_many_as_they_say(self):
+        chart = {"start": {"gives": {"items": [{"id": "oil", "count": 2}]}}, "goal": "a",
+                 "puzzles": [puzzle("a", needs={"items": [{"id": "oil", "count": 3}]})]}
+        self.assertEqual(self.analyse(chart)[0],
+                         {"c": "puzzles/c.json: its goal, 'a', can never be solved: there are never 3 of the item "
+                               "'oil' in time"})
+        chart["puzzles"].append({**puzzle("more", gives={"items": ["oil"]})})
+        self.assertEqual(self.analyse(chart)[0], {})
+
+    def test_a_repeatable_puzzle_gives_as_often_as_it_is_solved(self):
+        chart = {"goal": "a", "puzzles": [
+            {**puzzle("fill", gives={"items": ["oil"]}), "repeatable": True},
+            puzzle("a", needs={"items": [{"id": "oil", "count": 3}]}, takes={"items": [{"id": "oil", "count": 3}]})]}
+        self.assertEqual(self.analyse(chart)[0], {})
+
+    def test_taking_some_leaves_the_rest(self):
+        chart = {"start": {"gives": {"items": [{"id": "oil", "count": 3}]}}, "goal": "b", "puzzles": [
+            puzzle("a", takes={"items": [{"id": "oil", "count": 2}]}), puzzle("b", needs={"items": ["oil"]})]}
+        self.assertEqual(self.analyse(chart)[0], {})
+        chart["puzzles"][0]["takes"]["items"][0]["count"] = 3
+        self.assertEqual(self.analyse(chart)[0], {"c": "puzzles/c.json: solving 'a' leaves its goal out of reach"})
+
+    def test_only_a_countable_item_comes_by_number(self):
+        chart = {"puzzles": [puzzle("a", gives={"items": [{"id": "key", "count": 2}]})]}
+        self.assertEqual(self.analyse(chart)[0],
+                         {"c": "puzzles/c.json: puzzle 'a' gives 2 of the item 'key', which isn't countable "
+                               "(items/key.json)"})
+        chart = {"puzzles": [puzzle("a", gives={"items": ["oil", {"id": "oil", "count": 2}]})]}
+        self.assertEqual(self.analyse(chart)[0], {"c": "puzzles/c.json: puzzle 'a' gives the item 'oil' twice"})

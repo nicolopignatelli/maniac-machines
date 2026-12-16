@@ -30,6 +30,10 @@
       "type": "string",
       "minLength": 1
     },
+    "countable": {
+      "description": "Whether the protagonists hold it by number: several of the same thing (coins, matches), so that puzzles give, take and need as many of it as they say.",
+      "type": "boolean"
+    },
     "picture": {
       "description": "The item's picture, artwork made outside the game (not how the game shows it): an image, one of the project's assets, square, 1:1.",
       "$ref": "#/definitions/asset"

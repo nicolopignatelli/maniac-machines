@@ -77,7 +77,8 @@ describe("a room's layout", () => {
     const tips = all(drawingOf(), ".spot").map(tipOf);
     assert.deepEqual(tips, [
       { title: "Curtain", rows: [["A way out to", ["Back room"]], "The player stands at the dot to use it, facing back."] },
-      { title: "Oil can", rows: [["An item lying here", ["Oil can"]], "The player stands at the dot to use it, facing left."] },
+      { title: "Oil can", rows: [["An item lying here", ["Oil can", "from the start"]],
+        "The player stands at the dot to use it, facing left."] },
       { title: "Clock", rows: ["Part of the room, to look at or use.", ["How it can look", ["stopped", "ticking"]],
         ["Puzzles solved here", ["Oil the gears: Use Oil can with Clock", "Open the case: Open Clock"]],
         "The player stands at the dot to use it."] },

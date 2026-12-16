@@ -170,12 +170,10 @@ class ProjectFiles:
                 problem = items_problem(path, item_id(path), contents)
                 if problem is not None:
                     found[ITEMS][path] = BrokenDocument(problem, document.data)
-        lying = layout.items_lying(rooms)
         for path, document in found[ROOMS].items():
             if isinstance(document, Document):
                 problem = (rooms_problem(path, document.data, set(places), rooms)
-                           or layout.layout_problem(path, document.data, items)
-                           or layout.lying_problem(path, room_id(path), lying))
+                           or layout.layout_problem(path, document.data, items))
                 if problem is not None:
                     found[ROOMS][path] = BrokenDocument(problem, document.data)
         geography = puzzles.Geography(
@@ -206,7 +204,8 @@ class ProjectFiles:
         charts = {chart_id(path): d.data if isinstance(d, Document) else None for path, d in found[PUZZLES].items()}
         spots = {id: None if room is None else {s["id"]: s for s in room.get("layout", {}).get("spots", [])}
                  for id, room in rooms.items()}
-        problems, mapped = puzzles.analyse(charts, chapter_ids, things, kinds, geography, spots, verbs)
+        countable = frozenset(id for id, item in contents.items() if (item or {}).get("countable"))
+        problems, mapped = puzzles.analyse(charts, chapter_ids, things, kinds, geography, spots, verbs, countable)
         for chapter, problem in problems.items():
             path = f"puzzles/{chapter}.json"
             found[PUZZLES][path] = BrokenDocument(problem, charts[chapter])

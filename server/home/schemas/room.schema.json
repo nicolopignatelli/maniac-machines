@@ -277,9 +277,13 @@
                 "minLength": 1
               },
               "item": {
-                "description": "The item (items/ID.json) lying here until the player takes it.",
+                "description": "The item (items/ID.json) lying here until the player takes it, from the start unless later. The same item may lie at spots of several rooms, where puzzles put it (puzzles.schema.json, lying).",
                 "type": "string",
                 "minLength": 1
+              },
+              "later": {
+                "description": "Whether its item lies here only once a chapter's start or a puzzle puts it here (lying), not from the start.",
+                "type": "boolean"
               }
             }
           }

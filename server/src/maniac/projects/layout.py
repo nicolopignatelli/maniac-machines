@@ -172,27 +172,6 @@ def layout_problem(file: str, room: dict, items: set[str]) -> str | None:
     return None
 
 
-def lying_problem(file: str, id: str, lying: dict[str, list[str]]) -> str | None:
-    """What is wrong with the room `id` (its file `file`) for the items
-    lying in it (`lying`, from items_lying): an item lying in another room
-    as well."""
-    for item, where in lying.items():
-        if id in where and len(where) > 1:
-            others = ", ".join(repr(r) for r in where if r != id)
-            return f"{file}: {item!r} lies here and in {others} too: an item lies in one room"
-    return None
-
-
-def items_lying(rooms: dict[str, dict | None]) -> dict[str, list[str]]:
-    """Each item lying in the rooms' layouts, with the rooms it lies in."""
-    lying: dict[str, list[str]] = {}
-    for id, room in sorted(rooms.items()):
-        for spot in ((room or {}).get("layout") or {}).get("spots", []):
-            if "item" in spot:
-                lying.setdefault(spot["item"], []).append(id)
-    return lying
-
-
 # Which way each facing points on the picture.
 FACING = {"left": (-1, 0), "right": (1, 0), "back": (0, -1), "front": (0, 1)}
 

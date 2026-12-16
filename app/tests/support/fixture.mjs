@@ -122,7 +122,7 @@ const files = {
 };
 
 // A condition of the map, all its lists empty but those given.
-function condition(kind, id, fields) {
+export function condition(kind, id, fields) {
   return { kind, id, at_start: "never", at_end: "never", start_gives: false, start_takes: false,
     made_so_by: [], needed_by: [], taken_by: [], ...fields };
 }

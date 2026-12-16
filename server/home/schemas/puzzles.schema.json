@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "puzzles.schema.json",
   "title": "Puzzles",
-  "description": "A chapter's puzzles, its chart: its file is puzzles/CHAPTER.json in the project, CHAPTER being the id of one of the chapters (chapters.json). Each puzzle needs things to be so (items held, places open, characters there, facts true: facts/ID.json, verbs the player has: verbs.json), makes some so and makes some no longer so; a puzzle comes after those that make so what it needs. Where a chapter's start says which room it begins in, a place a puzzle needs must also be reachable, through the rooms' exits (room.schema.json). What is so when the game begins is the verbs the player has from the start (verbs.json) and what the first chapter's start makes so: nothing else is so that nothing made so. Text is Markdown.",
+  "description": "A chapter's puzzles, its chart: its file is puzzles/CHAPTER.json in the project, CHAPTER being the id of one of the chapters (chapters.json). Each puzzle needs things to be so (items held, places open, characters there, facts true: facts/ID.json, verbs the player has: verbs.json, items lying at spots of the rooms), makes some so and makes some no longer so; a puzzle comes after those that make so what it needs. Where a chapter's start says which room it begins in, a place a puzzle needs must also be reachable, through the rooms' exits (room.schema.json). What is so when the game begins is the verbs the player has from the start (verbs.json), the items lying at spots from the start (room.schema.json) and what the first chapter's start makes so: nothing else is so that nothing made so. Text is Markdown.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -22,13 +22,35 @@
           "additionalProperties": false,
           "properties": {
             "items": {
-              "description": "Items, by their ids (items/ID.json): held by the protagonists.",
+              "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise.",
               "type": "array",
-              "uniqueItems": true,
               "items": {
-                "type": "string",
-                "minLength": 1
-              }
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "count"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "uniqueItems": true
             },
             "places": {
               "description": "Places, by their ids (places/ID.json): open to the protagonists, who can go there.",
@@ -64,6 +86,15 @@
               "items": {
                 "type": "string",
                 "minLength": 1
+              }
+            },
+            "lying": {
+              "description": "Items lying at spots of the rooms' layouts, each as ROOM/SPOT: a spot whose item it is (room.schema.json). The player can pick up what lies at a spot of a room they can reach, unless a puzzle is solved at that spot: then that puzzle is how.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[^/]+/[^/]+$"
               }
             }
           }
@@ -74,13 +105,35 @@
           "additionalProperties": false,
           "properties": {
             "items": {
-              "description": "Items, by their ids (items/ID.json): held by the protagonists.",
+              "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise.",
               "type": "array",
-              "uniqueItems": true,
               "items": {
-                "type": "string",
-                "minLength": 1
-              }
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "count"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "count": {
+                        "type": "integer",
+                        "minimum": 1
+                      }
+                    }
+                  }
+                ]
+              },
+              "uniqueItems": true
             },
             "places": {
               "description": "Places, by their ids (places/ID.json): open to the protagonists, who can go there.",
@@ -116,6 +169,15 @@
               "items": {
                 "type": "string",
                 "minLength": 1
+              }
+            },
+            "lying": {
+              "description": "Items lying at spots of the rooms' layouts, each as ROOM/SPOT: a spot whose item it is (room.schema.json). The player can pick up what lies at a spot of a room they can reach, unless a puzzle is solved at that spot: then that puzzle is how.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^[^/]+/[^/]+$"
               }
             }
           }
@@ -154,13 +216,35 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists.",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise.",
                 "type": "array",
-                "uniqueItems": true,
                 "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "count"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    }
+                  ]
+                },
+                "uniqueItems": true
               },
               "places": {
                 "description": "Places, by their ids (places/ID.json): open to the protagonists, who can go there.",
@@ -196,6 +280,15 @@
                 "items": {
                   "type": "string",
                   "minLength": 1
+                }
+              },
+              "lying": {
+                "description": "Items lying at spots of the rooms' layouts, each as ROOM/SPOT: a spot whose item it is (room.schema.json). The player can pick up what lies at a spot of a room they can reach, unless a puzzle is solved at that spot: then that puzzle is how.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^/]+/[^/]+$"
                 }
               }
             }
@@ -206,13 +299,35 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists.",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise.",
                 "type": "array",
-                "uniqueItems": true,
                 "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "count"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    }
+                  ]
+                },
+                "uniqueItems": true
               },
               "places": {
                 "description": "Places, by their ids (places/ID.json): open to the protagonists, who can go there.",
@@ -248,6 +363,15 @@
                 "items": {
                   "type": "string",
                   "minLength": 1
+                }
+              },
+              "lying": {
+                "description": "Items lying at spots of the rooms' layouts, each as ROOM/SPOT: a spot whose item it is (room.schema.json). The player can pick up what lies at a spot of a room they can reach, unless a puzzle is solved at that spot: then that puzzle is how.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^/]+/[^/]+$"
                 }
               }
             }
@@ -258,13 +382,35 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists.",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise.",
                 "type": "array",
-                "uniqueItems": true,
                 "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "count"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 1
+                        }
+                      }
+                    }
+                  ]
+                },
+                "uniqueItems": true
               },
               "places": {
                 "description": "Places, by their ids (places/ID.json): open to the protagonists, who can go there.",
@@ -300,6 +446,15 @@
                 "items": {
                   "type": "string",
                   "minLength": 1
+                }
+              },
+              "lying": {
+                "description": "Items lying at spots of the rooms' layouts, each as ROOM/SPOT: a spot whose item it is (room.schema.json). The player can pick up what lies at a spot of a room they can reach, unless a puzzle is solved at that spot: then that puzzle is how.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[^/]+/[^/]+$"
                 }
               }
             }
@@ -360,6 +515,10 @@
                 ]
               }
             }
+          },
+          "repeatable": {
+            "description": "Whether the player can solve it again and again, as long as what it needs is so: a source they take from as often as they like.",
+            "type": "boolean"
           },
           "obstacle": {
             "description": "What stands in the way: what the player runs into, and why it holds them back.",

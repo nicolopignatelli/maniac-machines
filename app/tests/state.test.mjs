@@ -6,7 +6,7 @@
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { all, fixture, hrefOf, hrefs, show, texts, tipOf } from "./support/fixture.mjs";
+import { all, condition, fixture, hrefOf, hrefs, show, texts, tipOf } from "./support/fixture.mjs";
 
 const href = hrefs("tide-clock");
 
@@ -130,6 +130,14 @@ describe("the whole game's state", () => {
       "The Harbour", "Bram", "Osk trusts Wren", "The bell shines", "The ferry is ready", "The winch is fixed", "Give", "Open",
       "Use", "Whistle at"]);
     assert.ok([...rowsOf(root).values()].every(({ cells }) => cells.length === 3));
+  });
+
+  test("has a row for each item lying around, under the items the player carries", () => {
+    const project = fixture();
+    project.puzzles.chapters[0].conditions.push(condition("lying", "bench/oil", { at_start: "always", at_end: "some" }));
+    const root = show(project, "state").root;
+    assert.deepEqual(groups(root).slice(0, 2), ["Items the player carries", "Items lying around"]);
+    assert.ok(rowsOf(root).has("Oil can at Oil can, Workbench"));
   });
 
   test("says what a fact is about", () => {

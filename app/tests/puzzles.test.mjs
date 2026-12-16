@@ -188,6 +188,18 @@ describe("a puzzle's screen", () => {
     assert.equal(how.querySelector("a"), null);
   });
 
+  test("tags an item given by number with how many, and an item lying at a spot with where", () => {
+    const project = fixture();
+    const puzzle = project.files["puzzles/harbour.json"].data.puzzles[0];
+    puzzle.gives = { items: [{ id: "rope", count: 3 }], lying: ["bench/oil"] };
+    puzzle.repeatable = true;
+    const root = show(project, "puzzles", "harbour", "find-rope").root;
+    const gives = all(root, ".field").find((f) => f.querySelector("h4").textContent === "Gives");
+    assert.deepEqual(all(gives, "a").map((a) => [a.textContent, hrefOf(a), a.className]), [
+      ["Rope ×3", href("items", "rope"), "tag items"], ["Oil can at Oil can, Workbench", href("room", "bench"), "tag lying"]]);
+    assert.ok(texts(root, "p").includes("The player can solve it again and again, as long as what it needs is so."));
+  });
+
   test("links what it needs, gives and takes to their screens", () => {
     const { root } = show(fixture(), "puzzles", "harbour", "ring-bell");
     const linked = (name) => all(fields(root).get(name), "a").map((a) => [a.textContent, hrefOf(a)]);

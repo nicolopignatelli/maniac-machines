@@ -115,16 +115,6 @@ class LayoutTest(unittest.TestCase):
                          f"{FILE}: the way out to 'hall' has no spot in the layout: say where the player finds it "
                          "(a spot whose exit is 'hall')")
 
-    def test_an_item_lies_in_one_room(self):
-        def with_key():
-            return {"layout": {"screens": 1, "spots": [{"id": "k", "name": "k", "area": [0, 0, 0.1, 0.1],
-                                                        "item": "key"}]}}
-        lying = layout.items_lying({"kitchen": with_key(), "hall": with_key(), "yard": None})
-        self.assertEqual(lying, {"key": ["hall", "kitchen"]})
-        self.assertEqual(layout.lying_problem(FILE, "kitchen", lying),
-                         f"{FILE}: 'key' lies here and in 'hall' too: an item lies in one room")
-        self.assertIsNone(layout.lying_problem(FILE, "yard", lying))
-
     def test_a_wide_room_is_measured_as_it_looks(self):
         # A shape square on a room two screens wide is no square in proportions; crossings are judged as drawn.
         wide = room(screens=2)
