@@ -915,7 +915,7 @@ footer.status {
    optional puzzles step back */
 
 .chart-scroll {
-  width: max-content;
+  width: fit-content;
   min-width: 100%;
 }
 
@@ -1067,6 +1067,16 @@ a.tag:hover {
   max-width: 880px;
   margin: 0 0 12px;
   line-height: 1.5;
+}
+
+/* A panel wider than the workspace, as the timeline is with many chapters,
+   grows to hold all of it: the workspace scrolls, and the panel's frame
+   goes on to the last chapter */
+.panel.wide {
+  flex-shrink: 0;
+  align-self: flex-start;
+  min-width: 100%;
+  width: fit-content;
 }
 
 .timeline {

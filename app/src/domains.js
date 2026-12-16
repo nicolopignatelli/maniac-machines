@@ -1091,7 +1091,9 @@ function overTheStory(puzzles, files, href) {
   entry("thick some missing", "Needed, but only some players have it");
   if (columns.some((c) => c.conditions.some((x) => x.at_start === null)))
     entry("thick unknown", "Not known yet: a chapter before it has a problem");
-  return [intro, legend, panel(null, null, grid)];
+  const board = panel(null, null, grid);
+  board.classList.add("wide");
+  return [intro, legend, board];
 
   // One thing's lane in one chapter.
   function lane(column, kind, id) {
