@@ -47,7 +47,10 @@ HOOKS = [("setupInterface", "HOOK_SETUP_INTERFACE", ""),
          ("rightVerb", "HOOK_RIGHT_VERB", "int obj")]
 FIRST_PREP_VERB = 72
 MAX_ACTION_VERBS = 38          # 2..39: the library's verbs start at 40
-MAX_ACTORS = 15                # actors are 1..15 (0 is no actor); objects start above LIB_ACTORS
+# Actors are 1..12: the engine keeps 13 actor slots for a v6 game such as ours, slot 0 being no actor
+# (ScummEngine::init in scumm.cpp, _numActors); a 13th aborts the game ("Invalid actor"). Objects start above
+# LIB_ACTORS, whatever the number of actors.
+MAX_ACTORS = 12
 ANGLES = {"north": 0, "east": 90, "south": 180, "west": 270}
 DIRS = {"north": "NORTH", "south": "SOUTH", "east": "EAST", "west": "WEST"}
 # iMUSE's setLoop (a player command: 0x100 + 9) repeats a tune this many

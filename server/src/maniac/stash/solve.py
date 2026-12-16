@@ -409,8 +409,8 @@ class Model:
             hs = self.singles(thing, verb)
         if actions is None and hs:
             actions = [a for h in hs for a in h.actions]
-        for h in hs:
-            w.out.handlers.add(id(h))
+        for h in hs:   # by its actions: a handler moved or mirrored onto another thing (Game.handlers_of) is one
+            w.out.handlers.add(id(h.actions))
         if actions is None:
             if verb is not st.WALK_TO:
                 w.out.said.append(verb.reply)
@@ -777,7 +777,7 @@ def _unreachable(model: Model, nodes: dict[tuple, Node], handlers_run: set[int],
                 if (d.name, o.number) not in offered:
                     out.append(f"dialogue {d.name}: the line {o.text!r} ({o.where}) is never offered")
     for thing, h in model.handlers:
-        if id(h) in handlers_run:
+        if id(h.actions) in handlers_run:
             continue
         what = f"{h.verb.label} {thing.name}" + (f" {h.verb.prep} {h.target.name}" if h.target else "")
         out.append(f"{what!r} ({h.where}): the player can never do it")

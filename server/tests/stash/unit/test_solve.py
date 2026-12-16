@@ -86,6 +86,22 @@ class ModelTest(unittest.TestCase):
         self.assertNotIn("Walk to the key", said)     # Walk to on an item is Use
         self.assertNotIn("Give the key with the key", said)
 
+    def test_two_items_used_together_work_in_either_order(self):
+        g, hall = game()
+        can = g.item("can", "the can", carried=True)
+        rag = g.item("rag", "the rag", carried=True)
+        oily = g.flag("oily")
+        can.on(USE, rag, set_flag(oily), end_game())
+        m = Model(g)
+        start = m.start().state
+        pair = ("Use the can with the rag", "Use the rag with the can")
+        either = [x for x in m.moves(start) if m.describe(x) in pair]
+        self.assertEqual(len(either), 2)
+        for move in either:
+            self.assertEqual(m.step(start, move).state.flags, (True,), m.describe(move))
+        sol = solve.solve(m)
+        self.assertFalse(any("rag" in w for w in sol.unreachable), sol.unreachable)   # one handler, done either way
+
     def test_a_move_nothing_handles_gives_the_verbs_reply(self):
         g, hall = game()
         hall.object("lamp", "the lamp")

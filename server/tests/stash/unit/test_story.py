@@ -163,6 +163,14 @@ class CompilerTest(unittest.TestCase):
             compile_story(game, self.out)
         return str(e.exception)
 
+    def test_no_more_actors_than_the_engine_has(self):
+        game, _, _ = small_game()
+        for i in range(11):
+            game.actor(f"extra{i}", "someone")
+        compile_story(game, self.out)   # twelve: the engine's actors 1..12
+        game.actor("thirteenth", "one too many")
+        self.assertIn("13 actors (with lights); the engine has 12", self.errors(game))
+
     def test_names_must_match_the_scene(self):
         game, _, hall = small_game()
         hall.object("sofa", "the sofa")

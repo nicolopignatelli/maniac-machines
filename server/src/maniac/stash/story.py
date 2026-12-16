@@ -1354,13 +1354,18 @@ class Game:
     def handlers_of(self, thing: Thing) -> list[Handler]:
         """A thing's handlers as the game runs them. Two-object handlers
         belong to the item they start with: one given to the second
-        object moves to the first ("Use can with flowerbed" is the can's)."""
+        object moves to the first ("Use can with flowerbed" is the can's).
+        One between two items is both items': the player may pick either
+        first, and the engine runs the first one's ("Use can with rag" and
+        "Use rag with can" do the same), unless each has its own."""
         own = [h for h in thing.handlers if h.target is None or isinstance(thing, Item)]
         if isinstance(thing, Item):
+            mine = {(h.verb, h.target) for h in own}
             for other in self.things():
-                if isinstance(other, Item):
+                if other is thing:
                     continue
-                own += [Handler(h.verb, other, h.actions, h.where) for h in other.handlers if h.target is thing]
+                own += [Handler(h.verb, other, h.actions, h.where) for h in other.handlers
+                        if h.target is thing and (h.verb, other) not in mine]
         return own
 
     @property
