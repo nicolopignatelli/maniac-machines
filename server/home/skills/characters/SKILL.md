@@ -215,9 +215,11 @@ them from it alone. It fixes the look, not the acting.
 
 * Each character is a file of the project's (see the schema). A
   relationship names the other character by their id. The protagonists are
-  the characters whose role is protagonist: the ones the player plays.
-  Chapters' starts and puzzles bring characters to points of rooms, and
-  conversations name the characters in them, by their ids. The goal the
+  the characters whose role is protagonist: the ones the player can play,
+  when the story makes them playable (the `puzzles` skill). Chapters'
+  starts, puzzles and events bring characters to points of rooms, or have
+  them follow a protagonist, and conversations name the characters in them,
+  by their ids. The goal the
   protagonists pursue is in the story, and so are its chapters, some of
   which advance a character's arc (the `story` skill).
 * Their pictures are assets of the project's: the assets skill says where

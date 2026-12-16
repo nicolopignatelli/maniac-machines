@@ -39,7 +39,10 @@ something the player says.
 
 A conversation is held with one or more characters: talking to them opens
 the conversation of theirs that is held at that moment, so that what they
-have to say can change as the story goes. It is made of nodes: what is
+have to say can change as the story goes. It says what must be so for it to
+be held, among it which of its characters must be there; and a character
+has one conversation held at any moment, so that talking to them is never
+in doubt. It is made of nodes: what is
 said on arriving at a node, then the choices the player has there. A choice
 is a line the player's character says, with the reply to it, and where the
 conversation goes next: to another node, back to where it came from, or to
@@ -109,7 +112,7 @@ director, for the game and conversation by conversation.
 
 1. **What it is for:** what the player learns, gets or gets done in it,
    what it shows of the characters, who is in it, and when it is held: at
-   which moments of the story, after what.
+   which moments of the story, after what, and who must be there.
 2. **Its layout:** where it opens, the topics the player comes back to,
    and where each branch leads; which choices go once said and which stay;
    which are offered only when something is so, or after another.
@@ -125,10 +128,11 @@ director, for the game and conversation by conversation.
 * **Check the project after each change** (see the Studio's guide). It
   reports a conversation with a character, an item, a place, a fact or a
   verb the project doesn't have, a node or a choice that isn't there where
-  something leads to it, a line said by someone not in the conversation,
-  and a puzzle solved by a choice there isn't; and, playing the puzzles, a
+  something leads to it, a line said by someone not in the conversation, a
+  conversation that doesn't say which of its characters must be there, and
+  a puzzle solved by a choice there isn't; and, playing the puzzles, a
   puzzle whose conversation can never be held or whose choice is never
-  offered in time.
+  offered in time, and two conversations held with one character at once.
 * **Go through it as the player would,** along every way: every choice
   read, the lines in order, and the conversation read back as a whole.
   Look for a clue the player can lose, a character more patient than they

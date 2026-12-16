@@ -99,9 +99,11 @@ chapter (the `puzzles` skill says how to read it). Look at it as a whole:
   the player's trust. Decide with the director, and keep to it.
 * **Several protagonists.** Where several protagonists carry items, giving
   items from one to another is part of the play, and each line of the
-  story has its share of items, with some passing between them. Each holds
-  their own, and hands it over where the two can meet; what comes by number
-  is held in common.
+  story has its share of items, with some passing between them. Whether
+  each holds their own, handing it over where they meet, or all of them
+  hold everything in common, is one of the game's rules of play (the
+  `play` skill); a single item can still be held in common where each holds
+  their own. Put it to the director.
 
 ## Items that change
 
@@ -173,7 +175,8 @@ it in play.
 ## In the Studio
 
 * Each item is a file of the project's (see the schema): it can say which
-  item it is a form of, and whether it is held by number. The puzzles name
+  item it is a form of, whether it is held by number, and whether the
+  protagonists hold it in common. The puzzles name
   the items they need, give and take by their ids, by number for those held
   by number, and where items lie at spots of the rooms, by the room and the
   spot; facts can be about an item (the `puzzles` skill). A spot of a

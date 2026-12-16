@@ -1,6 +1,6 @@
 ---
 name: verbs
-description: Use when working out or changing a Maniac Machines game's verbs with the director (the user): what the player can do to what they see and carry, how many verbs the game has and what each means, which take an item, which the player gets later in the game or loses, which belong to some of the protagonists only, and how the verbs shape its puzzles.
+description: Use when working out or changing a Maniac Machines game's verbs with the director (the user): what the player can do to what they see and carry, how many verbs the game has and what each means, which take an item and in which order, which the protagonists have as the game begins and which they get or lose later, which belong to some of them only, and how the verbs shape its puzzles.
 ---
 
 # The game's verbs
@@ -82,12 +82,15 @@ both to the director, with what each means for their game.
   builds every sentence the same way.
 * **The joining word** says how the item meets the thing; choose the one
   that reads naturally for what the verb does, with the director.
+* **In which order.** Whether using one thing with another works whichever
+  the player picks first, or only as the sentence says it, is the
+  director's to decide, verb by verb.
 
 ## Verbs over the game
 
-A verb is the player's from the start, unless it comes later; a verb can
-also be taken away. What the player can do then changes during the game,
-as what they carry does.
+The protagonists have the verbs the first chapter's start gives them;
+others come later, and a verb can also be taken away. What the player can
+do then changes during the game, as what they carry does.
 
 * **A verb that comes later is something the player gains:** an ability
   learned, a power found, a way of acting the story opens. Give it where the
@@ -102,8 +105,8 @@ Where the player plays several protagonists, each can have verbs of their
 own: what one can do and another can't. The game is then solved by
 combining them, each taking on what only they can do, at some risk of
 confusing the player about who can do what. A verb that belongs to one has
-a reason in who they are (the `characters` skill); a verb that comes later
-comes to the one who gets it.
+a reason in who they are (the `characters` skill). Who has each verb, as
+the game begins and after, is said where it is given: to whom.
 
 ## Verbs and puzzles
 
@@ -139,9 +142,11 @@ comes to the one who gets it.
 
 * **Check the project after each change** (see the Studio's guide). It
   reports a puzzle solved with a verb the game doesn't have, an item with a
-  verb that takes none, a verb that takes an item with none, a verb named
-  for a character who isn't one of the protagonists, and a puzzle whose verb
-  the player doesn't have yet when it could otherwise be solved.
+  verb that takes none, a verb that takes an item with none, a verb that
+  takes an item without saying in which order, a verb given to a character
+  who isn't one of the protagonists, or not said to whom where several
+  could get it, and a puzzle whose verb nobody the player can play has yet
+  when it could otherwise be solved.
 * **Look at the verbs over the whole game and chapter by chapter,** as the
   director sees them in the app: a verb no puzzle uses; a game, or a
   chapter, whose puzzles are nearly all solved with one verb; a verb that
@@ -150,11 +155,12 @@ comes to the one who gets it.
 ## In the Studio
 
 * The game's verbs are one file of the project's, in the order the game
-  shows them (see the schema): a verb some of the protagonists have from
-  the start names them. Puzzles name the verb they are solved with, and
-  chapter starts and puzzles name the verbs they give and take, by id; with
-  several protagonists, a puzzle gives a verb to the one who solves it.
+  shows them (see the schema): what each is, not who has it. Puzzles name
+  the verb they are solved with, and chapters' starts, puzzles and events
+  name the verbs they give and take, by id: a puzzle gives a verb to the
+  one who solves it, and a start or an event to whom it says.
 * After changing them, check the project (see the Studio's guide).
 * The director sees, in the Studio's app and as they change, the game's
-  verbs and how much each chapter's puzzles use them, each chapter's
-  puzzles by verb, and, among what the player has, when they have each verb.
+  verbs, what first gives each and how much each chapter's puzzles use
+  them, each chapter's puzzles by verb, and, among what the player has,
+  when they have each verb.
