@@ -223,14 +223,20 @@ def chapters_problem(file: str, chapters: list[dict], characters: set[str]) -> s
     return None
 
 
-def verbs_problem(file: str, verbs: list[dict]) -> str | None:
+def verbs_problem(file: str, verbs: list[dict], protagonists: set[str] | None = None) -> str | None:
     """What is wrong with the verbs, as their schema has them, that the
-    schema can't tell: two verbs with one id."""
+    schema can't tell: two verbs with one id, or a verb that names a
+    character who isn't one of the several protagonists (`protagonists`,
+    their ids; none when the game has one, or none)."""
     seen = set()
     for verb in verbs:
         if verb["id"] in seen:
             return f"{file}: two verbs are called {verb['id']!r}"
         seen.add(verb["id"])
+        for character in verb.get("characters", []):
+            if character not in (protagonists or set()):
+                return (f"{file}: the verb {verb['id']!r} is {character!r}'s, who isn't one of the protagonists the "
+                        f"player plays (characters/ID.json, role protagonist, with others)")
     return None
 
 

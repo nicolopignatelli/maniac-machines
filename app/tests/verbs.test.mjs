@@ -6,7 +6,7 @@
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { all, changes, fixture, hrefOf, hrefs, show, texts, tipOf } from "./support/fixture.mjs";
+import { all, changes, condition, fixture, hrefOf, hrefs, show, texts, tipOf } from "./support/fixture.mjs";
 
 const href = hrefs("tide-clock");
 const cells = (tr) => all(tr, "td, th").map((c) => c.textContent);
@@ -94,5 +94,40 @@ describe("the feed of the verbs", () => {
       { subject: "Open", section: "Verb", detail: "added when the player has it", href: href("verb", "open") },
       { subject: "Push", section: "Verb", detail: "added", href: href("verb", "push") },
       { subject: "Give", section: "Verb", detail: "removed", href: href("verbs") }]);
+  });
+});
+
+describe("several protagonists", () => {
+  const several = () => {
+    const project = fixture();
+    project.files["characters/osk.json"].data.role = "protagonist";
+    project.files["verbs.json"].data[3].characters = ["osk"];
+    project.files["puzzles/workshop.json"].data.start.player = "wren";
+    project.files["puzzles/workshop.json"].data.start.gives.items = ["oil-can", { id: "rope", to: "osk" }];
+    project.files["puzzles/workshop.json"].data.puzzles[1].solved_by.by = "osk";
+    project.puzzles.chapters[0].conditions.push(condition("holds", "osk:rope", { at_start: "always", at_end: "always" }));
+    return project;
+  };
+
+  test("a verb some have names whose it is", () => {
+    const table = show(several(), "verbs").root.querySelector("table.verbs-table");
+    assert.equal(all(table, "tr")[4].querySelectorAll("td")[1].textContent, "Later in the game (Old Osk)");
+    const fields = new Map(all(show(several(), "verb", "whistle").root, ".field")
+      .map((f) => [f.querySelector("h4").textContent, f.textContent]));
+    assert.equal(fields.get("Whose it is"), "Whose it isOld Osk");
+  });
+
+  test("a chapter's start says whom the player plays, and to whom it gives what", () => {
+    const start = show(several(), "puzzles", "workshop").root.querySelector(".node.start");
+    assert.equal(start.querySelector("small").textContent, "The chapter starts · playing Wren");
+    assert.ok(texts(start, ".tag").includes("Rope (to Old Osk)"));
+  });
+
+  test("a puzzle says who solves it, and the state who carries what", () => {
+    const how = all(show(several(), "puzzles", "workshop", "oil-gears").root, ".field")
+      .find((f) => f.querySelector("h4").textContent === "How the player solves it");
+    assert.equal(how.querySelector("p").textContent, "Use Oil can with Clock, in Workbench (by Old Osk)");
+    const labels = texts(show(several(), "state").root, ".timeline-label a");
+    assert.ok(labels.includes("Rope (Old Osk)"));
   });
 });

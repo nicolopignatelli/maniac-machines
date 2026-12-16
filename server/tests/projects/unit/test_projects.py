@@ -370,6 +370,13 @@ class ItemsTest(unittest.TestCase):
 
 
 class VerbsTest(unittest.TestCase):
+    def test_a_verb_only_some_protagonists_have_names_them(self):
+        zap = [{"id": "zap", "name": "Zap", "characters": ["ann"]}]
+        self.assertIsNone(verbs_problem("verbs.json", zap, {"ann", "bo"}))
+        self.assertEqual(verbs_problem("verbs.json", zap, set()),
+                         "verbs.json: the verb 'zap' is 'ann''s, who isn't one of the protagonists the player plays "
+                         "(characters/ID.json, role protagonist, with others)")
+
     def test_one_id_one_verb(self):
         self.assertIsNone(verbs_problem("verbs.json", [{"id": "use", "name": "Use"}, {"id": "give", "name": "Give"}]))
         self.assertEqual(verbs_problem("verbs.json", [{"id": "use", "name": "Use"}, {"id": "use", "name": "Use"}]),

@@ -16,13 +16,18 @@
           "type": "string",
           "minLength": 1
         },
+        "player": {
+          "description": "With several protagonists (characters/ID.json, role protagonist), the one the player plays as the chapter begins: what the start gives, and the verbs, go to them unless it says to whom.",
+          "type": "string",
+          "minLength": 1
+        },
         "gives": {
           "description": "What it makes so.",
           "type": "object",
           "additionalProperties": false,
           "properties": {
             "items": {
-              "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise.",
+              "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. With several protagonists, each holds their own (countable items are held in common): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to).",
               "type": "array",
               "items": {
                 "oneOf": [
@@ -34,8 +39,7 @@
                     "type": "object",
                     "additionalProperties": false,
                     "required": [
-                      "id",
-                      "count"
+                      "id"
                     ],
                     "properties": {
                       "id": {
@@ -45,8 +49,13 @@
                       "count": {
                         "type": "integer",
                         "minimum": 1
+                      },
+                      "to": {
+                        "type": "string",
+                        "minLength": 1
                       }
-                    }
+                    },
+                    "minProperties": 2
                   }
                 ]
               },
@@ -132,7 +141,7 @@
           "additionalProperties": false,
           "properties": {
             "items": {
-              "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise.",
+              "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. With several protagonists, each holds their own (countable items are held in common): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to).",
               "type": "array",
               "items": {
                 "oneOf": [
@@ -144,8 +153,7 @@
                     "type": "object",
                     "additionalProperties": false,
                     "required": [
-                      "id",
-                      "count"
+                      "id"
                     ],
                     "properties": {
                       "id": {
@@ -156,7 +164,8 @@
                         "type": "integer",
                         "minimum": 1
                       }
-                    }
+                    },
+                    "minProperties": 2
                   }
                 ]
               },
@@ -243,7 +252,7 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise.",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. With several protagonists, each holds their own (countable items are held in common): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to).",
                 "type": "array",
                 "items": {
                   "oneOf": [
@@ -255,8 +264,7 @@
                       "type": "object",
                       "additionalProperties": false,
                       "required": [
-                        "id",
-                        "count"
+                        "id"
                       ],
                       "properties": {
                         "id": {
@@ -267,7 +275,8 @@
                           "type": "integer",
                           "minimum": 1
                         }
-                      }
+                      },
+                      "minProperties": 2
                     }
                   ]
                 },
@@ -353,7 +362,7 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise.",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. With several protagonists, each holds their own (countable items are held in common): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to).",
                 "type": "array",
                 "items": {
                   "oneOf": [
@@ -365,8 +374,7 @@
                       "type": "object",
                       "additionalProperties": false,
                       "required": [
-                        "id",
-                        "count"
+                        "id"
                       ],
                       "properties": {
                         "id": {
@@ -376,8 +384,13 @@
                         "count": {
                           "type": "integer",
                           "minimum": 1
+                        },
+                        "to": {
+                          "type": "string",
+                          "minLength": 1
                         }
-                      }
+                      },
+                      "minProperties": 2
                     }
                   ]
                 },
@@ -463,7 +476,7 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise.",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. With several protagonists, each holds their own (countable items are held in common): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to).",
                 "type": "array",
                 "items": {
                   "oneOf": [
@@ -475,8 +488,7 @@
                       "type": "object",
                       "additionalProperties": false,
                       "required": [
-                        "id",
-                        "count"
+                        "id"
                       ],
                       "properties": {
                         "id": {
@@ -487,7 +499,8 @@
                           "type": "integer",
                           "minimum": 1
                         }
-                      }
+                      },
+                      "minProperties": 2
                     }
                   ]
                 },
@@ -607,6 +620,11 @@
                     }
                   }
                 ]
+              },
+              "by": {
+                "description": "With several protagonists, the one who solves it, if only they can: otherwise, whichever has what it needs.",
+                "type": "string",
+                "minLength": 1
               }
             }
           },

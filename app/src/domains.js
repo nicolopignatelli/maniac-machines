@@ -1234,6 +1234,10 @@ function conditions(changes) {
 // The name of one of the project's things, by its kind and id, or its id if it has none.
 function nameOf(files, kind, id) {
   if (kind === "verbs") return verbsOf(files).find((v) => v.id === id)?.name ?? id;
+  if (kind === "holds" || kind === "has") {   // PROTAGONIST:ITEM, PROTAGONIST:VERB
+    const [who, what] = id.split(":");
+    return `${nameOf(files, kind === "holds" ? "items" : "verbs", what)} (${nameOf(files, "characters", who)})`;
+  }
   if (kind === "positions") {   // CHARACTER@ROOM/POINT
     const [character, at] = id.split("@");
     const [roomId, point] = at.split("/");
@@ -1258,12 +1262,14 @@ function thingHref(href, kind, id) {
   return kind === "facts" ? href("fact", id) : kind === "rooms" ? roomHref(href, id)
     : kind === "places" ? placeHref(href, id) : kind === "verbs" ? href("verb", id)
       : kind === "lying" ? roomHref(href, id.split("/")[0])
-        : kind === "positions" ? roomHref(href, id.split("@")[1].split("/")[0]) : href(kind, id);
+        : kind === "positions" ? roomHref(href, id.split("@")[1].split("/")[0])
+          : kind === "holds" ? href("items", id.split(":")[1]) : kind === "has" ? href("verb", id.split(":")[1]) : href(kind, id);
 }
 
 // A condition as a tag, a link to its thing if `linked`; a fact's tag says it in full when hovered.
 function tag(files, href, [kind, id, count, entry], linked) {
-  const where = entry?.room ? ` (at ${entry.point}, ${nameOf(files, "rooms", entry.room)})` : "";
+  const where = entry?.room ? ` (at ${entry.point}, ${nameOf(files, "rooms", entry.room)})`
+    : entry?.to ? ` (to ${nameOf(files, "characters", entry.to)})` : "";
   const label = `${nameOf(files, kind, id)}${count > 1 ? ` ×${count}` : ""}${where}`;
   const e = linked ? link(thingHref(href, kind, id), label) : element("span", label);
   e.className = `tag ${kind}`;
@@ -1293,12 +1299,20 @@ function solvedAs(files, solved) {
 // The sentence, then where it is said: in a room (linked, if `href`), or in
 // the inventory; to a character, wherever they are.
 function solvedWhere(files, solved, href) {
-  if (solved.on.character) return element("p", solvedAs(files, solved));
+  const by = solved.by ? ` (by ${nameOf(files, "characters", solved.by)})` : "";
+  if (solved.on.character) return element("p", `${solvedAs(files, solved)}${by}`);
   const p = element("p", `${solvedAs(files, solved)}, in `);
   if (solved.on.item) p.append("the inventory");
   else if (href) p.append(link(roomHref(href, solved.on.room), nameOf(files, "rooms", solved.on.room)));
   else p.append(nameOf(files, "rooms", solved.on.room));
+  if (by) p.append(by);
   return p;
+}
+
+// When the player has a verb: from the start or later, and, of several protagonists, whose it is.
+function verbHadBy(files, verb) {
+  const whose = verb.characters?.length ? ` (${verb.characters.map((c) => nameOf(files, "characters", c)).join(", ")})` : "";
+  return `${verb.later ? "Later in the game" : "From the start"}${whose}`;
 }
 
 // A verb's sentence, as the player makes it: "Use … with …", "Push …".
@@ -1483,7 +1497,8 @@ function chart(chapterId, chart_, mapped, files, href, map) {
     received.append(t);
   }
   const given = tags(chart_.start?.gives);
-  start.append(element("small", "The chapter starts"), ...(given.children.length || !received.children.length ? [given] : []),
+  const player = chart_.start?.player ? ` · playing ${nameOf(files, "characters", chart_.start.player)}` : "";
+  start.append(element("small", `The chapter starts${player}`), ...(given.children.length || !received.children.length ? [given] : []),
     ...(received.children.length ? [received] : []));
   box.append(start);
   for (const [id, puzzle] of puzzles) {
@@ -1634,6 +1649,10 @@ const TIMELINE_WORDS = {
     needed: "Needed there by", startTakes: "Gone as the chapter begins", goes: "Taken from there by" },
   positions: { already: "Already standing there", startGives: "There as the chapter begins", comes: "Comes there with",
     needed: "Needed there by", startTakes: "Gone as the chapter begins", goes: "Leaves with" },
+  holds: { already: "Already carried", startGives: "Given as the chapter begins", comes: "Found in",
+    needed: "Used in", startTakes: "Taken away as the chapter begins", goes: "Gone after" },
+  has: { already: "Already theirs", startGives: "Theirs as the chapter begins", comes: "Theirs with",
+    needed: "Solves", startTakes: "Lost as the chapter begins", goes: "Lost with" },
 };
 
 // The story's state over the chapters, as a timeline: a row for
@@ -1662,6 +1681,8 @@ function overTheStory(puzzles, files, href) {
     ["Places the player can go", (c) => c[0] === "places"],
     ["Characters the player can meet", (c) => c[0] === "characters"],
     ["Where characters stand", (c) => c[0] === "positions"],
+    ["Who carries what", (c) => c[0] === "holds"],
+    ["Who can use which verb", (c) => c[0] === "has"],
     ["Facts that are true", (c) => c[0] === "facts"],
     ["Verbs the player can use", (c) => c[0] === "verbs"]];
   const factKind = (c) => {
@@ -1849,7 +1870,8 @@ function chapterState(chapterId, map, files, href) {
   const touched = (c) => c.needed_by.length || c.made_so_by.length || c.taken_by.length || c.start_takes;
   const carried = column.conditions.filter((c) => !touched(c) && (so(c.at_start) || c.start_gives));
   const groups = [["Items the player carries", "items"], ["Items lying around", "lying"], ["Places the player can go", "places"],
-    ["Characters the player can meet", "characters"], ["Where characters stand", "positions"], ["Facts that are true", "facts"],
+    ["Characters the player can meet", "characters"], ["Where characters stand", "positions"],
+    ["Who carries what", "holds"], ["Who can use which verb", "has"], ["Facts that are true", "facts"],
     ["Verbs the player can use", "verbs"]];
   const stepOf = (ids) => ids.map((p) => rows.get(p) ?? 1);
   for (const [name, kind] of groups) {
@@ -1911,7 +1933,8 @@ function chapterState(chapterId, map, files, href) {
   if (carried.length) {
     const words = { items: ["item", "items"], places: ["place", "places"], characters: ["character", "characters"],
       facts: ["fact", "facts"], verbs: ["verb", "verbs"], lying: ["item lying around", "items lying around"],
-      positions: ["character standing", "characters standing"] };
+      positions: ["character standing", "characters standing"], holds: ["item carried", "items carried"],
+      has: ["verb had", "verbs had"] };
     const counts = Object.entries(words).map(([kind, [one, many]]) => {
       const count = carried.filter((c) => c.kind === kind).length;
       return count ? `${count} ${count === 1 ? one : many}` : null;
@@ -2037,7 +2060,7 @@ function gameVerbs(files, href) {
     const name = element("td");
     name.append(link(href("verb", verb.id), sentenceOf(verb)));
     if (verb.description) name.append(element("small", verb.description));
-    row(name, element("td", verb.later ? "Later in the game" : "From the start"),
+    row(name, element("td", verbHadBy(files, verb)),
       chapters.map(({ chapter }) => count(chapter.id, (p) => p.solved_by?.verb === verb.id)));
   }
   const unplaced = chapters.map(({ chapter }) => count(chapter.id, (p) => !p.solved_by));
@@ -2091,7 +2114,9 @@ function verbScreen(id, files, href) {
   about.append(field("What it's for", text(verb.description), "Not said yet."),
     field("The player's sentence", element("p", sentenceOf(verb)), ""),
     field("The player has it", element("p", verb.later
-      ? "Later in the game: once a chapter's start or a puzzle gives it." : "From the start of the game."), ""));
+      ? "Later in the game: once a chapter's start or a puzzle gives it." : "From the start of the game."), ""),
+    ...(verb.characters?.length ? [field("Whose it is", element("p", verb.characters.map((c) => nameOf(files, "characters", c))
+      .join(", ")), "")] : []));
   return {
     workspace: [screenHead("Verb", verb.name), shows("verbs.json", panel(null, null, about)), usedIn(files, "verbs", id, href)],
     crumbs: [[verb.name]],
@@ -2121,7 +2146,8 @@ const verbs = {
     const entries = [];
     for (const [id, verb] of now) {
       const detail = old.has(id) ? changed(old.get(id), verb,
-        { name: "name", description: "what it's for", preposition: "preposition", later: "when the player has it" })
+        { name: "name", description: "what it's for", preposition: "preposition", later: "when the player has it",
+          characters: "whose it is" })
         : "added";
       if (detail) entries.push({ subject: verb.name, section: "Verb", detail, href: href("verb", id) });
     }

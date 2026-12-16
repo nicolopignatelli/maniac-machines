@@ -553,3 +553,68 @@ class CharactersInRoomsTest(unittest.TestCase):
         self.assertEqual(self.analyse(chart)[0],
                          {"c": "puzzles/c.json: puzzle 'a' is solved on 'zed', which isn't one of the characters "
                                "(characters/zed.json)"})
+
+
+class SeveralProtagonistsTest(unittest.TestCase):
+    """Several protagonists: each holds their own items, has their own verbs and stands in their own room; they hand
+    each other what they hold where they can meet."""
+    GEOGRAPHY = GeographyTest.GEOGRAPHY
+    THINGS = {**GeographyTest.THINGS, "characters": {"bo", "ann"}}
+    POINTS = {"pier": frozenset({"end"}), "stairs": frozenset({"top"}), "lamp": frozenset({"lens"}),
+              "boat": frozenset({"bow"})}
+    VERBS = {"push": {"id": "push", "name": "Push"}, "zap": {"id": "zap", "name": "Zap", "characters": ["ann"]}}
+
+    def analyse(self, chart):
+        spots = {"pier": {"rope": {"id": "rope"}}}
+        return puzzles.analyse({"c": chart}, ["c"], self.THINGS, KINDS, self.GEOGRAPHY, spots, self.VERBS,
+                               points=self.POINTS, protagonists=("ann", "bo"))
+
+    def start(self, **gives):
+        return {"player": "ann", "gives": {"places": ["jetty", "tower", "top", "sea"], **gives}}
+
+    def test_a_puzzle_is_solved_by_the_one_who_holds_what_it_needs(self):
+        chart = {"start": self.start(items=["key", {"id": "oil", "to": "bo"}]), "goal": "a",
+                 "puzzles": [puzzle("a", needs={"items": ["key", "oil"]})]}
+        found, mapped = self.analyse(chart)
+        self.assertEqual(found, {})   # they meet, and one hands the other what it lacks
+        held = {c["id"]: c["at_start"] for c in mapped["chapters"][0]["conditions"] if c["kind"] == "holds"}
+        self.assertEqual((held["ann:key"], held["bo:oil"]), ("always", "always"))
+
+    def test_who_cant_meet_cant_hand_anything_over(self):
+        chart = {"start": {**self.start(items=["key", {"id": "oil", "to": "bo"}]),
+                           "gives": {"places": ["jetty", "sea"], "items": ["key", {"id": "oil", "to": "bo"}],
+                                     "characters": [{"id": "ann", "room": "pier", "point": "end"},
+                                                    {"id": "bo", "room": "boat", "point": "bow"}]}},
+                 "goal": "a", "puzzles": [puzzle("a", needs={"items": ["key", "oil"]})]}
+        self.assertEqual(self.analyse(chart)[0],
+                         {"c": "puzzles/c.json: its goal, 'a', can never be solved: what it needs is never all so at "
+                               "once"})
+
+    def test_a_verb_only_some_have(self):
+        zap = {**puzzle("a"), "solved_by": {"verb": "zap", "on": {"room": "pier", "spot": "rope"}}}
+        chart = {"start": self.start(), "goal": "a", "puzzles": [zap]}
+        self.assertEqual(self.analyse(chart)[0], {})
+        zap["solved_by"]["by"] = "bo"
+        self.assertEqual(self.analyse(chart)[0],
+                         {"c": "puzzles/c.json: its goal, 'a', can never be solved: what it needs is never all so at "
+                               "once"})
+
+    def test_what_a_puzzle_gives_goes_to_who_solves_it_or_to_whom_it_says(self):
+        chart = {"start": self.start(), "goal": "b", "puzzles": [
+            {**puzzle("a", gives={"items": ["key"]}), "solved_by": {"verb": "push", "by": "bo",
+                                                                     "on": {"room": "pier", "spot": "rope"}}},
+            puzzle("b", needs={"items": ["key"]})]}
+        mapped = self.analyse(chart)[1]["chapters"][0]
+        self.assertIn("bo:key", {c["id"] for c in mapped["conditions"] if c["kind"] == "holds"})
+
+    def test_whom_the_start_gives_to_is_said(self):
+        chart = {"start": {"gives": {"items": ["key"]}}}
+        self.assertEqual(self.analyse(chart)[0],
+                         {"c": "puzzles/c.json: its start gives or takes items or verbs, but the game has several "
+                               "protagonists: say whom the player plays as the chapter begins (player)"})
+        chart = {"start": {"player": "zed"}}
+        self.assertIn("who isn't one of the protagonists", self.analyse(chart)[0]["c"])
+        chart = {"puzzles": [puzzle("a", gives={"items": [{"id": "key", "to": "zed"}]})]}
+        self.assertEqual(self.analyse(chart)[0],
+                         {"c": "puzzles/c.json: puzzle 'a' gives an item to 'zed', who isn't one of the protagonists "
+                               "the player plays (characters/ID.json, role protagonist, with others)"})

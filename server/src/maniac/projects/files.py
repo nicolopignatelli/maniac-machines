@@ -192,10 +192,14 @@ class ProjectFiles:
         chapters = found[CHAPTERS].get(CHAPTERS.pattern)
         chapter_ids = ([] if chapters is None else [c["id"] for c in chapters.data]
                        if isinstance(chapters, Document) else None)
+        # The characters the player plays: with several, each holds their own items and has their own verbs.
+        protagonists = tuple(sorted(character_id(path) for path, d in found[CHARACTERS].items()
+                                    if isinstance(d, Document) and d.data.get("role") == "protagonist"))
+        several = set(protagonists) if len(protagonists) > 1 else set()
         # The game's verbs by id: none if there is no verbs file, unknown if it is broken.
         for path, document in found[VERBS].items():
             if isinstance(document, Document):
-                problem = verbs_problem(path, document.data)
+                problem = verbs_problem(path, document.data, several)
                 if problem is not None:
                     found[VERBS][path] = BrokenDocument(problem, document.data)
         verbs_file = found[VERBS].get(VERBS.pattern)
@@ -208,7 +212,7 @@ class ProjectFiles:
         points = {id: None if room is None else frozenset(p["id"] for p in room.get("layout", {}).get("points", []))
                   for id, room in rooms.items()}
         problems, mapped = puzzles.analyse(charts, chapter_ids, things, kinds, geography, spots, verbs, countable,
-                                           points)
+                                           points, protagonists)
         for chapter, problem in problems.items():
             path = f"puzzles/{chapter}.json"
             found[PUZZLES][path] = BrokenDocument(problem, charts[chapter])
