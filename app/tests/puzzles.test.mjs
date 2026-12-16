@@ -68,7 +68,7 @@ describe("a chapter's chart", () => {
   test("shows on the start what it gives", () => {
     const start = chartOf(fixture(), "workshop").querySelector(".node.start");
     assert.deepEqual(texts(start, "small"), ["The chapter starts"]);
-    assert.deepEqual(texts(start, ".tags .tag"), ["Oil can", "Osk's Workshop"]);
+    assert.deepEqual(texts(start, ".tags .tag"), ["Oil can", "Osk's Workshop", "Use", "Open", "Give", "Wren"]);
     assert.equal(start.querySelector(".received"), null);
   });
 

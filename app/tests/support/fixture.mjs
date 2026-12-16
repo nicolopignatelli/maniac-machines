@@ -81,7 +81,7 @@ const files = {
   "facts/winch-fixed.json": { part: "fact", data: { name: "The winch is fixed", kind: "event" } },
   "facts/ferry-ready.json": { part: "fact", data: { name: "The ferry is ready", kind: "knowledge" } },
   "puzzles/workshop.json": { part: "puzzles", data: {
-    start: { room: "bench", gives: { items: ["oil-can"], places: ["workshop"] } },
+    start: { room: "bench", gives: { items: ["oil-can"], places: ["workshop"], playable: ["wren"], verbs: ["use", "open", "give"] } },
     goal: "open-case",
     puzzles: [
       { id: "find-key", name: "Find the key", needs: { places: ["workshop"] }, gives: { items: ["brass-key"] },
@@ -123,10 +123,10 @@ const files = {
       { id: "winch", lines: [{ by: "player", text: "I could fix it." }], choices: [{ id: "back", say: "Anyway.", then: "back" }] },
     ] } },
   "verbs.json": { part: "verbs", data: [
-    { id: "use", name: "Use", preposition: "with", description: "Do what a thing is for, or put one thing to another." },
+    { id: "use", name: "Use", preposition: "with", order: "either", description: "Do what a thing is for, or put one thing to another." },
     { id: "open", name: "Open" },
-    { id: "give", name: "Give", preposition: "to" },
-    { id: "whistle", name: "Whistle at", later: true, description: "Call the ferry, once Bram has shown how." },
+    { id: "give", name: "Give", preposition: "to", order: "as said" },
+    { id: "whistle", name: "Whistle at", description: "Call the ferry, once Bram has shown how." },
   ] },
   "visuals.json": { part: "visuals", data: {
     direction: "Ink lines, washed colour.", palette: { colours: [{ name: "Brass", rgb: "#b5a642" }] },

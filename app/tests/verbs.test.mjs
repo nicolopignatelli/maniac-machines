@@ -12,14 +12,14 @@ const href = hrefs("tide-clock");
 const cells = (tr) => all(tr, "td, th").map((c) => c.textContent);
 
 describe("the game's verbs", () => {
-  test("are a table: each verb's sentence and when the player has it, and the puzzles each chapter solves with it", () => {
+  test("are a table: each verb's sentence and what first gives it, and the puzzles each chapter solves with it", () => {
     const table = show(fixture(), "verbs").root.querySelector("table.verbs-table");
     const rows = all(table, "tr");
-    assert.deepEqual(cells(rows[0]), ["Verb", "The player has it", "1", "2", "3"]);
+    assert.deepEqual(cells(rows[0]), ["Verb", "First given", "1", "2", "3"]);
     assert.deepEqual(all(rows[0], "th a").map(hrefOf), [href("verbs", "workshop"), href("verbs", "harbour"), href("verbs", "tower")]);
     assert.deepEqual(rows.slice(1).map((tr) => cells(tr).slice(1)), [
-      ["From the start", "1", "–", "–"], ["From the start", "1", "–", "–"], ["From the start", "–", "–", "–"],
-      ["Later in the game", "–", "–", "–"], ["", "2", "4", "1"]]);
+      ["As 1. The Stopped Clock begins", "1", "–", "–"], ["As 1. The Stopped Clock begins", "1", "–", "–"],
+      ["As 1. The Stopped Clock begins", "–", "–", "–"], ["Talk to Bram (2. Low Tide)", "–", "–", "–"], ["", "2", "4", "1"]]);
     assert.deepEqual(all(table, "td a").map((a) => [a.textContent, hrefOf(a)]), [["Use … with …", href("verb", "use")],
       ["Open …", href("verb", "open")], ["Give … to …", href("verb", "give")], ["Whistle at …", href("verb", "whistle")]]);
     assert.equal(rows[1].querySelector("small").textContent, "Do what a thing is for, or put one thing to another.");
@@ -48,11 +48,14 @@ describe("the game's verbs", () => {
 });
 
 describe("a verb's screen", () => {
-  test("says what it is for, the player's sentence and when they have it", () => {
-    const { root } = show(fixture(), "verb", "whistle");
-    assert.equal(root.querySelector("h1").textContent, "Whistle at");
-    assert.ok(texts(root, ".field p").includes("Whistle at …"));
-    assert.ok(texts(root, ".field p").includes("Later in the game: once a chapter's start or a puzzle gives it."));
+  test("says what it is for, the player's sentence, in which order its two things go, and what first gives it", () => {
+    const fields = (id) => new Map(all(show(fixture(), "verb", id).root, ".field")
+      .map((f) => [f.querySelector("h4").textContent, f.querySelector("p")?.textContent]));
+    assert.equal(show(fixture(), "verb", "whistle").root.querySelector("h1").textContent, "Whistle at");
+    assert.equal(fields("whistle").get("The player's sentence"), "Whistle at …");
+    assert.equal(fields("whistle").get("First given"), "Talk to Bram (2. Low Tide)");
+    assert.equal(fields("whistle").get("Using one thing with another"), undefined);
+    assert.equal(fields("use").get("Using one thing with another"), "Either order: the item, or the thing, first");
   });
 
   test("says where it is in the puzzles: what gives it, and the puzzles solved with it", () => {
@@ -88,10 +91,10 @@ describe("the feed of the verbs", () => {
   test("says which verbs were added, changed or removed", () => {
     const before = fixture().files["verbs.json"].data;
     const after = structuredClone(before).filter((v) => v.id !== "give");
-    after[1].later = true;
+    after[0].order = "as said";
     after.push({ id: "push", name: "Push" });
     assert.deepEqual(changes(fixture(), "verbs", "verbs.json", before, after), [
-      { subject: "Open", section: "Verb", detail: "added when the player has it", href: href("verb", "open") },
+      { subject: "Use", section: "Verb", detail: "changed in which order", href: href("verb", "use") },
       { subject: "Push", section: "Verb", detail: "added", href: href("verb", "push") },
       { subject: "Give", section: "Verb", detail: "removed", href: href("verbs") }]);
   });
@@ -101,7 +104,7 @@ describe("several protagonists", () => {
   const several = () => {
     const project = fixture();
     project.files["characters/osk.json"].data.role = "protagonist";
-    project.files["verbs.json"].data[3].characters = ["osk"];
+    project.files["puzzles/harbour.json"].data.puzzles[1].gives.verbs = [{ id: "whistle", to: "osk" }];
     project.files["puzzles/workshop.json"].data.start.player = "wren";
     project.files["puzzles/workshop.json"].data.start.gives.items = ["oil-can", { id: "rope", to: "osk" }];
     project.files["puzzles/workshop.json"].data.puzzles[1].solved_by.by = "osk";
@@ -109,12 +112,9 @@ describe("several protagonists", () => {
     return project;
   };
 
-  test("a verb some have names whose it is", () => {
+  test("a verb given to some of them says to whom", () => {
     const table = show(several(), "verbs").root.querySelector("table.verbs-table");
-    assert.equal(all(table, "tr")[4].querySelectorAll("td")[1].textContent, "Later in the game (Old Osk)");
-    const fields = new Map(all(show(several(), "verb", "whistle").root, ".field")
-      .map((f) => [f.querySelector("h4").textContent, f.textContent]));
-    assert.equal(fields.get("Whose it is"), "Whose it isOld Osk");
+    assert.equal(all(table, "tr")[4].querySelectorAll("td")[1].textContent, "Talk to Bram (2. Low Tide) (to Old Osk)");
   });
 
   test("a chapter's start says whom the player plays, and to whom it gives what", () => {

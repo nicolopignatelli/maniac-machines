@@ -44,15 +44,17 @@ from collections.abc import Mapping
 from itertools import combinations, product
 from types import MappingProxyType
 
-KINDS = ("items", "places", "characters", "facts", "verbs", "lying")
+KINDS = ("items", "places", "characters", "facts", "verbs", "lying", "playable")
 NAMES = {"items": "item", "places": "place", "characters": "character", "facts": "fact", "verbs": "verb",
-         "lying": "item lying at", "positions": "character at"}
-POSITIONS = "positions"   # where a character is: ("positions", "CHARACTER@ROOM/POINT"), given with the character
-# With several protagonists, who holds what and who has which verb: ("holds", "PROTAGONIST:ITEM"), ("has",
-# "PROTAGONIST:VERB"); an item held, or a verb had, by any of them is so as well. Countable items are held in common.
+         "lying": "item lying at", "playable": "protagonist playable", "positions": "character at"}
+POSITIONS = "positions"   # where a character is: ("positions", "CHARACTER@ROOM/POINT" or "CHARACTER@with/LEADER")
+# Who holds what and who has which verb: ("holds", "HOLDER:ITEM"), ("has", "PROTAGONIST:VERB"); an item held, or a
+# verb had, by anyone is so as well, ("items", ITEM) and ("verbs", VERB). A holder is a protagonist, the protagonists
+# who can meet, together ("ANN+BO"), or all of them, for what they hold in common.
 HOLDS, HAS = "holds", "has"
 NAMES.update({HOLDS: "item held by", HAS: "verb had by"})
-COUNTS = "counts"   # what is so, inside the play only: how many of a countable item, above one ("ITEM=N")
+COUNTS = "counts"   # what is so, inside the play only: how many of a countable item a holder has, above one
+NOBODY = "*"        # the protagonist of a game that has none yet: whoever the player plays
 CHANGES = ("needs", "gives", "takes")
 LASTING = {"knowledge": "what has been learned stays learned", "event": "what has happened stays happened"}
 LIMIT = 20_000   # the most situations one chart's play may reach before the check gives up on it
@@ -86,7 +88,7 @@ def needs_of(puzzle: dict, conversations: Mapping[str, dict | None] | None = Non
     """What a puzzle needs: what it says it needs, and the verb it is solved
     with and the character it is solved on; or, solved by a choice said in
     a conversation (of `conversations`, by id), what the conversation needs
-    to be held and the choice to be offered, and its characters there."""
+    to be held (who must be there among it) and the choice to be offered."""
     needs = amounts(puzzle.get("needs"))
     solved = puzzle.get("solved_by", {})
     if "verb" in solved:
@@ -95,8 +97,6 @@ def needs_of(puzzle: dict, conversations: Mapping[str, dict | None] | None = Non
         needs.setdefault(("characters", solved["on"]["character"]), 1)
     if "say" in solved:
         conversation, said = conversation_of(solved["say"], conversations)
-        for character in (conversation or {}).get("characters", []):
-            needs.setdefault(("characters", character), 1)
         for condition, n in {**amounts((conversation or {}).get("held")),
                              **amounts((said or {}).get("offered", {}).get("needs"))}.items():
             needs[condition] = max(n, needs.get(condition, 0))
@@ -112,37 +112,58 @@ def conversation_of(say: str, conversations: Mapping[str, dict | None] | None) -
     return conversation, said
 
 
-def own(changes: Amounts, who: str | None, caps: Mapping[str, int], to: Mapping[str, str] | None = None,
-        holder: str | None = None) -> Amounts:
-    """`changes` made by, or for, the protagonist `who`, when the game has
-    several (otherwise `who` is None and they stay as they are): the items
-    (but the countable ones) are their holder's (`holder`: who holds them,
-    by default `who`), an item given to another (`to`, by item) that one's,
-    and the verbs are theirs."""
-    if who is None:
-        return changes
+def own(changes: Amounts, who: str, caps: Mapping[str, int], to: Mapping[Condition, str] | None = None,
+        holder: str | None = None, common: str | None = None, shared_items: frozenset[str] = frozenset()) -> Amounts:
+    """`changes` made by, or for, the protagonist `who`: the items are their
+    holder's (`holder`: who holds them, by default `who`), those held in
+    common (`shared_items`) all the protagonists' (`common`), and an item or
+    a verb given to another (`to`, by condition) that one's; the verbs are
+    theirs."""
     owned = {}
     for (kind, id), n in changes.items():
-        if kind == "items" and id not in caps:
-            owned[HOLDS, f"{(to or {}).get(id, holder or who)}:{id}"] = n
+        named_to = (to or {}).get((kind, id))
+        if kind == "items":
+            owner = common if id in shared_items else named_to[0] if named_to else holder or who
+            owned[HOLDS, f"{owner}:{id}"] = n
         elif kind == "verbs":
-            owned[HAS, f"{who}:{id}"] = n
+            for owner in named_to or (who,):
+                owned[HAS, f"{owner}:{id}"] = n
         else:
             owned[kind, id] = n
     return owned
 
 
-def recipients(changes: dict | None) -> dict[str, str]:
-    """Who each item given to a protagonist by name goes to (its `to`), by item."""
-    return {e["id"]: e["to"] for e in (changes or {}).get("items", []) if isinstance(e, dict) and "to" in e}
+def recipients(changes: dict | None) -> dict[Condition, tuple[str, ...]]:
+    """Who each item or verb given to protagonists by name goes to (its `to`: one, or for a verb, several), by
+    condition."""
+    return {(kind, e["id"]): (e["to"],) if isinstance(e["to"], str) else tuple(e["to"])
+            for kind in ("items", "verbs") for e in (changes or {}).get(kind, []) if isinstance(e, dict) and "to" in e}
 
 
-def shared(state: State, caps: Mapping[str, int]) -> State:
-    """`state` with what any of several protagonists holds or has so as well."""
+def shared(state: State) -> State:
+    """`state` with what anyone holds or has so as well."""
     held = {id.split(":", 1)[1] for kind, id in state if kind == HOLDS}
     had = {id.split(":", 1)[1] for kind, id in state if kind == HAS}
-    kept = {c for c in state if not (c[0] == "items" and c[1] not in caps) and c[0] != "verbs"}
+    kept = {c for c in state if c[0] not in ("items", "verbs")}
     return frozenset(kept | {("items", id) for id in held} | {("verbs", id) for id in had})
+
+
+def follows(state: State, character: str) -> str | None:
+    """The room a character is in, in `state`: the one they stand in, or the
+    room of whoever they follow ("CHARACTER@with/LEADER"); None if they
+    aren't placed."""
+    seen = set()
+    while character not in seen:
+        seen.add(character)
+        prefix = f"{character}@"
+        at = next((id[len(prefix):] for kind, id in state if kind == POSITIONS and id.startswith(prefix)), None)
+        if at is None:
+            return None
+        place, rest = at.split("/", 1)
+        if place != "with":
+            return place
+        character = rest
+    return None
 
 
 def position(state: State, character: str) -> tuple[str, str] | None:
@@ -155,51 +176,81 @@ def position(state: State, character: str) -> tuple[str, str] | None:
     return room, point
 
 
-def count(state: State, item: str) -> int:
-    """How many of an item are held in `state`."""
-    if ("items", item) not in state:
+def count(state: State, key: str) -> int:
+    """How many of an item a holder has in `state`, by HOLDER:ITEM."""
+    if (HOLDS, key) not in state:
         return 0
-    prefix = f"{item}="
+    prefix = f"{key}="
     return next((int(id[len(prefix):]) for kind, id in state if kind == COUNTS and id.startswith(prefix)), 1)
 
 
+def item_of(key: str) -> str:
+    return key.split(":", 1)[1]
+
+
 def holds(state: State, needs: Amounts, caps: Mapping[str, int]) -> bool:
-    """Whether all of `needs` is so in `state`: at least as many of a countable item (`caps`, by id)."""
-    return all(count(state, id) >= n if kind == "items" and id in caps else (kind, id) in state
-               for (kind, id), n in needs.items())
+    """Whether all of `needs` is so in `state`: at least as many of a countable item (`caps`, by id), held by its
+    holder, or by anyone where no holder is said."""
+    def enough(kind: str, id: str, n: int) -> bool:
+        if kind == HOLDS and item_of(id) in caps:
+            return count(state, id) >= n
+        if kind == "items" and id in caps:
+            return sum(count(state, held) for k, held in state if k == HOLDS and item_of(held) == id) >= n
+        return (kind, id) in state
+    return all(enough(kind, id, n) for (kind, id), n in needs.items())
 
 
 def changed(state: State, adds: Amounts, removes: Amounts, caps: Mapping[str, int]) -> State:
-    """`state` once `removes` is no longer so and `adds` is: a countable
-    item's number goes down and up by as many, between none and its cap; a
-    character is in one place at a time, and nowhere once gone."""
+    """`state` once `removes` is no longer so and `adds` is: a holder's
+    number of a countable item goes down and up by as many, between none
+    and its cap; an item taken with no holder said is taken from whoever
+    holds it; a character is in one place at a time, and nowhere once gone."""
     new = set(state)
 
     def moved(character: str) -> None:
         new.difference_update({c for c in new if c[0] == POSITIONS and c[1].startswith(f"{character}@")})
 
-    def counted(item: str, n: int) -> None:
-        new.difference_update({("items", item)} | {c for c in new if c[0] == COUNTS and c[1].startswith(f"{item}=")})
+    def counted(key: str, n: int) -> None:
+        new.difference_update({(HOLDS, key)} | {c for c in new if c[0] == COUNTS and c[1].startswith(f"{key}=")})
         if n >= 1:
-            new.add(("items", item))
+            new.add((HOLDS, key))
         if n > 1:
-            new.add((COUNTS, f"{item}={n}"))
+            new.add((COUNTS, f"{key}={n}"))
 
     for (kind, id), n in removes.items():
-        if kind == "items" and id in caps:
+        if kind == HOLDS and item_of(id) in caps:
             counted(id, max(0, count(frozenset(new), id) - n))
+        elif kind == "items":   # from whoever holds it
+            for key in [k for c, k in new if c == HOLDS and item_of(k) == id]:
+                counted(key, max(0, count(frozenset(new), key) - n) if id in caps else 0)
+        elif kind == "verbs":   # from whoever has it
+            new.difference_update({(HAS, k) for c, k in new if c == HAS and item_of(k) == id})
+            new.discard((kind, id))
         else:
             new.discard((kind, id))
             if kind == "characters":
                 moved(id)
     for (kind, id), n in adds.items():
-        if kind == "items" and id in caps:
-            counted(id, min(caps[id], count(frozenset(new), id) + n))
+        if kind == HOLDS and item_of(id) in caps:
+            counted(id, min(caps[item_of(id)], count(frozenset(new), id) + n))
         else:
             if kind == POSITIONS:
                 moved(id.split("@", 1)[0])
             new.add((kind, id))
     return frozenset(new)
+
+
+def splits(n: int, k: int) -> list[tuple[int, ...]]:
+    """Every way of sharing out n among k, in order."""
+    if k == 1:
+        return [(n,)]
+    return [(first, *rest) for first in range(n + 1) for rest in splits(n - first, k - 1)]
+
+
+def unnamed(condition: Condition) -> bool:
+    """Whether a condition is about the unnamed protagonist of a game that has none yet."""
+    kind, id = condition
+    return (kind == "playable" and id == NOBODY) or (kind in (HOLDS, HAS) and id.startswith(f"{NOBODY}:"))
 
 
 def named(condition: Condition) -> str:
@@ -274,7 +325,8 @@ def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: 
             countable: frozenset[str] = frozenset(),
             points: Mapping[str, frozenset[str] | None] | None = None,
             protagonists: tuple[str, ...] = (),
-            conversations: Mapping[str, dict | None] | None = None) -> tuple[dict[str, str], dict]:
+            conversations: Mapping[str, dict | None] | None = None,
+            shared_items: frozenset[str] = frozenset()) -> tuple[dict[str, str], dict]:
     """What is wrong with the charts, and their map. `charts` is each
     chart's content by its chapter's id (None if its file is broken),
     `chapters` the chapters' ids in order (None if they can't be told),
@@ -286,23 +338,22 @@ def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: 
     is broken: then nothing is played, for what the game begins with isn't
     known), `countable` the items held by number, and `points` each room's
     layout's named points (None where they can't be told), where characters
-    stand, and `protagonists` the characters the player plays: with several,
-    each holds their own items and has their own verbs, from the start the
-    verbs that name them (or all, if they name none), and stands in their
-    own room, and `conversations` the game's conversations by id (None
-    where a file is broken), whose choices can solve puzzles. One problem
-    per chart, by its chapter's id.
+    stand, `protagonists` the characters the player can play, each holding
+    their own items, having their own verbs and standing in their own room
+    (with none yet, an unnamed one, always playable), `conversations` the
+    game's conversations by id (None where a file is broken), whose choices
+    can solve puzzles, and `shared_items` the items the protagonists hold in
+    common. One problem per chart, by its chapter's id.
 
-    The game begins with the verbs the player has from the start, and the
-    items lying at the spots of the rooms' layouts that hold them from the
-    start (not later)."""
+    The game begins with the items lying at the spots of the rooms' layouts
+    that hold them from the start (not later); everything else is what the
+    first chapter's start gives."""
     found: dict[str, str] = {}
     known = verbs or {}
     lying = {f"{room}/{id}": spot for room, held in (spots or {}).items() for id, spot in (held or {}).items()
              if spot.get("item")}
-    several = protagonists if len(protagonists) > 1 else ()
     things = {**things, "verbs": set(known), "lying": set(lying), "countable": set(countable),
-              "protagonists": set(several)}
+              "protagonists": set(protagonists), "playable": set(protagonists)}
     for chapter, chart in charts.items():
         if chart is not None:
             problem = references(chapter, chart, chapters, things, kinds, spots or {}, verbs, points or {},
@@ -319,21 +370,18 @@ def analyse(charts: dict[str, dict | None], chapters: list[str] | None, things: 
                 for (kind, id), n in amounts(source.get(change)).items():
                     if kind == "items" and id in caps:
                         caps[id] += n
-    beginning = frozenset({("verbs", id) for id, verb in known.items() if not verb.get("later")}
-                          | {("lying", at) for at, spot in lying.items() if not spot.get("later")})
-    if several:
-        beginning = shared(beginning | {(HAS, f"{who}:{id}") for id, verb in known.items() if not verb.get("later")
-                                        for who in verb.get("characters") or several}, caps)
+    beginning = frozenset({("lying", at) for at, spot in lying.items() if not spot.get("later")}
+                          | ({("playable", NOBODY)} if not protagonists else set()))
     entries: set[State] | None = {beginning} if verbs is not None else None
     held = {at: spot["item"] for at, spot in lying.items()}
     for chapter in chapters or []:
         chart = charts.get(chapter, {}) or {}
         playable = chapter not in charts or (charts[chapter] is not None and chapter not in found)
-        played = (play(chapter, chart, entries, geography, held, caps, several, conversations)
+        played = (play(chapter, chart, entries, geography, held, caps, protagonists, conversations, shared_items)
                   if playable and entries is not None else None)
         if played is not None and played["problem"] is not None:
             found[chapter] = played["problem"]
-        mapped.append(chart_map(chapter, chart, played, geography, several, conversations))
+        mapped.append(chart_map(chapter, chart, played, geography, protagonists, conversations))
         entries = played["ends"] if played is not None else None
     return found, {"chapters": mapped}
 
@@ -373,25 +421,31 @@ def references(chapter: str, chart: dict, chapters: list[str] | None, things: di
         return f"{where}: it begins in {room!r}, which isn't one of the rooms (rooms/{room}.json)"
     protagonists = things.get("protagonists", set())
     start = chart.get("start", {})
+    unlike = "who isn't one of the protagonists (characters/ID.json, role protagonist)"
     player = start.get("player")
     if player is not None and player not in protagonists:
-        return (f"{where}: its start has the player play {player!r}, who isn't one of the protagonists the player "
-                f"plays (characters/ID.json, role protagonist, with others)")
-    if protagonists and player is None and any((start.get(change) or {}).get(kind) for change in ("gives", "takes")
-                                               for kind in ("items", "verbs")):
-        return (f"{where}: its start gives or takes items or verbs, but the game has several protagonists: say "
-                f"whom the player plays as the chapter begins (player)")
-    for puzzle in [start] + list(chart.get("puzzles", [])) + list(chart.get("events", [])):
+        return f"{where}: its start has the player begin as {player!r}, {unlike}"
+    events = list(chart.get("events", []))
+    for source in [start] + events:
+        who = "its start" if source is start else f"event {source['id']!r}"
+        for kind in ("items", "verbs"):
+            for entry in (source.get("gives") or {}).get(kind, []):
+                to = entry.get("to") if isinstance(entry, dict) else None
+                id = entry["id"] if isinstance(entry, dict) else entry
+                if to is None and len(protagonists) > 1:
+                    return (f"{where}: {who} gives {named((kind, id))}, but not to whom: the game has several "
+                            f"protagonists, so say which of them gets it (to)")
+                for one in ([to] if isinstance(to, str) else to or []):
+                    if one not in protagonists:
+                        return f"{where}: {who} gives {named((kind, id))} to {one!r}, {unlike}"
+    for puzzle in chart.get("puzzles", []):
         for to in recipients(puzzle.get("gives")).values():
-            if to not in protagonists:
-                who = ("its start" if puzzle is start else f"event {puzzle['id']!r}" if "solved_by" not in puzzle
-                       and puzzle in chart.get("events", []) else f"puzzle {puzzle['id']!r}")
-                return (f"{where}: {who} gives an item to {to!r}, who isn't one of the protagonists the player "
-                        f"plays (characters/ID.json, role protagonist, with others)")
+            for one in to:
+                if one not in protagonists:
+                    return f"{where}: puzzle {puzzle['id']!r} gives something to {one!r}, {unlike}"
         by = puzzle.get("solved_by", {}).get("by")
         if by is not None and by not in protagonists:
-            return (f"{where}: puzzle {puzzle['id']!r} is solved by {by!r}, who isn't one of the protagonists the "
-                    f"player plays (characters/ID.json, role protagonist, with others)")
+            return f"{where}: puzzle {puzzle['id']!r} is solved by {by!r}, {unlike}"
     sources = [("its start", chart.get("start", {}), ("gives", "takes"))]
     sources += [(f"puzzle {p['id']!r}", p, CHANGES) for p in chart.get("puzzles", [])]
     sources += [(f"event {e['id']!r}", e, CHANGES) for e in chart.get("events", [])]
@@ -493,7 +547,8 @@ def solved_problem(puzzle: dict, things: dict[str, set[str]], spots: dict[str, d
 
 def play(chapter: str, chart: dict, entries: set[State], geography: Geography = NO_GEOGRAPHY,
          lying: Mapping[str, str] | None = None, caps: Mapping[str, int] | None = None,
-         protagonists: tuple[str, ...] = (), conversations: Mapping[str, dict | None] | None = None) -> dict:
+         protagonists: tuple[str, ...] = (), conversations: Mapping[str, dict | None] | None = None,
+         shared_items: frozenset[str] = frozenset()) -> dict:
     """Every order the chart's puzzles can be solved in, from each of the
     states the chapter can begin in (`entries`): {"problem", "begins",
     "ends", "solved"}: its problem, if it has one; the states it begins in,
@@ -510,64 +565,94 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
     there. A repeatable puzzle can be solved again. `caps`: the countable
     items, each with the most of it the play counts.
 
-    With several `protagonists`, each solves puzzles with what they hold
-    and the verbs they have, from their own room (where they stand, or the
-    one the chapter begins in), and gets what the puzzle gives; a puzzle
-    that says who solves it (solved_by's by) is theirs only. What lies
-    around goes to whoever picks it up, and two protagonists who can meet
-    hand items to each other. What the chapter's start gives goes to the
-    protagonist the player plays as it begins (its player), or to whom it
-    says.
+    The protagonists (`protagonists`; a game with none has an unnamed one)
+    act only while the player can play them (playable): each solves puzzles
+    with what they hold and the verbs they have, from their own room (where
+    they stand, the room of whoever they follow, or the one the chapter
+    begins in), and gets what the puzzle gives, unless it says to whom; a
+    puzzle that says who solves it is theirs only. What lies around goes to
+    whoever picks it up. What a chapter's start or an event gives goes to
+    whom it says, or to the only protagonist; what it takes, it takes from
+    whoever holds or has it. What the protagonists hold in common
+    (`shared_items`) is all of theirs.
 
-    Protagonists who can meet (reach a room in common, or each reach one
-    who can meet the other) can hand each other anything, so which of them
-    holds what doesn't matter while they can: the play keeps what they hold
-    as one pool, held by all of them (HOLDS "ANN+BO:ITEM"), and splits it,
-    in every way it can be split, when they can no longer meet."""
+    Playable protagonists who can meet (reach a room in common, or each
+    reach one who can meet the other) can hand each other anything, so
+    which of them holds what doesn't matter while they can: the play keeps
+    what they hold as one pool, held by all of them (HOLDS "ANN+BO:ITEM"),
+    and shares it out, in every way it can be, when they can no longer
+    meet, or one of them can no longer be played."""
     where = file(chapter)
     lying = lying or {}
     caps = caps or {}
-    several = protagonists if len(protagonists) > 1 else ()
+    cast = protagonists or (NOBODY,)
+    common = "+".join(sorted(cast))
     start = chart.get("start", {})
     room = start.get("room")
-    player = (start.get("player") or several[0]) if several else None
-    gives = own(amounts(start.get("gives")), player, caps, recipients(start.get("gives")))
+    only = cast[0] if len(cast) == 1 else None   # who receives what isn't said to whom: the only protagonist
     pools: dict[State, dict[str, str]] = {}
 
+    def room_of(who: str | None, state: State) -> str | None:
+        """The room a protagonist is in: where they stand, or follow someone, or the one the chapter begins in."""
+        return (follows(state, who) if who is not None else None) or room
+
     def pool(state: State) -> dict[str, str]:
-        """Who holds each protagonist's items in `state`: all who can meet them ("ANN+BO"), by protagonist."""
+        """Who holds each protagonist's items in `state`: the playable ones, all who can meet them ("ANN+BO")."""
         if state not in pools:
-            reached = {who: geography.reach(room_of(who, state), state) for who in several}
-            group = {who: {who} for who in several}
-            for a, b in combinations(several, 2):
+            players = [who for who in cast if ("playable", who) in state]
+            reached = {who: geography.reach(room_of(who, state), state) for who in players}
+            group = {who: {who} for who in cast}
+            for a, b in combinations(players, 2):
                 if reached[a] & reached[b] and group[a] is not group[b]:
                     merged = group[a] | group[b]
                     for who in merged:
                         group[who] = merged
-            pools[state] = {who: "+".join(sorted(group[who])) for who in several}
+            pools[state] = {who: "+".join(sorted(group[who])) for who in cast}
         return pools[state]
 
     def settle(state: State) -> list[State]:
-        """`state` with what each protagonist holds pooled with those who can meet them: one state, or, where some
-        who could meet no longer can, one for each way of sharing out what they held."""
-        if not several:
-            return [state]
+        """`state` with what each protagonist holds pooled with the playable ones who can meet them: one state,
+        or, where some who could meet no longer can, one for each way of sharing out what they held."""
         held = pool(state)
-        kept, chosen = set(), []
-        for kind, id in state:
-            if kind != HOLDS:
-                continue
-            who, item = id.split(":", 1)
-            holders = sorted({held[member] for member in who.split("+") if member in held})
-            if len(holders) == 1:
-                kept.add((HOLDS, f"{holders[0]}:{item}"))
-            else:
-                chosen.append([(HOLDS, f"{holder}:{item}") for holder in holders])
-        rest = {c for c in state if c[0] != HOLDS} | kept
-        return [shared(frozenset(rest | set(each)), caps) for each in product(*chosen)]
+        amounts_by: dict[str, dict[str, int]] = {}   # item: {holder: how many}
+        for kind, key in state:
+            if kind == HOLDS:
+                who, item = key.split(":", 1)
+                amounts_by.setdefault(item, {})[who] = count(state, key)
+        rest = {c for c in state if c[0] not in (HOLDS, COUNTS)}
+        choices = []
+        for item, by in amounts_by.items():
+            for who, n in by.items():
+                if who == common and len(cast) > 1 and item in shared_items:
+                    choices.append([((common, item, n),)])   # held in common: never shared out
+                    continue
+                holders = sorted({held[member] for member in who.split("+") if member in held}) or [who]
+                if item not in caps:
+                    choices.append([((holder, item, 1),) for holder in holders])
+                else:   # every way of sharing out n of it among the holders
+                    choices.append([tuple((h, item, k) for h, k in zip(holders, split, strict=True) if k)
+                                    for split in splits(n, len(holders))])
+        out = []
+        for each in product(*choices):
+            totals: dict[tuple[str, str], int] = {}
+            for part in each:
+                for holder, item, n in part:
+                    totals[holder, item] = totals.get((holder, item), 0) + n
+            new = set(rest)
+            for (holder, item), n in totals.items():
+                n = min(n, caps.get(item, 1))
+                new.add((HOLDS, f"{holder}:{item}"))
+                if n > 1:
+                    new.add((COUNTS, f"{holder}:{item}={n}"))
+            out.append(shared(frozenset(new)))
+        return out
 
-    def holder(who: str | None, state: State) -> str | None:
-        return pool(state)[who] if who is not None else None
+    def holder(who: str, state: State) -> str:
+        return pool(state)[who]
+
+    def mine(changes: Amounts, who: str, state: State, to: Mapping[Condition, str] | None = None) -> Amounts:
+        return own(changes, who, caps, to, holder(who, state), common, shared_items)
+
     puzzles: dict[str, tuple[Amounts, Amounts, Amounts]] = {}
     taken_at = set()   # the spots a puzzle is solved at: what lies there is taken only by puzzles
     for p in chart.get("puzzles", []):
@@ -580,8 +665,7 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
                 needs[("lying", at)] = removes[("lying", at)] = 1
         puzzles[p["id"]] = (needs, adds, removes)
     given_to = {p["id"]: recipients(p.get("gives")) for p in chart.get("puzzles", [])}
-    solvers = {p["id"]: [p["solved_by"]["by"]] if "by" in p.get("solved_by", {}) else list(several) or [None]
-               for p in chart.get("puzzles", [])}
+    by = {p["id"]: p["solved_by"]["by"] for p in chart.get("puzzles", []) if "by" in p.get("solved_by", {})}
     repeatable = {p["id"] for p in chart.get("puzzles", []) if p.get("repeatable")}
     # The character each puzzle is solved on, where it says: wherever they stand, their room must be reachable.
     met = {p["id"]: [p["solved_by"]["on"]["character"]] for p in chart.get("puzzles", [])
@@ -590,16 +674,13 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
     met.update({id: (conversation_of(next(p for p in chart["puzzles"] if p["id"] == id)["solved_by"]["say"],
                                      conversations)[0] or {}).get("characters", []) for id in talks})
 
-    def room_of(who: str | None, state: State) -> str | None:
-        """The room a protagonist is in: where they stand, or the one the chapter begins in."""
-        at = position(state, who) if who is not None else None
-        return at[0] if at is not None else room
-
-    def meets(id: str, state: State, who: str | None = None) -> bool:
+    def meets(id: str, state: State, who: str) -> bool:
         """Whether whoever the puzzle is solved on, or with, stands where the protagonist can reach."""
         for character in met.get(id, []):
-            at = position(state, character)
-            if at is not None and at[0] in geography.rooms and at[0] not in geography.reach(room_of(who, state), state):
+            at = follows(state, character)
+            if at is None and geography.rooms and id not in talks:   # not placed: nowhere to meet them
+                return False
+            if at is not None and at in geography.rooms and at not in geography.reach(room_of(who, state), state):
                 return False
         return True
     # The room each puzzle is solved in, where it says and the room is known.
@@ -607,23 +688,33 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
              if p.get("solved_by", {}).get("on", {}).get("room") in geography.rooms}
     order = [p["id"] for p in chart.get("puzzles", [])]
     # What the game makes happen by itself: once what an event needs is so, it may happen at any moment, so every
-    # order of it and the player's moves is played; what it gives goes to the protagonist the player plays.
-    events = {e["id"]: (amounts(e.get("needs")), own(amounts(e.get("gives")), player, caps, recipients(e.get("gives"))),
-                        own(amounts(e.get("takes")), player, caps)) for e in chart.get("events", [])}
+    # order of it and the player's moves is played; what it gives goes to whom it says.
+    events = {e["id"]: (amounts(e.get("needs")), amounts(e.get("gives")), amounts(e.get("takes")),
+                        recipients(e.get("gives"))) for e in chart.get("events", [])}
     recurring = {e["id"] for e in chart.get("events", []) if e.get("repeat")}
     goal = chart.get("goal")
+
+    def given(changes: Amounts, to: Mapping[Condition, str], state: State) -> Amounts:
+        """What a start or an event gives, each item or verb to whom it says, or to the only protagonist."""
+        return own(changes, only or cast[0], caps, to, None, common, shared_items) if changes else changes
+
     begins = {after for entry in entries for after in settle(changed(
-        entry, gives, own(amounts(start.get("takes")), player, caps, holder=holder(player, entry)), caps))}
+        entry, given(amounts(start.get("gives")), recipients(start.get("gives")), entry), amounts(start.get("takes")),
+        caps))}
     result = {"problem": None, "begins": begins, "ends": None, "solved": {id: "never" for id in order + list(events)},
               "states": begins}
+    if protagonists and any(not any(("playable", who) in state for who in cast) for state in begins):
+        result["problem"] = (f"{where}: as it begins, the player can play none of the protagonists: its start, or an "
+                             f"earlier chapter's, makes them playable (playable)")
+        return result
     if room is not None and room in geography.rooms:
         place = geography.rooms[room]["place"]
         if any(("places", place) not in state for state in begins):
             result["problem"] = f"{where}: it begins in the room {room!r}, but its place, {place!r}, isn't open then"
             return result
 
-    def solvable(id: str, state: State, who: str | None = None) -> bool:
-        needs = own(puzzles[id][0], who, caps, holder=holder(who, state))
+    def solvable(id: str, state: State, who: str) -> bool:
+        needs = mine(puzzles[id][0], who, state)
         here = room_of(who, state)
         return holds(state, needs, caps) and (here is None or all(
             geography.reachable(here, state, p) for kind, p in needs if kind == "places")) and (
@@ -651,18 +742,17 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
             _, adds, removes = puzzles[id]
             if id in solved and id not in repeatable:
                 continue
-            for who in solvers[id]:
-                if solvable(id, state, who):
-                    mine = holder(who, state)
-                    for after in settle(changed(state, own(adds, who, caps, given_to[id], mine),
-                                                own(removes, who, caps, holder=mine), caps)):
+            for who in ([by[id]] if id in by else cast):
+                if ("playable", who) in state and solvable(id, state, who):
+                    for after in settle(changed(state, mine(adds, who, state, given_to[id]), mine(removes, who, state),
+                                                caps)):
                         moves.append((("solving", id), (after, solved | {id})))
-        for id, (needs, adds, removes) in events.items():
+        for id, (needs, adds, removes, to) in events.items():
             if (id in solved and id not in recurring) or not holds(state, needs, caps):
                 continue
-            for after in settle(changed(state, adds, removes, caps)):
+            for after in settle(changed(state, given(adds, to, state), removes, caps)):
                 moves.append((("happening", id), (after, solved | {id})))
-        players = list(several) or [None]
+        players = [who for who in cast if ("playable", who) in state]
         reached = {who: geography.reach(room_of(who, state), state) for who in players}
         for kind, at in sorted(state):
             if kind != "lying" or at not in lying or at in taken_at:
@@ -671,8 +761,7 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
             for who in players:
                 if spot_room in geography.rooms and spot_room not in reached[who]:
                     continue
-                for after in settle(changed(state, own({("items", item): 1}, who, caps, holder=holder(who, state)),
-                                            {("lying", at): 1}, caps)):
+                for after in settle(changed(state, mine({("items", item): 1}, who, state), {("lying", at): 1}, caps)):
                     moves.append((("taking", item), (after, solved)))
         for step, after in moves:
             if after == situation:
@@ -688,6 +777,20 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
                 queue.append(after)
 
     result["states"] = {state for state, _ in came}
+    # A character has one conversation held at a time: talking to them opens it.
+    for state, _ in came:
+        held: dict[str, list[str]] = {}
+        for id, conversation in sorted((conversations or {}).items()):
+            if conversation and holds(state, amounts(conversation.get("held")), caps):
+                for character in conversation.get("characters", []):
+                    held.setdefault(character, []).append(id)
+        both = next(((c, ids) for c, ids in sorted(held.items()) if len(ids) > 1), None)
+        if both is not None:
+            character, ids = both
+            result["problem"] = (f"{where}: the conversations {ids[0]!r} and {ids[1]!r} are both held with "
+                                 f"{named(('characters', character))} at once: make what each needs to be held "
+                                 f"exclude the other's")
+            return result
     reached = set().union(*(solved for _, solved in came))
     for id in result["solved"]:
         if id in reached:
@@ -704,7 +807,9 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
             cut_off = sorted(p for kind, p in needs if kind == "places" and room is not None
                              and not any(geography.reachable(room, state, p) for state in together))
             away = id in rooms and not any(rooms[id] in geography.reach(room, state) for state in together)
-            unmet = id in met and together and not any(meets(id, state) for state in together)
+            unmet = id in met and together and not any(meets(id, state, who) for state in together for who in cast)
+            nowhere = unmet and geography.rooms and id not in talks and all(
+                follows(state, met[id][0]) is None for state in together)
             why = (f"nothing makes {named(never[0])} so in time" if never
                    else f"there are never {short[0][0]} of {named(short[0][1])} in time" if short
                    else f"the place {cut_off[0]!r} is open, but no exit leads to any of its rooms from the room "
@@ -713,6 +818,8 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
                         f"through open places while what it needs is so" if together and away and room is not None
                    else f"it is solved in the room {rooms[id]!r}, whose place isn't open while what it needs is so"
                    if together and away
+                   else f"it is solved on {named(('characters', met[id][0]))}, who stands nowhere: place them (at a "
+                        f"point of a room, or with a protagonist)" if nowhere
                    else f"it is solved {'with' if id in talks else 'on'} {named(('characters', met[id][0]))}, whose "
                         f"room can't be reached while what it needs is so" if unmet
                    else "what it needs is never all so at once")
@@ -754,7 +861,7 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
 
     # Each room, whether it can be reached at some point on every way through the chapter ("always": no way
     # from a beginning to the goal avoids it), on some ("some"), or none ("never").
-    reaching = {situation: reach_all(geography, room, several, situation[0]) for situation in came}
+    reaching = {situation: reach_all(geography, room, protagonists, situation[0]) for situation in came}
     finished = set(ending)
 
     def avoided(r: str) -> bool:
@@ -775,17 +882,16 @@ def play(chapter: str, chart: dict, entries: set[State], geography: Geography = 
     return result
 
 
-def reach_all(geography: Geography, room: str | None, several: tuple[str, ...], state: State) -> frozenset[str]:
-    """The rooms the player can reach in `state`: from the room the chapter
-    begins in, or, with several protagonists, from where any of them is."""
-    if not several:
-        return geography.reach(room, state)
-    return frozenset().union(*(geography.reach(at[0] if (at := position(state, who)) else room, state)
-                               for who in several))
+def reach_all(geography: Geography, room: str | None, protagonists: tuple[str, ...], state: State) -> frozenset[str]:
+    """The rooms the player can reach in `state`: from where each protagonist
+    they can play is (or follows someone), or the room the chapter begins in."""
+    players = [who for who in protagonists if ("playable", who) in state] or [None]
+    return frozenset().union(*(geography.reach((follows(state, who) if who else None) or room, state)
+                               for who in players))
 
 
 def chart_map(chapter: str, chart: dict, played: dict | None, geography: Geography = NO_GEOGRAPHY,
-              several: tuple[str, ...] = (), conversations: Mapping[str, dict | None] | None = None) -> dict:
+              protagonists: tuple[str, ...] = (), conversations: Mapping[str, dict | None] | None = None) -> dict:
     """The chapter's part of the map (see the module's doc), from its chart
     and how it was played (None if it wasn't)."""
     start = chart.get("start", {})
@@ -821,11 +927,11 @@ def chart_map(chapter: str, chart: dict, played: dict | None, geography: Geograp
     if played is not None:
         for state in played["begins"]:
             for condition in state:
-                if condition[0] != COUNTS:   # how many of a countable item the map doesn't tell
+                if condition[0] != COUNTS and not unnamed(condition):   # nor how many, nor the unnamed protagonist
                     entry(condition)
         for state in played["ends"] or []:   # who holds what and has which verb, as the chapter ends
             for condition in state:
-                if condition[0] in (HOLDS, HAS):
+                if condition[0] in (HOLDS, HAS) and not unnamed(condition):
                     entry(condition)
     for condition, said in referred.items():
         said["at_start"] = how(played["begins"] if played else None, condition)
@@ -833,7 +939,7 @@ def chart_map(chapter: str, chart: dict, played: dict | None, geography: Geograp
     room = start.get("room")
 
     def reaching(states) -> dict[str, str | None]:
-        reached = None if states is None else [reach_all(geography, room, several, state) for state in states]
+        reached = None if states is None else [reach_all(geography, room, protagonists, state) for state in states]
         return {r: how(reached, r) for r in geography.rooms}
 
     at_start = reaching(played["begins"] if played else None)
@@ -844,7 +950,7 @@ def chart_map(chapter: str, chart: dict, played: dict | None, geography: Geograp
         during = played["during"]
     else:
         seen = played["states"] if played else []
-        ever = set().union(*(reach_all(geography, room, several, state) for state in seen))
+        ever = set().union(*(reach_all(geography, room, protagonists, state) for state in seen))
         during = {r: "always" if at_start[r] == "always" else "some" if r in ever else None for r in geography.rooms}
     rooms = [{"id": r, "at_start": at_start[r], "during": during[r], "at_end": at_end[r]}
              for r in sorted(geography.rooms)]

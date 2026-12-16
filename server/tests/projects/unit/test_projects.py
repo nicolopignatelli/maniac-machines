@@ -19,6 +19,7 @@ from maniac.projects.model import (
     ITEMS,
     PARTS,
     PLACES,
+    PLAY,
     PUZZLES,
     ROOMS,
     STORY,
@@ -158,7 +159,7 @@ class FilesTest(unittest.TestCase):
 
     def test_every_part_has_its_schema(self):
         self.assertEqual(PARTS, (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VERBS,
-                                 CONVERSATIONS, VISUALS))
+                                 CONVERSATIONS, PLAY, VISUALS))
         for part in PARTS:
             self.assertTrue((schemas.SCHEMAS / f"{part.name}.schema.json").is_file(), part)
 
@@ -236,6 +237,28 @@ class FilesTest(unittest.TestCase):
         (folder / "puzzles" / "the-dark.json").write_text(json.dumps(chart))
         self.assertIsInstance(problem(), Document)
 
+    def test_the_rules_of_play_are_asked_for_once_the_game_needs_them(self):
+        folder = self.project("p")
+        (folder / "characters").mkdir()
+        for id in ("ann", "bo"):
+            (folder / "characters" / f"{id}.json").write_text(json.dumps({"name": id, "role": "protagonist"}))
+        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "one"}]))
+        (folder / "puzzles").mkdir()
+        chart = {"start": {"gives": {"playable": ["ann", "bo"]}}, "goal": "a", "puzzles": [{"id": "a", "name": "A"}],
+                 "events": [{"id": "dusk", "name": "Dusk", "delay": 60}]}
+        (folder / "puzzles" / "one.json").write_text(json.dumps(chart))
+        files = self.files.details("p").files
+        self.assertEqual(files["characters/bo.json"].document.problem,
+                         "characters/bo.json: the game has several protagonists: say in its rules of play whether each "
+                         "holds their own things or they hold them in common (play.json, inventory)")
+        self.assertEqual(files["puzzles/one.json"].document.problem,
+                         "puzzles/one.json: event 'dusk' happens after a while: say in the game's rules of play "
+                         "whether its time runs during conversations and cutscenes (play.json, clock)")
+        (folder / PLAY.pattern).write_text(json.dumps({"inventory": "each", "clock": "stops"}))
+        files = self.files.details("p").files
+        self.assertIsInstance(files["characters/bo.json"].document, Document)
+        self.assertIsInstance(files["puzzles/one.json"].document, Document)
+
     def test_a_puzzle_is_solved_at_a_spot_of_a_rooms_layout(self):
         folder = self.project("p")
         for part, id, data in (("places", "jetty", {"name": "Jetty"}),
@@ -246,7 +269,7 @@ class FilesTest(unittest.TestCase):
         (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "the-dark"}]))
         (folder / VERBS.pattern).write_text(json.dumps([{"id": "pull", "name": "Pull"}]))
         (folder / "puzzles").mkdir()
-        chart = {"start": {"room": "pier", "gives": {"places": ["jetty"]}}, "goal": "a",
+        chart = {"start": {"room": "pier", "gives": {"places": ["jetty"], "verbs": ["pull"]}}, "goal": "a",
                  "puzzles": [{"id": "a", "name": "A",
                               "solved_by": {"verb": "pull", "on": {"room": "pier", "spot": "rope"}}}]}
         (folder / "puzzles" / "the-dark.json").write_text(json.dumps(chart))
@@ -375,7 +398,8 @@ class ConversationsTest(unittest.TestCase):
     THINGS = {"characters": {"bo"}, "items": {"key"}, "places": set(), "facts": {"met"}, "verbs": set()}
 
     def problem(self, **changes):
-        conversation = {"name": "Chat", "characters": ["bo"], "opening": "hi", "nodes": [
+        conversation = {"name": "Chat", "characters": ["bo"], "held": {"characters": ["bo"]}, "opening": "hi",
+                        "nodes": [
             {"id": "hi", "lines": [{"by": "bo", "text": "Hi."}], "choices": [
                 {"id": "ask", "say": "Well?", "reply": [{"by": "bo", "text": "Well."}], "then": "more"},
                 {"id": "bye", "say": "Bye.", "then": "end",
@@ -396,6 +420,11 @@ class ConversationsTest(unittest.TestCase):
                          "conversations/chat.json: it is held when there is the item 'gold', which isn't one of the "
                          "items")
 
+    def test_it_says_who_must_be_there_for_it_to_be_held(self):
+        self.assertEqual(self.problem(held={"facts": ["met"]}),
+                         "conversations/chat.json: it doesn't say which of its characters must be there for it to be "
+                         "held: name them in what it needs (held, characters)")
+
     def test_its_nodes_and_choices_hold_together(self):
         def broken(change):
             nodes = [{"id": "hi", "choices": [{"id": "ask", "say": "Well?", **change}]}]
@@ -413,12 +442,12 @@ class ConversationsTest(unittest.TestCase):
 
 
 class VerbsTest(unittest.TestCase):
-    def test_a_verb_only_some_protagonists_have_names_them(self):
-        zap = [{"id": "zap", "name": "Zap", "characters": ["ann"]}]
-        self.assertIsNone(verbs_problem("verbs.json", zap, {"ann", "bo"}))
-        self.assertEqual(verbs_problem("verbs.json", zap, set()),
-                         "verbs.json: the verb 'zap' is 'ann''s, who isn't one of the protagonists the player plays "
-                         "(characters/ID.json, role protagonist, with others)")
+    def test_a_verb_that_takes_an_item_says_in_which_order(self):
+        self.assertEqual(verbs_problem("verbs.json", [{"id": "use", "name": "Use", "preposition": "with"}]),
+                         "verbs.json: the verb 'use' takes an item: say whether using one thing with another works in "
+                         "either order or only as said (order)")
+        self.assertIsNone(verbs_problem("verbs.json", [{"id": "use", "name": "Use", "preposition": "with",
+                                                        "order": "either"}]))
 
     def test_one_id_one_verb(self):
         self.assertIsNone(verbs_problem("verbs.json", [{"id": "use", "name": "Use"}, {"id": "give", "name": "Give"}]))

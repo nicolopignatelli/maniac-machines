@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "puzzles.schema.json",
   "title": "Puzzles",
-  "description": "A chapter's puzzles, its chart: its file is puzzles/CHAPTER.json in the project, CHAPTER being the id of one of the chapters (chapters.json). Each puzzle needs things to be so, and so does each event the game makes happen by itself, (items held, places open, characters there, facts true: facts/ID.json, verbs the player has: verbs.json, items lying at spots of the rooms), makes some so and makes some no longer so; a puzzle comes after those that make so what it needs. Where a chapter's start says which room it begins in, a place a puzzle needs must also be reachable, through the rooms' exits (room.schema.json). What is so when the game begins is the verbs the player has from the start (verbs.json), the items lying at spots from the start (room.schema.json) and what the first chapter's start makes so: nothing else is so that nothing made so. Text is Markdown.",
+  "description": "A chapter's puzzles, its chart: its file is puzzles/CHAPTER.json in the project, CHAPTER being the id of one of the chapters (chapters.json). Each puzzle needs things to be so, and so does each event the game makes happen by itself, (items held, places open, characters there, facts true: facts/ID.json, verbs the player has: verbs.json, items lying at spots of the rooms), makes some so and makes some no longer so; a puzzle comes after those that make so what it needs. Where a chapter's start says which room it begins in, a place a puzzle needs must also be reachable, through the rooms' exits (room.schema.json). What is so when the game begins is the items lying at spots from the start (room.schema.json) and what the first chapter's start makes so: who the player can play, the verbs, what the protagonists hold. Nothing else is so that nothing made so. Text is Markdown.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -17,7 +17,7 @@
           "minLength": 1
         },
         "player": {
-          "description": "With several protagonists (characters/ID.json, role protagonist), the one the player plays as the chapter begins: what the start gives, and the verbs, go to them unless it says to whom.",
+          "description": "Of the protagonists the player can play (playable), the one the player plays as the chapter begins.",
           "type": "string",
           "minLength": 1
         },
@@ -27,7 +27,7 @@
           "additionalProperties": false,
           "properties": {
             "items": {
-              "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. With several protagonists, each holds their own (countable items are held in common): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to).",
+              "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (play.json, item.schema.json): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
               "type": "array",
               "items": {
                 "oneOf": [
@@ -71,7 +71,7 @@
               }
             },
             "characters": {
-              "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point (in place of wherever they were), and needed so, there at that point.",
+              "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point, or with a protagonist (with), following them wherever they go, in place of wherever they were before; and needed so, there so.",
               "type": "array",
               "uniqueItems": true,
               "items": {
@@ -102,6 +102,24 @@
                         "minLength": 1
                       }
                     }
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "with"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "with": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
                   }
                 ]
               }
@@ -116,12 +134,47 @@
               }
             },
             "verbs": {
-              "description": "Verbs, by their ids (verbs.json): the player's to use.",
+              "description": "Verbs, by their ids (verbs.json): the protagonists' to use. What a puzzle gives goes to the protagonist who solves it; what a chapter's start or an event gives, to whom it says (to: one protagonist or several), or to the only protagonist.",
               "type": "array",
               "uniqueItems": true,
               "items": {
-                "type": "string",
-                "minLength": 1
+                "oneOf": [
+                  {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "id",
+                      "to"
+                    ],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "to": {
+                        "oneOf": [
+                          {
+                            "type": "string",
+                            "minLength": 1
+                          },
+                          {
+                            "type": "array",
+                            "minItems": 1,
+                            "uniqueItems": true,
+                            "items": {
+                              "type": "string",
+                              "minLength": 1
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
               }
             },
             "lying": {
@@ -131,6 +184,15 @@
               "items": {
                 "type": "string",
                 "pattern": "^[^/]+/[^/]+$"
+              }
+            },
+            "playable": {
+              "description": "Protagonists, by their ids (characters/ID.json, role protagonist): the player can play them, switching to them, and only they act. Who the player can play is so like anything else: the first chapter's start makes some playable, and starts, puzzles and events change who is.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
               }
             }
           }
@@ -215,6 +277,15 @@
                 "type": "string",
                 "pattern": "^[^/]+/[^/]+$"
               }
+            },
+            "playable": {
+              "description": "Protagonists, by their ids (characters/ID.json, role protagonist): the player can play them, switching to them, and only they act. Who the player can play is so like anything else: the first chapter's start makes some playable, and starts, puzzles and events change who is.",
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
             }
           }
         }
@@ -252,7 +323,7 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. With several protagonists, each holds their own (countable items are held in common): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to).",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (play.json, item.schema.json): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
                 "type": "array",
                 "items": {
                   "oneOf": [
@@ -292,7 +363,7 @@
                 }
               },
               "characters": {
-                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point (in place of wherever they were), and needed so, there at that point.",
+                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point, or with a protagonist (with), following them wherever they go, in place of wherever they were before; and needed so, there so.",
                 "type": "array",
                 "uniqueItems": true,
                 "items": {
@@ -323,6 +394,24 @@
                           "minLength": 1
                         }
                       }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "with"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "with": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
                     }
                   ]
                 }
@@ -337,12 +426,47 @@
                 }
               },
               "verbs": {
-                "description": "Verbs, by their ids (verbs.json): the player's to use.",
+                "description": "Verbs, by their ids (verbs.json): the protagonists' to use. What a puzzle gives goes to the protagonist who solves it; what a chapter's start or an event gives, to whom it says (to: one protagonist or several), or to the only protagonist.",
                 "type": "array",
                 "uniqueItems": true,
                 "items": {
-                  "type": "string",
-                  "minLength": 1
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "to"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "to": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "array",
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               },
               "lying": {
@@ -353,6 +477,15 @@
                   "type": "string",
                   "pattern": "^[^/]+/[^/]+$"
                 }
+              },
+              "playable": {
+                "description": "Protagonists, by their ids (characters/ID.json, role protagonist): the player can play them, switching to them, and only they act. Who the player can play is so like anything else: the first chapter's start makes some playable, and starts, puzzles and events change who is.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             }
           },
@@ -362,7 +495,7 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. With several protagonists, each holds their own (countable items are held in common): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to).",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (play.json, item.schema.json): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
                 "type": "array",
                 "items": {
                   "oneOf": [
@@ -406,7 +539,7 @@
                 }
               },
               "characters": {
-                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point (in place of wherever they were), and needed so, there at that point.",
+                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point, or with a protagonist (with), following them wherever they go, in place of wherever they were before; and needed so, there so.",
                 "type": "array",
                 "uniqueItems": true,
                 "items": {
@@ -437,6 +570,24 @@
                           "minLength": 1
                         }
                       }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "with"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "with": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
                     }
                   ]
                 }
@@ -451,12 +602,47 @@
                 }
               },
               "verbs": {
-                "description": "Verbs, by their ids (verbs.json): the player's to use.",
+                "description": "Verbs, by their ids (verbs.json): the protagonists' to use. What a puzzle gives goes to the protagonist who solves it; what a chapter's start or an event gives, to whom it says (to: one protagonist or several), or to the only protagonist.",
                 "type": "array",
                 "uniqueItems": true,
                 "items": {
-                  "type": "string",
-                  "minLength": 1
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "to"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "to": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "array",
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               },
               "lying": {
@@ -466,6 +652,15 @@
                 "items": {
                   "type": "string",
                   "pattern": "^[^/]+/[^/]+$"
+                }
+              },
+              "playable": {
+                "description": "Protagonists, by their ids (characters/ID.json, role protagonist): the player can play them, switching to them, and only they act. Who the player can play is so like anything else: the first chapter's start makes some playable, and starts, puzzles and events change who is.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
                 }
               }
             }
@@ -550,6 +745,15 @@
                   "type": "string",
                   "pattern": "^[^/]+/[^/]+$"
                 }
+              },
+              "playable": {
+                "description": "Protagonists, by their ids (characters/ID.json, role protagonist): the player can play them, switching to them, and only they act. Who the player can play is so like anything else: the first chapter's start makes some playable, and starts, puzzles and events change who is.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             }
           },
@@ -619,7 +823,7 @@
                 ]
               },
               "by": {
-                "description": "With several protagonists, the one who solves it, if only they can: otherwise, whichever has what it needs.",
+                "description": "The protagonist who solves it, where only they can: otherwise, whichever the player is playing who has what it needs.",
                 "type": "string",
                 "minLength": 1
               },
@@ -725,7 +929,7 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. With several protagonists, each holds their own (countable items are held in common): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to).",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (play.json, item.schema.json): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
                 "type": "array",
                 "items": {
                   "oneOf": [
@@ -765,7 +969,7 @@
                 }
               },
               "characters": {
-                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point (in place of wherever they were), and needed so, there at that point.",
+                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point, or with a protagonist (with), following them wherever they go, in place of wherever they were before; and needed so, there so.",
                 "type": "array",
                 "uniqueItems": true,
                 "items": {
@@ -796,6 +1000,24 @@
                           "minLength": 1
                         }
                       }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "with"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "with": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
                     }
                   ]
                 }
@@ -810,12 +1032,47 @@
                 }
               },
               "verbs": {
-                "description": "Verbs, by their ids (verbs.json): the player's to use.",
+                "description": "Verbs, by their ids (verbs.json): the protagonists' to use. What a puzzle gives goes to the protagonist who solves it; what a chapter's start or an event gives, to whom it says (to: one protagonist or several), or to the only protagonist.",
                 "type": "array",
                 "uniqueItems": true,
                 "items": {
-                  "type": "string",
-                  "minLength": 1
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "to"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "to": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "array",
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               },
               "lying": {
@@ -826,6 +1083,15 @@
                   "type": "string",
                   "pattern": "^[^/]+/[^/]+$"
                 }
+              },
+              "playable": {
+                "description": "Protagonists, by their ids (characters/ID.json, role protagonist): the player can play them, switching to them, and only they act. Who the player can play is so like anything else: the first chapter's start makes some playable, and starts, puzzles and events change who is.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
               }
             }
           },
@@ -835,7 +1101,7 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. With several protagonists, each holds their own (countable items are held in common): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to).",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (play.json, item.schema.json): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
                 "type": "array",
                 "items": {
                   "oneOf": [
@@ -879,7 +1145,7 @@
                 }
               },
               "characters": {
-                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point (in place of wherever they were), and needed so, there at that point.",
+                "description": "Characters, by their ids (characters/ID.json): there for the protagonists to meet; given with a room and one of its layout's points, there at that point, or with a protagonist (with), following them wherever they go, in place of wherever they were before; and needed so, there so.",
                 "type": "array",
                 "uniqueItems": true,
                 "items": {
@@ -910,6 +1176,24 @@
                           "minLength": 1
                         }
                       }
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "with"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "with": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
                     }
                   ]
                 }
@@ -924,12 +1208,47 @@
                 }
               },
               "verbs": {
-                "description": "Verbs, by their ids (verbs.json): the player's to use.",
+                "description": "Verbs, by their ids (verbs.json): the protagonists' to use. What a puzzle gives goes to the protagonist who solves it; what a chapter's start or an event gives, to whom it says (to: one protagonist or several), or to the only protagonist.",
                 "type": "array",
                 "uniqueItems": true,
                 "items": {
-                  "type": "string",
-                  "minLength": 1
+                  "oneOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "object",
+                      "additionalProperties": false,
+                      "required": [
+                        "id",
+                        "to"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "to": {
+                          "oneOf": [
+                            {
+                              "type": "string",
+                              "minLength": 1
+                            },
+                            {
+                              "type": "array",
+                              "minItems": 1,
+                              "uniqueItems": true,
+                              "items": {
+                                "type": "string",
+                                "minLength": 1
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
                 }
               },
               "lying": {
@@ -939,6 +1258,15 @@
                 "items": {
                   "type": "string",
                   "pattern": "^[^/]+/[^/]+$"
+                }
+              },
+              "playable": {
+                "description": "Protagonists, by their ids (characters/ID.json, role protagonist): the player can play them, switching to them, and only they act. Who the player can play is so like anything else: the first chapter's start makes some playable, and starts, puzzles and events change who is.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
                 }
               }
             }
@@ -1022,6 +1350,15 @@
                 "items": {
                   "type": "string",
                   "pattern": "^[^/]+/[^/]+$"
+                }
+              },
+              "playable": {
+                "description": "Protagonists, by their ids (characters/ID.json, role protagonist): the player can play them, switching to them, and only they act. Who the player can play is so like anything else: the first chapter's start makes some playable, and starts, puzzles and events change who is.",
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
                 }
               }
             }

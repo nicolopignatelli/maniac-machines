@@ -34,6 +34,10 @@
       "description": "Whether the protagonists hold it by number: several of the same thing (coins, matches), so that puzzles give, take and need as many of it as they say.",
       "type": "boolean"
     },
+    "shared": {
+      "description": "Whether the protagonists hold it in common, all of them at once wherever they are, rather than one of them: in a game where each holds their own things (play.json).",
+      "type": "boolean"
+    },
     "picture": {
       "description": "The item's picture, artwork made outside the game (not how the game shows it): an image, one of the project's assets, square, 1:1.",
       "$ref": "#/definitions/asset"

@@ -58,8 +58,9 @@ FACTS = Part("fact", "facts/*.json")                   # one file per fact
 PUZZLES = Part("puzzles", "puzzles/*.json")            # one file per chapter: its puzzles
 VERBS = Part("verbs", "verbs.json")                 # what the player can do: the game's verbs
 CONVERSATIONS = Part("conversation", "conversations/*.json")   # one file per conversation
+PLAY = Part("play", "play.json")                    # its rules of play
 VISUALS = Part("visuals", "visuals.json")           # how it looks: its visual direction
-PARTS = (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VERBS, CONVERSATIONS, VISUALS)
+PARTS = (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VERBS, CONVERSATIONS, PLAY, VISUALS)
 ASSETS = "assets"
 
 
@@ -128,8 +129,8 @@ def conversations_problem(file: str, conversation: dict, things: dict[str, set[s
     ids of the items, places, characters, facts and verbs, by kind), two
     nodes or two choices with one id, an opening or a choice leading to a
     node it doesn't have, a choice offered after one it doesn't have, a
-    line said by someone not in it, or a need for something the project
-    doesn't have."""
+    line said by someone not in it, a need for something the project
+    doesn't have, or no say of which of its characters must be there."""
     talking = set(conversation["characters"])
     for character in conversation["characters"]:
         if character not in things["characters"]:
@@ -157,6 +158,10 @@ def conversations_problem(file: str, conversation: dict, things: dict[str, set[s
     held = wanting(conversation.get("held"))
     if held is not None:
         return f"{file}: it is held when there is {held}"
+    present = {e["id"] if isinstance(e, dict) else e for e in (conversation.get("held") or {}).get("characters", [])}
+    if not present & talking:
+        return (f"{file}: it doesn't say which of its characters must be there for it to be held: name them in "
+                f"what it needs (held, characters)")
     for node in conversation["nodes"]:
         said = list(node.get("lines", [])) + list(node.get("exhausted", []))
         for choice in node.get("choices", []):
@@ -287,20 +292,18 @@ def chapters_problem(file: str, chapters: list[dict], characters: set[str]) -> s
     return None
 
 
-def verbs_problem(file: str, verbs: list[dict], protagonists: set[str] | None = None) -> str | None:
+def verbs_problem(file: str, verbs: list[dict]) -> str | None:
     """What is wrong with the verbs, as their schema has them, that the
-    schema can't tell: two verbs with one id, or a verb that names a
-    character who isn't one of the several protagonists (`protagonists`,
-    their ids; none when the game has one, or none)."""
+    schema can't tell: two verbs with one id, or a verb that takes an item
+    without saying in which order its two things go (order)."""
     seen = set()
     for verb in verbs:
         if verb["id"] in seen:
             return f"{file}: two verbs are called {verb['id']!r}"
         seen.add(verb["id"])
-        for character in verb.get("characters", []):
-            if character not in (protagonists or set()):
-                return (f"{file}: the verb {verb['id']!r} is {character!r}'s, who isn't one of the protagonists the "
-                        f"player plays (characters/ID.json, role protagonist, with others)")
+        if verb.get("preposition") and "order" not in verb:
+            return (f"{file}: the verb {verb['id']!r} takes an item: say whether using one thing with another works "
+                    f"in either order or only as said (order)")
     return None
 
 

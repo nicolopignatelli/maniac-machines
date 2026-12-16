@@ -170,9 +170,13 @@ through the chapter to its goal ("always"), on some ("some") or on none
 condition is something the chapter refers to or begins with, an item held, a
 place open, a character there, a fact true, a verb the player has (a
 puzzle needs the verb it is solved with, whether it says so or not) or an
-item lying at a spot, its id ROOM/SPOT, or where a character stands (kind
-"positions", its id CHARACTER@ROOM/POINT); how many of a countable item
-there are isn't told:
+item lying at a spot, its id ROOM/SPOT, a protagonist the player can play,
+where a character stands (kind "positions", its id CHARACTER@ROOM/POINT, or
+CHARACTER@with/LEADER for one following another), who holds an item (kind
+"holds", HOLDER:ITEM, the holder a protagonist, the protagonists who can meet
+joined by +, or all of them, for what they hold in common) or who has a verb
+(kind "has", PROTAGONIST:VERB); how many of a countable item there are isn't
+told:
 
   {"kind", "id", "at_start", "at_end", "start_gives", "start_takes",
    "made_so_by", "needed_by", "taken_by"}

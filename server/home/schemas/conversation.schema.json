@@ -8,6 +8,7 @@
   "required": [
     "name",
     "characters",
+    "held",
     "opening",
     "nodes"
   ],
@@ -22,7 +23,7 @@
       "type": "string"
     },
     "characters": {
-      "description": "Who the player's character talks with, by their ids (characters/ID.json): all of them must be there for it to be held.",
+      "description": "Who the player's character talks with in it, by their ids (characters/ID.json).",
       "type": "array",
       "minItems": 1,
       "uniqueItems": true,
@@ -32,7 +33,7 @@
       }
     },
     "held": {
-      "description": "When it is the conversation held with its characters: what must be so. Of a character's conversations, the one held is the first whose needs are so.",
+      "description": "When it is the conversation held with its characters: what must be so, which of its characters must be there among it. At any moment, a character has at most one conversation held.",
       "type": "object",
       "additionalProperties": false,
       "properties": {

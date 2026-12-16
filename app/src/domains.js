@@ -1223,7 +1223,7 @@ function mapOf(puzzles, chapterId) {
 // name. Facts have their screens among the puzzles; the others in the
 // domain of their kind's name.
 const KINDS = [["items", "Items held"], ["places", "Places open"], ["characters", "Characters there"], ["facts", "Facts"],
-  ["verbs", "Verbs had"], ["lying", "Items lying"]];
+  ["verbs", "Verbs had"], ["lying", "Items lying"], ["playable", "Protagonists playable"]];
 
 // The kinds of facts (fact.schema.json), in the order they are shown.
 const FACT_KINDS = [["knowledge", "Knowledge"], ["mind", "Minds"], ["state", "States"], ["event", "Events"]];
@@ -1244,9 +1244,11 @@ function nameOf(files, kind, id) {
     const whom = who.split("+").map((c) => nameOf(files, "characters", c)).join(" or ");
     return `${nameOf(files, kind === "holds" ? "items" : "verbs", what)} (${whom})`;
   }
-  if (kind === "positions") {   // CHARACTER@ROOM/POINT
+  if (kind === "playable") return nameOf(files, "characters", id);
+  if (kind === "positions") {   // CHARACTER@ROOM/POINT, or CHARACTER@with/LEADER
     const [character, at] = id.split("@");
     const [roomId, point] = at.split("/");
+    if (roomId === "with") return `${nameOf(files, "characters", character)} with ${nameOf(files, "characters", point)}`;
     return `${nameOf(files, "characters", character)} at ${point}, ${nameOf(files, "rooms", roomId)}`;
   }
   if (kind === "lying") {   // ROOM/SPOT: the spot's item, at the spot, in the room
@@ -1256,6 +1258,11 @@ function nameOf(files, kind, id) {
     return `${spot?.item ? nameOf(files, "items", spot.item) : "?"} at ${spot?.name ?? spotId}, ${room?.name ?? roomId}`;
   }
   return data(files, `${kind}/${id}.json`).name ?? id;
+}
+
+// Whether the game has several protagonists: then who holds what and has which verb matters.
+function several(files) {
+  return ofPart(files, "character").filter(([, file]) => file.data.role === "protagonist").length > 1;
 }
 
 // The game's verbs (verbs.json), in the order the game shows them.
@@ -1268,14 +1275,17 @@ function thingHref(href, kind, id) {
   return kind === "facts" ? href("fact", id) : kind === "rooms" ? roomHref(href, id)
     : kind === "places" ? placeHref(href, id) : kind === "verbs" ? href("verb", id)
       : kind === "lying" ? roomHref(href, id.split("/")[0])
-        : kind === "positions" ? roomHref(href, id.split("@")[1].split("/")[0])
+        : kind === "playable" ? href("characters", id)
+        : kind === "positions" ? (id.includes("@with/") ? href("characters", id.split("@with/")[1])
+          : roomHref(href, id.split("@")[1].split("/")[0]))
           : kind === "holds" ? href("items", id.split(":")[1]) : kind === "has" ? href("verb", id.split(":")[1]) : href(kind, id);
 }
 
 // A condition as a tag, a link to its thing if `linked`; a fact's tag says it in full when hovered.
 function tag(files, href, [kind, id, count, entry], linked) {
   const where = entry?.room ? ` (at ${entry.point}, ${nameOf(files, "rooms", entry.room)})`
-    : entry?.to ? ` (to ${nameOf(files, "characters", entry.to)})` : "";
+    : entry?.with ? ` (with ${nameOf(files, "characters", entry.with)})`
+      : entry?.to ? ` (to ${[entry.to].flat().map((c) => nameOf(files, "characters", c)).join(", ")})` : "";
   const label = `${nameOf(files, kind, id)}${count > 1 ? ` ×${count}` : ""}${where}`;
   const e = linked ? link(thingHref(href, kind, id), label) : element("span", label);
   e.className = `tag ${kind}`;
@@ -1324,10 +1334,25 @@ function solvedWhere(files, solved, href) {
   return p;
 }
 
-// When the player has a verb: from the start or later, and, of several protagonists, whose it is.
-function verbHadBy(files, verb) {
-  const whose = verb.characters?.length ? ` (${verb.characters.map((c) => nameOf(files, "characters", c)).join(", ")})` : "";
-  return `${verb.later ? "Later in the game" : "From the start"}${whose}`;
+// What first gives a verb, in the chapters' order: a chapter's start (to whom
+// it says), a puzzle or an event; or that nothing gives it yet.
+function verbFirstGiven(files, id) {
+  const chapters = chaptersById(files);
+  const has = (gives) => (gives?.verbs ?? []).find((entry) => (entry?.id ?? entry) === id);
+  const whom = (entry) => {
+    const to = typeof entry === "object" ? [entry.to].flat() : [];
+    return to.length ? ` (to ${to.map((c) => nameOf(files, "characters", c)).join(", ")})` : "";
+  };
+  for (const chapterId of inChapterOrder(files)) {
+    const chart_ = chartsOf(files).get(chapterId);
+    const chapter = chapters.get(chapterId);
+    const named = chapter ? chapterName(chapter) : chapterId;
+    const begins = has(chart_.start?.gives);
+    if (begins) return `As ${named} begins${whom(begins)}`;
+    const step = stepsOf(chart_).find((p) => has(p.gives));
+    if (step) return `${step.name} (${named})${whom(has(step.gives))}`;
+  }
+  return "Nothing gives it yet";
 }
 
 // A verb's sentence, as the player makes it: "Use … with …", "Push …".
@@ -1692,6 +1717,8 @@ const TIMELINE_WORDS = {
     needed: "Used in", startTakes: "Taken away as the chapter begins", goes: "Gone after" },
   has: { already: "Already theirs", startGives: "Theirs as the chapter begins", comes: "Theirs with",
     needed: "Solves", startTakes: "Lost as the chapter begins", goes: "Lost with" },
+  playable: { already: "Already playable", startGives: "Playable as the chapter begins", comes: "Playable with",
+    needed: "Played in", startTakes: "No longer playable as the chapter begins", goes: "No longer playable with" },
 };
 
 // The story's state over the chapters, as a timeline: a row for
@@ -1720,8 +1747,8 @@ function overTheStory(puzzles, files, href) {
     ["Places the player can go", (c) => c[0] === "places"],
     ["Characters the player can meet", (c) => c[0] === "characters"],
     ["Where characters stand", (c) => c[0] === "positions"],
-    ["Who carries what", (c) => c[0] === "holds"],
-    ["Who can use which verb", (c) => c[0] === "has"],
+    ["Who the player can play", (c) => c[0] === "playable"],
+    ...(several(files) ? [["Who carries what", (c) => c[0] === "holds"], ["Who can use which verb", (c) => c[0] === "has"]] : []),
     ["Facts that are true", (c) => c[0] === "facts"],
     ["Verbs the player can use", (c) => c[0] === "verbs"]];
   const factKind = (c) => {
@@ -1907,10 +1934,12 @@ function chapterState(chapterId, map, files, href) {
   grid.append(element("div", null, "corner"));
 
   const touched = (c) => c.needed_by.length || c.made_so_by.length || c.taken_by.length || c.start_takes;
-  const carried = column.conditions.filter((c) => !touched(c) && (so(c.at_start) || c.start_gives));
+  const carried = column.conditions.filter((c) => !touched(c) && (so(c.at_start) || c.start_gives)
+    && (several(files) || !["holds", "has"].includes(c.kind)));
   const groups = [["Items the player carries", "items"], ["Items lying around", "lying"], ["Places the player can go", "places"],
     ["Characters the player can meet", "characters"], ["Where characters stand", "positions"],
-    ["Who carries what", "holds"], ["Who can use which verb", "has"], ["Facts that are true", "facts"],
+    ["Who the player can play", "playable"],
+    ...(several(files) ? [["Who carries what", "holds"], ["Who can use which verb", "has"]] : []), ["Facts that are true", "facts"],
     ["Verbs the player can use", "verbs"]];
   const stepOf = (ids) => ids.map((p) => rows.get(p) ?? 1);
   for (const [name, kind] of groups) {
@@ -1973,7 +2002,7 @@ function chapterState(chapterId, map, files, href) {
     const words = { items: ["item", "items"], places: ["place", "places"], characters: ["character", "characters"],
       facts: ["fact", "facts"], verbs: ["verb", "verbs"], lying: ["item lying around", "items lying around"],
       positions: ["character standing", "characters standing"], holds: ["item carried", "items carried"],
-      has: ["verb had", "verbs had"] };
+      has: ["verb had", "verbs had"], playable: ["protagonist playable", "protagonists playable"] };
     const counts = Object.entries(words).map(([kind, [one, many]]) => {
       const count = carried.filter((c) => c.kind === kind).length;
       return count ? `${count} ${count === 1 ? one : many}` : null;
@@ -2082,7 +2111,7 @@ function gameVerbs(files, href) {
   const count = (chapterId, test) => (charts.get(chapterId)?.puzzles ?? []).filter(test).length;
   const table = element("table", null, "verbs-table");
   const head = element("tr");
-  head.append(element("th", "Verb"), element("th", "The player has it"));
+  head.append(element("th", "Verb"), element("th", "First given"));
   for (const { chapter, number } of chapters) {
     const th = element("th");
     th.append(link(href("verbs", chapter.id), `${number}`));
@@ -2100,7 +2129,7 @@ function gameVerbs(files, href) {
     const name = element("td");
     name.append(link(href("verb", verb.id), sentenceOf(verb)));
     if (verb.description) name.append(element("small", verb.description));
-    row(name, element("td", verbHadBy(files, verb)),
+    row(name, element("td", verbFirstGiven(files, verb.id)),
       chapters.map(({ chapter }) => count(chapter.id, (p) => p.solved_by?.verb === verb.id)));
   }
   const said = chapters.map(({ chapter }) => count(chapter.id, (p) => p.solved_by?.say));
@@ -2150,17 +2179,17 @@ function chapterVerbs(chapterId, files, href) {
   return out;
 }
 
-// A verb's screen: what it is for, its sentence, when the player has it,
-// and where it is in the puzzles.
+// A verb's screen: what it is for, its sentence and, for one that takes an
+// item, in which order; what first gives it, and where it is in the puzzles.
 function verbScreen(id, files, href) {
   const verb = verbsOf(files).find((v) => v.id === id);
   const about = element("div");
+  const order = verb.order === "either" ? "Either order: the item, or the thing, first"
+    : verb.order === "as said" ? "Only as the sentence says it" : null;
   about.append(field("What it's for", text(verb.description), "Not said yet."),
     field("The player's sentence", element("p", sentenceOf(verb)), ""),
-    field("The player has it", element("p", verb.later
-      ? "Later in the game: once a chapter's start or a puzzle gives it." : "From the start of the game."), ""),
-    ...(verb.characters?.length ? [field("Whose it is", element("p", verb.characters.map((c) => nameOf(files, "characters", c))
-      .join(", ")), "")] : []));
+    ...(verb.preposition ? [field("Using one thing with another", order ? element("p", order) : null, "Not said yet.")] : []),
+    field("First given", element("p", verbFirstGiven(files, id)), ""));
   return {
     workspace: [screenHead("Verb", verb.name), shows("verbs.json", panel(null, null, about)), usedIn(files, "verbs", id, href)],
     crumbs: [[verb.name]],
@@ -2190,8 +2219,7 @@ const verbs = {
     const entries = [];
     for (const [id, verb] of now) {
       const detail = old.has(id) ? changed(old.get(id), verb,
-        { name: "name", description: "what it's for", preposition: "preposition", later: "when the player has it",
-          characters: "whose it is" })
+        { name: "name", description: "what it's for", preposition: "preposition", order: "in which order" })
         : "added";
       if (detail) entries.push({ subject: verb.name, section: "Verb", detail, href: href("verb", id) });
     }
@@ -2240,6 +2268,35 @@ const room = {
     const [id] = at;
     if (roomsOf(files).has(id)) return roomScreen(id, files, href, asset);
     return { workspace: [element("p", `There is no room ${id}.`, "notice")] };
+  },
+};
+
+// The game's rules of play (play.json): how it is played, all through it.
+// Each rule is the director's; a rule not said yet is one the check asks
+// for once the game needs it.
+const RULES = [
+  ["inventory", "What the protagonists hold", { each: "Each holds their own things, and hands them over where they meet",
+    shared: "They hold everything in common, wherever each is" },
+  "Not said yet: the check asks for it once the game has several protagonists."],
+  ["clock", "Time during conversations and cutscenes", { runs: "It runs: what happens after a while can happen then",
+    stops: "It stops until the player can act again" },
+  "Not said yet: the check asks for it once something happens after a while."],
+];
+
+const play = {
+  id: "play",
+  name: "Rules of play",
+  group: "gameplay",
+  parts: ["play"],
+  show({ files }) {
+    const rules = data(files, "play.json");
+    const fields = RULES.map(([key, label, words, none]) => field(label, rules[key] ? element("p", words[rules[key]]) : null, none));
+    return { workspace: [screenHead(null, "Rules of play"), shows("play.json", panel(null, null, ...fields))],
+      crumbs: [["Rules of play"]] };
+  },
+  changes({ before, after, href }) {
+    const detail = changed(before, after, Object.fromEntries(RULES.map(([key, label]) => [key, label.toLowerCase()])));
+    return detail ? [{ subject: "Rules of play", section: "Rules of play", detail, href: href("play") }] : [];
   },
 };
 
@@ -2541,5 +2598,5 @@ const items = {
 // the game tells, how it looks and sounds, and how it is played.
 export const GROUPS = { story: "Story", art: "Art direction", gameplay: "Gameplay" };
 
-export const DOMAINS = [overview, story, characters, conversations, places, items, visuals, puzzles, rooms, state, verbs, room,
-  fact, verb];
+export const DOMAINS = [overview, story, characters, conversations, places, items, visuals, puzzles, rooms, state, verbs, play,
+  room, fact, verb];
