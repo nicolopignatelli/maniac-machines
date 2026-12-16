@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// How the app is drawn, in a real browser (tests/support/chrome.mjs): what
+// elements alone can't tell, such as a frame holding what is in it, or
+// controls lining up. Measured as relations between boxes, not as pixels,
+// which differ between platforms and fonts.
+
+import { after, before, describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { browser } from "../support/chrome.mjs";
+import { fixture } from "../support/fixture.mjs";
+
+let chrome;
+before(async () => { chrome = await browser({ "tide-clock": fixture() }); });
+after(() => chrome.close());
+
+const PROJECT = "#/projects/tide-clock";
+
+// The box of the panel holding `selector`, and that of the element itself.
+const framed = (page, selector) => page.evaluate(`(() => {
+  const inner = document.querySelector(${JSON.stringify(selector)});
+  const panel = inner.closest(".panel");
+  const box = (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; };
+  const workspace = document.querySelector(".workspace");
+  return { inner: box(inner), panel: box(panel), workspace: workspace.clientWidth };
+})()`);
+
+describe("a drawing wider than the screen", () => {
+  for (const [what, path, selector] of [
+    ["the rooms map", `${PROJECT}/rooms`, ".map"],
+    ["a room's layout", `${PROJECT}/room/bench`, "svg.layout"],
+    ["a chapter's chart", `${PROJECT}/puzzles/harbour`, ".chart"],
+  ]) {
+    test(`stays inside its panel: ${what}`, async () => {
+      const page = await chrome.open(path, { width: 640, height: 800, ready: selector });
+      const { inner, panel, workspace } = await framed(page, selector);
+      assert.ok(inner.width > workspace, `${what} is wider than the workspace (${inner.width} > ${workspace})`);
+      assert.ok(panel.left <= inner.left && inner.right <= panel.right,
+        `${what} (${inner.left}–${inner.right}) is inside its panel (${panel.left}–${panel.right})`);
+      await page.close();
+    });
+  }
+});
+
+describe("the story spine and the moments", () => {
+  test("the moments' cells stand under the spine's own", async () => {
+    const page = await chrome.open(`${PROJECT}/rooms`, { ready: "nav.moments" });
+    const spine = await page.boxes("nav.spine > a");
+    const track = await page.boxes("nav.moments > .slot, nav.moments > .cell");
+    assert.equal(track.length, spine.length);
+    track.forEach((cell, i) => {
+      assert.ok(Math.abs(cell.left - spine[i].left) <= 1 && Math.abs(cell.right - spine[i].right) <= 1,
+        `cell ${i} (${cell.left}–${cell.right}) under the spine's (${spine[i].left}–${spine[i].right})`);
+    });
+    const [spineBox] = await page.boxes("nav.spine");
+    const [trackBox] = await page.boxes("nav.moments");
+    assert.ok(trackBox.top - spineBox.bottom >= 0 && trackBox.top - spineBox.bottom <= 12,
+      `the track is right under the spine (${trackBox.top - spineBox.bottom}px apart)`);
+    await page.close();
+  });
+
+  test("the spine keeps its height above a tall drawing", async () => {
+    for (const path of [`${PROJECT}/rooms`, `${PROJECT}/rooms/harbour/during`, `${PROJECT}/puzzles`, `${PROJECT}/state`]) {
+      const page = await chrome.open(path, { width: 900, height: 400, ready: "nav.spine" });
+      const [spine] = await page.boxes("nav.spine");
+      const [link] = await page.boxes("nav.spine > a");
+      assert.ok(spine.height >= link.height && link.height > 20, `${path}: the spine is ${spine.height}px high`);
+      await page.close();
+    }
+  });
+});

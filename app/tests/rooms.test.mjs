@@ -84,15 +84,40 @@ describe("the map's layout", () => {
 describe("the whole game's map at a moment", () => {
   test("offers each chapter's beginning and end, the first by default", () => {
     const root = mapOf();
-    assert.deepEqual(all(root, "nav.moments a").map((a) => [a.textContent, hrefOf(a)]), [
-      ["Beginning of 1. The Stopped Clock", href("rooms", "all", "workshop:begins")],
-      ["End of 1. The Stopped Clock", href("rooms", "all", "workshop:ends")],
-      ["Beginning of 2. Low Tide", href("rooms", "all", "harbour:begins")],
-      ["End of 2. Low Tide", href("rooms", "all", "harbour:ends")],
-      ["Beginning of 3. tower", href("rooms", "all", "tower:begins")],
-      ["End of 3. tower", href("rooms", "all", "tower:ends")]]);
-    assert.deepEqual(texts(root, "nav.moments a.on"), ["Beginning of 1. The Stopped Clock"]);
-    assert.deepEqual(texts(mapOf("all", "someday"), "nav.moments a.on"), ["Beginning of 1. The Stopped Clock"]);
+    assert.deepEqual(all(root, "nav.moments a").map((a) => [a.textContent, a.title, hrefOf(a)]), [
+      ["begins", "Beginning of 1. The Stopped Clock", href("rooms", "all", "workshop:begins")],
+      ["ends", "End of 1. The Stopped Clock", href("rooms", "all", "workshop:ends")],
+      ["begins", "Beginning of 2. Low Tide", href("rooms", "all", "harbour:begins")],
+      ["ends", "End of 2. Low Tide", href("rooms", "all", "harbour:ends")],
+      ["begins", "Beginning of 3. tower", href("rooms", "all", "tower:begins")],
+      ["ends", "End of 3. tower", href("rooms", "all", "tower:ends")]]);
+    const on = (r) => all(r, "nav.moments a.on").map((a) => a.title);
+    assert.deepEqual(on(root), ["Beginning of 1. The Stopped Clock"]);
+    assert.deepEqual(on(mapOf("all", "someday")), ["Beginning of 1. The Stopped Clock"]);
+  });
+
+  test("steps from moment to moment with the arrow keys", () => {
+    const after = (key) => {   // what pressing `key` on the track picks, from the end of chapter 1
+      const track = mapOf("all", "workshop:ends").querySelector("nav.moments");
+      const clicked = [];
+      for (const a of track.querySelectorAll("a"))
+        a.addEventListener("click", (e) => { e.preventDefault(); clicked.push(a.title); });
+      const event = new window.Event("keydown", { bubbles: true, cancelable: true });   // the page's, not Node's
+      event.key = key;
+      track.dispatchEvent(event);
+      return clicked;
+    };
+    assert.deepEqual(after("ArrowRight"), ["Beginning of 2. Low Tide"]);
+    assert.deepEqual(after("ArrowLeft"), ["Beginning of 1. The Stopped Clock"]);
+    assert.deepEqual(after("Enter"), []);
+  });
+
+  test("lays the moments out under the spine: a cell under each chapter, and one under the whole game", () => {
+    const root = mapOf();
+    const track = root.querySelector("nav.moments");
+    assert.equal(track.previousElementSibling, root.querySelector("nav.spine"));
+    assert.deepEqual([...track.children].map((c) => [c.className, c.querySelectorAll("a").length]),
+      [["slot", 0], ["cell", 2], ["cell", 2], ["cell", 2]]);
   });
 
   test("lights the rooms every player reaches, dims the others, and closes the ways into them", () => {

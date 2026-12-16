@@ -1,27 +1,37 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Run the app's tests (tests/*.test.mjs) on the vendored Node's test runner,
-# each file in a page of its own: index.html in linkedom's DOM
-# (tests/support/browser.mjs). See README.md.
+# Run the app's tests on the vendored Node's test runner. Two kinds, each
+# file in a page of its own:
+#   tests/*.test.mjs          what the page holds: index.html in linkedom's
+#                             DOM (tests/support/browser.mjs)
+#   tests/browser/*.test.mjs  how it is drawn: the app in the vendored
+#                             headless Chrome (tests/support/chrome.mjs)
+# See README.md.
 #
 #   tools/test               all tests
 #   tools/test rooms state   tests/rooms.test.mjs and tests/state.test.mjs
+#   tools/test drawing       tests/browser/drawing.test.mjs
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 NODE="$ROOT/toolchain/node"
+BROWSER="$(ls "$ROOT"/toolchain/chrome-headless-shell/*/chrome-headless-shell 2>/dev/null | head -1 || true)"
 [ -x "$NODE" ] && [ -f "$ROOT/toolchain/linkedom.mjs" ] && [ -f "$ROOT/src/vendor/markdown-it.mjs" ] \
-	|| { echo "toolchain missing: run tools/bootstrap" >&2; exit 1; }
+	&& [ -n "$BROWSER" ] || { echo "toolchain missing: run tools/bootstrap" >&2; exit 1; }
 
 cd "$ROOT"
 files=()
 for name in "$@"; do
-	[ -f "tests/$name.test.mjs" ] || { echo "no such test file: tests/$name.test.mjs" >&2; exit 1; }
-	files+=("tests/$name.test.mjs")
+	if [ -f "tests/$name.test.mjs" ]; then files+=("tests/$name.test.mjs")
+	elif [ -f "tests/browser/$name.test.mjs" ]; then files+=("tests/browser/$name.test.mjs")
+	else echo "no such test file: tests/$name.test.mjs or tests/browser/$name.test.mjs" >&2; exit 1
+	fi
 done
-[ ${#files[@]} -gt 0 ] || files=(tests/*.test.mjs)
+[ ${#files[@]} -gt 0 ] || files=(tests/*.test.mjs tests/browser/*.test.mjs)
 
-# Nothing of the host's: no NODE_OPTIONS, no other modules.
-exec env -i HOME="$HOME" PATH="/usr/bin:/bin" TZ=UTC LANG=C.UTF-8 \
+# Nothing of the host's: no NODE_OPTIONS, no other modules. The browser's
+# tests load the fixtures, which load the app's modules: they get the
+# linkedom page too, as the other tests do.
+exec env -i HOME="$HOME" PATH="/usr/bin:/bin" TZ=UTC LANG=C.UTF-8 BROWSER="$BROWSER" \
 	"$NODE" --test --test-reporter=spec --import ./tests/support/browser.mjs "${files[@]}"

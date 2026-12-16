@@ -1085,9 +1085,11 @@ a.tag:hover {
 }
 
 /* A panel wider than the workspace, as the timeline is with many chapters,
-   grows to hold all of it: the workspace scrolls, and the panel's frame
-   goes on to the last chapter */
-.panel.wide {
+   or holding a drawing that can be (a chart, the rooms map, a room's
+   layout), grows to hold all of it: the workspace scrolls, and the
+   panel's frame goes on to the drawing's far edge */
+.panel.wide,
+.panel:has(.chart-scroll) {
   flex-shrink: 0;
   align-self: flex-start;
   min-width: 100%;
@@ -1236,26 +1238,64 @@ a.tag:hover {
 
 .moments {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin: 0 0 12px;
+  flex-shrink: 0;
+  margin: 0 0 16px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+/* Right under the spine, its cells under the spine's own: the workspace's
+   gap between them, less most of it */
+.spine:has(+ .moments) {
+  margin-bottom: 0;
+}
+
+.spine + .moments {
+  margin-top: -18px;
+}
+
+.moments .slot {
+  flex: 0 0 132px;
+  border-right: 1px solid var(--line);
+}
+
+.moments .cell {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+
+.moments .cell:last-child {
+  border-right: none;
 }
 
 .moments a {
-  padding: 3px 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
+  flex: 1 1 0;
+  padding: 5px 0;
   font-size: 12px;
-  color: var(--soft);
+  text-align: center;
+  color: var(--muted);
+}
+
+.moments a + a {
+  border-left: 1px dashed var(--line);
+}
+
+.moments.within a + a {
+  border-left-style: solid;
 }
 
 .moments a:hover {
-  border-color: var(--line-strong);
+  background: var(--raised);
+  color: var(--soft);
 }
 
 .moments a.on {
-  border-color: var(--accent);
+  background: var(--raised);
   color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
 }
 
 .map {

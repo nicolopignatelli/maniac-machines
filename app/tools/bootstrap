@@ -5,7 +5,8 @@
 # src/vendor/, what the tests run with into toolchain/. See README.md.
 #
 # Platforms: macOS on Apple Silicon; Linux (glibc) on x86_64 and aarch64.
-# Host requirements: curl, tar, and shasum (macOS) or sha256sum (Linux).
+# Host requirements: curl, tar, unzip, and shasum (macOS) or sha256sum (Linux);
+# on Linux, the headless browser's libraries and a font (app/README.md).
 #
 # Usage:
 #   tools/bootstrap                 vendor everything in deps.lock (again)
@@ -27,6 +28,10 @@ if command -v sha256sum >/dev/null; then
 else
 	sha256() { shasum -a 256 "$1" | awk '{print $1}'; }
 fi
+
+for tool in curl tar unzip; do
+	command -v "$tool" >/dev/null || die "$tool is missing: it is a host requirement (see the top of this file)"
+done
 
 case "$(uname -s)-$(uname -m)" in
 	Darwin-arm64)  PLATFORM=macos-arm64 ;;
@@ -79,7 +84,7 @@ USES="page test"
 into() { # use -> its folder
 	case "$1" in
 		page) echo "$ROOT/src/vendor" ;;
-		test) echo "$ROOT/toolchain" ;;
+		test|tool) echo "$ROOT/toolchain" ;;
 	esac
 }
 mkdir -p "$ROOT/.cache"
@@ -90,14 +95,24 @@ seen=" "
 for row in "${ROWS[@]}"; do
 	read -r name version use platform sha url entry <<<"$row"
 	[ -n "$entry" ] || die "deps.lock: $name needs an entry"
-	[ -n "$(into "$use")" ] || die "deps.lock: $name's use is page or test, not $use"
+	[ -n "$(into "$use")" ] || die "deps.lock: $name's use is page, test or tool, not $use"
 	case "$seen" in *" $name "*) die "deps.lock: $name is listed twice for $PLATFORM" ;; esac
 	seen+="$name "
-	tarball="$(fetch "$name" "$version" "$platform" "$sha" "$url")"
+	archive="$(fetch "$name" "$version" "$platform" "$sha" "$url")"
 	package="$NEW/.$name"
 	mkdir -p "$package"
-	tar -xzf "$tarball" -C "$package" --strip-components=1
+	case "$url" in
+		*.zip) unzip -q "$archive" -d "$package" ;;
+		*)     tar -xzf "$archive" -C "$package" --strip-components=1 ;;
+	esac
 	[ -f "$package/$entry" ] || die "$name $version has no $entry"
+	if [ "$use" = tool ]; then   # kept whole: the program and the files beside it
+		[ -x "$package/$entry" ] || die "$name $version: $entry isn't a program"
+		find "$package" -type f -iname 'license*' | grep -q . || die "$name $version has no license file"
+		mv "$package" "$NEW/test/$name"
+		say "vendored $name $version ($use)"
+		continue
+	fi
 	license="$(find "$package" -maxdepth 1 -type f -iname 'license*' | head -1)"
 	[ -n "$license" ] || die "$name $version has no license file"
 	case "$entry" in

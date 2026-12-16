@@ -18,7 +18,9 @@ then `tools/maniac serve` in `server/`, open <http://127.0.0.1:8641/>, and
 start your agent in the Studio's home (`~/Maniac Machines`).
 
 Its tests are in `tests/`, run by `tools/test` (from `app/`; its top says
-how to run some of them).
+how to run some of them). Besides what the server needs, the host needs
+`unzip`, and on Linux the headless browser's libraries and a font
+(`server/tools/linux.Dockerfile` lists them for Debian).
 
 ## What is decided
 
@@ -35,11 +37,15 @@ how to run some of them).
   `deps.lock` and loaded as they are: no package manager, no bundler.
 * It has its own stack, lockfile, tools and tests here in `app/`, under the
   rules of the [root AGENTS.md](../AGENTS.md).
-* The tests run on Node's own test runner, with the page's DOM from
-  linkedom, both pinned in `deps.lock` like the page's dependencies: a
-  single binary and a single module, where a browser or jsdom would bring a
-  driver or a tree of packages. The views build elements from the server's
-  data, so the tests check the elements, from small projects shaped like the
-  server's JSON; what needs a real browser (layout, how it looks) they
-  leave out. A behaviour known to be wrong is a `todo` test, saying why,
-  until it is fixed.
+* The tests run on Node's own test runner, pinned in `deps.lock` like the
+  page's dependencies, in two kinds. Most check what the page holds, in
+  linkedom's DOM: the views build elements from the server's data, so
+  elements are enough, and fast. How the page is drawn (a frame holding a
+  drawing, controls lining up), which no DOM without layout can tell, is
+  checked in a real browser: Chrome for Testing's headless shell, the one
+  official build for every platform the app supports, driven over the
+  DevTools protocol by Node's own WebSocket rather than a driver library.
+  Those tests measure relations between boxes, never pixels, which differ
+  with platforms and fonts. Both run on small projects shaped like the
+  server's JSON. A behaviour known to be wrong is a `todo` test, saying
+  why, until it is fixed; every change to the app comes with its tests.

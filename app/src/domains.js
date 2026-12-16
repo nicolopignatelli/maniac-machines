@@ -810,14 +810,44 @@ function roomsScreen(puzzles, files, href, scope, moment) {
   "timeline-intro");
   if (!rooms.size) return [intro, element("p", inChapter ? "No rooms in this chapter yet." : "No rooms yet.", "none")];
 
-  const moments = element("nav", null, "moments");
+  // The moments, as a track under the story spine: in the whole game, a
+  // cell under each of its chapters, split into its beginning and its end
+  // (empty for a chapter the puzzles don't know yet), and an empty one under
+  // "Whole game"; in a chapter, its beginning, its course and its end. The
+  // arrow keys step from one moment to the next.
+  const moments = element("nav", null, `moments${inChapter ? " within" : ""}`);
   moments.setAttribute("aria-label", "Moments of the story");
-  for (const [c, m] of points) {
-    const words = inChapter ? MOMENTS[m][0] : `${MOMENTS[m][0]} of ${chapterName(chapters.get(c.chapter))}`;
+  const momentLink = (c, m, words) => {
     const a = link(inChapter ? href("rooms", scope, m) : href("rooms", WHOLE, `${c.chapter}:${m}`), words);
-    if (point && c.chapter === point[0].chapter && m === point[1]) a.className = "on";
-    moments.append(a);
+    a.title = `${MOMENTS[m][0]} of ${chapterName(chapters.get(c.chapter))}`;
+    if (point && c.chapter === point[0].chapter && m === point[1]) {
+      a.className = "on";
+      a.setAttribute("aria-current", "true");
+    }
+    return a;
+  };
+  if (inChapter) for (const [c, m] of points) moments.append(momentLink(c, m, MOMENTS[m][0]));
+  else {
+    moments.append(element("span", null, "slot"));
+    for (const { chapter } of chapters.values()) {
+      const cell = element("div", null, "cell");
+      const c = played.find((x) => x.chapter === chapter.id);
+      if (c) cell.append(momentLink(c, "begins", "begins"), momentLink(c, "ends", "ends"));
+      else cell.title = "Not known to the puzzles yet";
+      moments.append(cell);
+    }
   }
+  moments.addEventListener("keydown", (event) => {
+    if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+    const links = [...moments.querySelectorAll("a")];
+    const at = links.indexOf(document.activeElement);
+    const from = at >= 0 ? at : links.findIndex((a) => a.classList.contains("on"));
+    const next = links[from + (event.key === "ArrowRight" ? 1 : -1)];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
+    next.click();
+  });
   const reach = new Map((point?.[0].rooms ?? []).map((r) => [r.id, r[MOMENTS[point[1]][1]]]));
   const state = (r) => !point ? "" : { always: "reached", some: "some", never: "closed" }[reach.get(r)] ?? "unknown";
 
@@ -995,7 +1025,7 @@ function roomsScreen(puzzles, files, href, scope, moment) {
     li.append(link(roomHref(href, r), everyRoom.get(r).room.name));
     loose.append(li);
   }
-  return [intro, ...(points.length ? [moments, legend] : []), panel(null, null, holder),
+  return [...(points.length ? [moments] : []), intro, ...(points.length ? [legend] : []), panel(null, null, holder),
     ...(unreached.length ? [panel("No chapter reaches these rooms yet", null, loose)] : [])];
 }
 
