@@ -20,7 +20,9 @@
    Screens: a list shows things, and each thing has a screen of its own, at
    its own address; nothing slides in beside the work (no drawers). A
    domain's sections are listed under it in the rail, all of them
-   always, so that the rail keeps its shape: no tabs. Where in the story a
+   always, so that the rail keeps its shape. A section in parts shows them
+   as tabs under its screen's title, each at its own address: the rail
+   doesn't change for them. Where in the story a
    view looks is another matter: not a section, but the same view at
    another point, picked on the story spine across the top of Gameplay's
    views (the whole game, then each chapter) and, inside a chapter, on its
@@ -1491,6 +1493,34 @@ a.tag:hover {
   border-top: 2px dashed var(--line-strong);
   border-radius: 0;
   background: none;
+}
+
+/* A screen's tabs: the parts of a section, under its title */
+
+.tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 24px;
+  margin: -8px 0 0;   /* 16 under the title it belongs to; the panel 24 under it */
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs a {
+  margin-bottom: -1px;
+  padding: 8px 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--soft);
+  border-bottom: 2px solid transparent;
+}
+
+.tabs a:hover {
+  color: var(--bright);
+}
+
+.tabs a.on {
+  color: var(--bright);
+  border-bottom-color: var(--accent);
 }
 
 /* Gameplay: the story spine, where in the story a view looks */

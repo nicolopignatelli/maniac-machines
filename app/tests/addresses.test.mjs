@@ -47,7 +47,7 @@ describe("plot", () => {
   });
 
   test("has a screen for each section", () => {
-    for (const [section, name] of [["world", "World"], ["goal", "Goal and conflict"], ["chapters", "Chapters"]])
+    for (const [section, name] of [["world", "World"], ["goal", "Goal"], ["chapters", "Chapters"]])
       assert.deepEqual(show(fixture(), "story", section).crumbs, [[name]]);
     assert.deepEqual(texts(show(fixture(), "story", "chapters").root, ".chapters strong"),
       ["The Stopped Clock", "Low Tide", "tower"]);
@@ -162,6 +162,34 @@ describe("visuals", () => {
     assert.deepEqual(show(fixture(), "visuals", "artwork").crumbs, [["Artwork"]]);
     assert.deepEqual(texts(show(fixture(), "visuals").root, ".swatches code"), ["#B5A642"]);
     assert.deepEqual(notices(show(fixture(), "visuals", "sound").root), ["There is no section sound."]);
+  });
+
+  test("shows the in-game direction in tabs, its pictures first", () => {
+    const shown = show(fixture(), "visuals", "in-game");
+    assert.deepEqual(shown.crumbs, [["In-game", href("visuals", "in-game")], ["Pictures"]]);
+    const tabs = all(shown.root, ".tabs a");
+    assert.deepEqual(tabs.map((a) => [a.textContent, hrefOf(a), a.className]), [
+      ["Pictures", href("visuals", "in-game", "pictures"), "on"],
+      ["Animation", href("visuals", "in-game", "animation"), ""],
+      ["Interface", href("visuals", "in-game", "interface"), ""]]);
+    assert.equal(tabs[0].getAttribute("aria-current"), "page");
+    assert.deepEqual(texts(shown.root, ".field h4"),
+      ["Rendering", "Detail", "Colours", "Rooms", "Characters", "Items", "Special screens"]);
+    assert.deepEqual(texts(shown.root, ".field .none").slice(0, 3), ["No rendering yet.", "No detail yet.", "No colours yet."]);
+    assert.ok(texts(shown.root, ".field").includes("RoomsLow horizons, the floor in light."));
+    assert.equal(all(shown.root, ".panel")[0].dataset.path, "visuals.json");
+  });
+
+  test("shows the in-game animation and interface at their tabs' addresses", () => {
+    const animation = show(fixture(), "visuals", "in-game", "animation");
+    assert.deepEqual(animation.crumbs, [["In-game", href("visuals", "in-game")], ["Animation"]]);
+    assert.equal(all(animation.root, ".tabs a.on")[0].textContent, "Animation");
+    assert.deepEqual(texts(animation.root, ".field"), ["StyleFew drawings, long holds."]);
+    const ui = show(fixture(), "visuals", "in-game", "interface");
+    assert.deepEqual(texts(ui.root, ".field h4"), ["Screen", "Verbs", "Inventory", "Sentence", "Choices", "Look"]);
+    assert.ok(texts(ui.root, ".field").includes("VerbsA panel under the room."));
+    assert.deepEqual(texts(show(empty(), "visuals", "in-game", "animation").root, ".field .none"), ["No style yet."]);
+    assert.deepEqual(notices(show(fixture(), "visuals", "in-game", "sound").root), ["There is no tab sound."]);
   });
 });
 

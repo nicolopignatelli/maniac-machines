@@ -1,6 +1,6 @@
 ---
 name: visuals
-description: Use when working out or changing how a Maniac Machines game looks with the director (the user), at its start or at any time after: its visual direction (how the look reads the genre and tone, the palette, the influences), which every image of the game follows; the direction of its artwork (the pictures made outside the game); and when making one of those pictures.
+description: Use when working out or changing how a Maniac Machines game looks with the director (the user), at its start or at any time after: its visual direction (how the look reads the genre and tone, the palette, the influences), which every image of the game follows; the direction of its artwork (the pictures made outside the game); and when making one of those pictures. The direction of the game's own images has skills of its own.
 ---
 
 # How the game looks
@@ -16,8 +16,11 @@ on the game's screen follow it alike. So it says what the images are and
 how they read (their idea, shapes, light, colour, framing), never how they
 are made. Each kind of image adds to it what is true of that kind, its
 technique first: the artwork's direction, for the pictures made outside
-the game, is the first. A layer never contradicts the one under it: if it
-has to, the visual direction changes first, with the director.
+the game, is one; the direction of the game's own images, those the player
+sees while playing, is another, with a skill for each of its parts (the
+`art-direction-pictures`, `art-direction-animation` and
+`art-direction-interface` skills). A layer never contradicts the one under
+it: if it has to, the visual direction changes first, with the director.
 
 ## Working it out with the director
 
@@ -220,7 +223,7 @@ a tool of theirs or have it drawn.
 ## In the Studio
 
 * The visual direction and the artwork's direction are the project's
-  `visuals.json`; the field that holds each picture is in the schema of
-  what it depicts.
+  `visuals.json`, beside the direction of the game's own images; the field
+  that holds each picture is in the schema of what it depicts.
 * After changing them, check the project (see the Studio's guide).
 * The director sees them in the Studio's app, as they change.

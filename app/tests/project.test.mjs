@@ -72,11 +72,22 @@ describe("a project's page", () => {
     const sections = all(view, ".rail .domains a[data-domain='story'] + ul a");
     assert.deepEqual(sections.map((a) => [a.querySelector("span").textContent, hrefOf(a), a.className]), [
       ["Outline", href("story", "outline"), ""], ["World", href("story", "world"), ""],
-      ["Goal and conflict", href("story", "goal"), ""], ["Chapters", href("story", "chapters"), "on"]]);
+      ["Goal", href("story", "goal"), ""], ["Chapters", href("story", "chapters"), "on"]]);
     assert.equal(sections[3].querySelector(".badge").textContent, "3");
     assert.equal(rail().get("story").className, "open");
     page.go("story", []);
     assert.equal(all(view, ".rail .domains a[data-domain='story'] + ul a.on")[0].textContent, "Outline");
+  });
+
+  test("keeps the rail's sections as they are when a section's tab changes", () => {
+    open("visuals", "in-game", "interface");
+    const sections = () => all(view, ".rail .domains a[data-domain='visuals'] + ul a")
+      .map((a) => [a.querySelector("span").textContent, hrefOf(a), a.className]);
+    const listed = [["Direction", href("visuals", "direction"), ""], ["Artwork", href("visuals", "artwork"), ""],
+      ["In-game", href("visuals", "in-game"), "on"]];
+    assert.deepEqual(sections(), listed);
+    page.go("visuals", ["in-game", "animation"]);
+    assert.deepEqual(sections(), listed);
   });
 
   test("shows the project's problems in the status line, and the domain's above its workspace", () => {

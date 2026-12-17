@@ -353,6 +353,27 @@ class VisualsSchemaTest(unittest.TestCase):
         }))
         self.assertIsNone(self.problem({"artwork": {}}))
 
+    def test_the_in_game_direction_has_pictures_animation_and_an_interface(self):
+        self.assertIsNone(self.problem({"in_game": {
+            "pictures": {"rendering": "Hard edges, no dither.", "detail": "Spent near what can be used.",
+                         "colours": "Sixteen kept for the cast.", "rooms": "Low horizons.",
+                         "characters": "A third of the room's height.", "items": "Icons seen from above.",
+                         "special_screens": "Close-ups fill the screen."},
+            "animation": "Few drawings, long holds.",
+            "interface": {"screen": "A band under the room.", "verbs": "A panel.", "inventory": "Beside the verbs.",
+                          "sentence": "Above the verbs.", "choices": "In the band, one per line.",
+                          "look": "Quiet, the room's darkest colours."},
+        }}))
+        self.assertIsNone(self.problem({"in_game": {"pictures": {}, "interface": {}}}))
+
+    def test_what_isnt_in_the_in_game_direction_is_refused(self):
+        self.assertEqual(self.problem({"in_game": {"rooms": "Low horizons."}}),
+                         "visuals.json: in_game must not contain {'rooms'} properties")
+        self.assertEqual(self.problem({"in_game": {"interface": {"room_height": 144}}}),
+                         "visuals.json: in_game.interface must not contain {'room_height'} properties")
+        self.assertIsNotNone(self.problem({"in_game": {"animation": {"style": "Broad."}}}))
+        self.assertIsNotNone(self.problem({"in_game": {"pictures": "Hard edges."}}))
+
     def test_what_isnt_in_the_schema_is_refused(self):
         self.assertEqual(self.problem({"rendering": "Painted."}),
                          "visuals.json must not contain {'rendering'} properties")

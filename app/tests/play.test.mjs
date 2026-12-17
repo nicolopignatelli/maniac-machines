@@ -23,7 +23,7 @@ describe("the rules of play", () => {
 
   test("are in the feed as they change", () => {
     assert.deepEqual(changes(fixture(), "play", "play.json", { inventory: "each" }, { inventory: "shared", clock: "runs" }),
-      [{ subject: "Rules of play", section: "Rules of play", detail: "added time during conversations and cutscenes · "
+      [{ subject: "Rules", section: "Rules", detail: "added time during conversations and cutscenes · "
         + "changed what the protagonists hold", href: href("play") }]);
   });
 });

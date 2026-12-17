@@ -130,7 +130,9 @@ const files = {
   ] },
   "visuals.json": { part: "visuals", data: {
     direction: "Ink lines, washed colour.", palette: { colours: [{ name: "Brass", rgb: "#b5a642" }] },
-    artwork: { rendering: "Flat washes." } } },
+    artwork: { rendering: "Flat washes." },
+    in_game: { pictures: { rooms: "Low horizons, the floor in light." }, animation: "Few drawings, long holds.",
+      interface: { verbs: "A panel under the room." } } } },
 };
 
 // A condition of the map, all its lists empty but those given.

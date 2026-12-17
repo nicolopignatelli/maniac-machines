@@ -92,6 +92,17 @@ describe("the feed", () => {
       { subject: "Artwork", section: "Visuals", detail: "added detail", href: href("visuals", "artwork") }]);
   });
 
+  test("says which part of the in-game direction changed, linking to its tab", () => {
+    const after = before("visuals.json");
+    after.in_game.pictures.items = "Icons seen from above.";
+    after.in_game.animation = "Broad.";
+    delete after.in_game.interface.verbs;
+    assert.deepEqual(changes(project, "visuals", "visuals.json", before("visuals.json"), after), [
+      { subject: "In-game pictures", section: "Visuals", detail: "added items", href: href("visuals", "in-game", "pictures") },
+      { subject: "In-game animation", section: "Visuals", detail: "changed style", href: href("visuals", "in-game", "animation") },
+      { subject: "In-game interface", section: "Visuals", detail: "removed verbs", href: href("visuals", "in-game", "interface") }]);
+  });
+
   test("says which puzzles of a chapter changed, and its chart's start and goal", () => {
     const path = "puzzles/harbour.json";
     const after = before(path);

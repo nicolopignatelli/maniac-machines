@@ -135,3 +135,26 @@ describe("the story spine and the moments", () => {
     }
   });
 });
+
+describe("a section's tabs", () => {
+  test("sit in a row under the screen's title, the one shown underlined, the panel below", async () => {
+    const page = await chrome.open(`${PROJECT}/visuals/in-game/animation`, { ready: "nav.tabs" });
+    const [title] = await page.boxes(".screen-head h1");
+    const [nav] = await page.boxes("nav.tabs");
+    const tabs = await page.boxes("nav.tabs > a");
+    const [panel] = await page.boxes(".panel");
+    assert.ok(tabs.every((t) => Math.abs(t.top - tabs[0].top) <= 1), "the tabs stand in one row");
+    assert.ok(nav.top - title.bottom >= 12 && nav.top - title.bottom <= 20,
+      `the tabs are close under the title (${nav.top - title.bottom}px)`);
+    assert.ok(panel.top - nav.bottom >= 20, `the panel stands apart from the tabs (${panel.top - nav.bottom}px)`);
+    const look = await page.evaluate(`(() => {
+      const style = (e) => getComputedStyle(e);
+      const [on, off] = [document.querySelector("nav.tabs a.on"), document.querySelector("nav.tabs a:not(.on)")];
+      return { on: style(on).borderBottomColor, off: style(off).borderBottomColor, width: style(on).borderBottomWidth };
+    })()`);
+    assert.equal(look.width, "2px");
+    assert.notEqual(look.on, look.off, "only the tab shown is underlined");
+    assert.equal(look.off, "rgba(0, 0, 0, 0)");
+    await page.close();
+  });
+});

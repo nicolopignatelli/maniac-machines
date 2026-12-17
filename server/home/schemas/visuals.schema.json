@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "visuals.schema.json",
   "title": "Visuals",
-  "description": "How the game looks: its visual direction, which every image of the game follows (its cover, the world's picture...), and what each kind of image adds to it. Its file is the project's visuals.json. Every field is optional; text is Markdown.",
+  "description": "How the game looks: its visual direction, which every image of the game follows (its cover, the world's picture, its rooms and characters on screen...), and what each kind of image adds to it. Its file is the project's visuals.json. Every field is optional; text is Markdown.",
   "type": "object",
   "additionalProperties": false,
   "properties": {
@@ -77,6 +77,83 @@
         "detail": {
           "description": "How much is drawn and how finished it is, and what is simplified away.",
           "type": "string"
+        }
+      }
+    },
+    "in_game": {
+      "description": "The direction of the game's own images, those the player sees while playing: what they must achieve and how they should look, for whoever draws and animates them. It adds to the visual direction what is true of them.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "pictures": {
+          "description": "The game's still images: how they are made and what each kind must achieve.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "rendering": {
+              "description": "How the game's pictures are made: line and outline, how colours are mixed, how light and shading work, how the characters sit in the rooms' light.",
+              "type": "string"
+            },
+            "detail": {
+              "description": "How much is drawn and where the detail goes, and what the player may take for something to click.",
+              "type": "string"
+            },
+            "colours": {
+              "description": "How a room's colours are shared out: what every room keeps for the characters and the interface, and what each room spends on itself.",
+              "type": "string"
+            },
+            "rooms": {
+              "description": "What the rooms must achieve in play and how they look: composition, where contrast goes, depth and layers, set dressing.",
+              "type": "string"
+            },
+            "characters": {
+              "description": "How the characters look in the rooms: their size, proportions, how they stand out from the rooms, how the cast is told apart, how they scale with depth.",
+              "type": "string"
+            },
+            "items": {
+              "description": "How the items look: as icons in the inventory and as things in the rooms, and how the two are seen as one.",
+              "type": "string"
+            },
+            "special_screens": {
+              "description": "How the screens other than rooms look: close-ups, maps, title cards, and how they relate to the rooms.",
+              "type": "string"
+            }
+          }
+        },
+        "animation": {
+          "description": "The style of the game's animation: its timing, how broad the acting is, how characters walk, talk and stand, which moments get animations of their own, and how the rooms come alive.",
+          "type": "string"
+        },
+        "interface": {
+          "description": "How the player acts on the game and sees what they can do, and how that looks.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "screen": {
+              "description": "How the room and the interface share the screen, and whether that changes.",
+              "type": "string"
+            },
+            "verbs": {
+              "description": "How the verbs are offered to the player.",
+              "type": "string"
+            },
+            "inventory": {
+              "description": "How the protagonists' items are shown.",
+              "type": "string"
+            },
+            "sentence": {
+              "description": "Whether, where and how the player sees the sentence they are building.",
+              "type": "string"
+            },
+            "choices": {
+              "description": "How a conversation's choices are offered.",
+              "type": "string"
+            },
+            "look": {
+              "description": "How the interface looks: its weight against the room, what it seems made of, its colours, its lettering, how it shows what is pointed at, picked or used.",
+              "type": "string"
+            }
+          }
         }
       }
     }

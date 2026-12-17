@@ -326,7 +326,7 @@ const story = {
   sections: [
     { id: "outline", name: "Outline" },
     { id: "world", name: "World" },
-    { id: "goal", name: "Goal and conflict" },
+    { id: "goal", name: "Goal" },
     { id: "chapters", name: "Chapters", count: (files) => chaptersOf(files).length },
   ],
   show({ files, at, href, asset }) {
@@ -358,7 +358,7 @@ const story = {
       ["Outline", "outline", changed(before?.outline, after?.outline, stages)],
       ["World", "world", changed(before?.world, after?.world, { description: "description", image: "picture",
         type: "type", time: "time", society: "society", rules: "rules" })],
-      ["Goal and conflict", "goal", changed(before, after, { goal: "goal", conflict: "conflict" })],
+      ["Goal", "goal", changed(before, after, { goal: "goal", conflict: "conflict" })],
     ].filter(([, , detail]) => detail).map(([name, id, detail]) => ({ subject: name, section: "Plot", detail, href: href("story", id) }));
   },
 };
@@ -1160,26 +1160,70 @@ function artwork(visuals) {
     field("Detail", text(direction.detail), "No detail yet.")))];
 }
 
-// How the game looks: its sections in the rail, as deep as they go, the
-// visual direction first: #/projects/ID/visuals[/SECTION...].
+// A screen's tabs: links under its title to the parts of what it shows,
+// each at its own address, the one shown marked.
+function tabs(label, entries, current) {
+  const nav = element("nav", null, "tabs");
+  nav.setAttribute("aria-label", label);
+  for (const [name, href, id] of entries) {
+    const a = link(href, name);
+    if (id === current) {
+      a.className = "on";
+      a.setAttribute("aria-current", "page");
+    }
+    nav.append(a);
+  }
+  return nav;
+}
+
+// The direction of the game's own images (visuals.json's in_game), in three
+// tabs: its pictures, its animation and its interface.
+const IN_GAME = [
+  { id: "pictures", name: "Pictures", fields: [["Rendering", "rendering"], ["Detail", "detail"], ["Colours", "colours"],
+    ["Rooms", "rooms"], ["Characters", "characters"], ["Items", "items"], ["Special screens", "special_screens"]] },
+  { id: "animation", name: "Animation" },
+  { id: "interface", name: "Interface", fields: [["Screen", "screen"], ["Verbs", "verbs"], ["Inventory", "inventory"],
+    ["Sentence", "sentence"], ["Choices", "choices"], ["Look", "look"]] },
+];
+
+function inGame(visuals, tab, href) {
+  const direction = visuals.in_game ?? {};
+  const shown = IN_GAME.find((t) => t.id === tab);
+  const nav = tabs("In-game", IN_GAME.map((t) => [t.name, href("visuals", "in-game", t.id), t.id]), tab);
+  const fields = shown.fields
+    ? shown.fields.map(([label, key]) => field(label, text(direction[shown.id]?.[key]), `No ${label.toLowerCase()} yet.`))
+    : [field("Style", text(direction.animation), "No style yet.")];
+  return [screenHead(null, "In-game"), nav, shows("visuals.json", panel(null, null, ...fields))];
+}
+
+// How the game looks: its sections in the rail, the visual direction first,
+// the in-game direction's tabs under its section:
+// #/projects/ID/visuals[/SECTION[/TAB]].
 const visuals = {
   id: "visuals",
   name: "Visuals",
   group: "art",
   parts: ["visuals"],
-  sections: [{ id: "direction", name: "Direction" }, { id: "artwork", name: "Artwork" }],
-  show({ files, at }) {
-    const [section = "direction"] = at;
-    const shown = { direction: artDirection, artwork }[section];
-    if (!shown) return { workspace: [element("p", `There is no section ${section}.`, "notice")] };
-    const name = this.sections.find((s) => s.id === section).name;
-    return { workspace: shown(data(files, "visuals.json")), crumbs: [[name]] };
+  sections: [{ id: "direction", name: "Direction" }, { id: "artwork", name: "Artwork" }, { id: "in-game", name: "In-game" }],
+  show({ files, at, href }) {
+    const [section = "direction", tab = IN_GAME[0].id] = at;
+    const name = this.sections.find((s) => s.id === section)?.name;
+    if (!name) return { workspace: [element("p", `There is no section ${section}.`, "notice")] };
+    const visuals = data(files, "visuals.json");
+    if (section !== "in-game") return { workspace: (section === "direction" ? artDirection : artwork)(visuals), crumbs: [[name]] };
+    const shown = IN_GAME.find((t) => t.id === tab);
+    if (!shown) return { workspace: [element("p", `There is no tab ${tab}.`, "notice")], crumbs: [[name, href("visuals", section)]] };
+    return { workspace: inGame(visuals, tab, href), crumbs: [[name, href("visuals", section)], [shown.name]] };
   },
   changes({ before, after, href }) {
+    const fields = (t) => Object.fromEntries(t.fields.map(([label, key]) => [key, label.toLowerCase()]));
     return [
-      ["Visual direction", "direction", changed(before, after, { direction: "direction", palette: "palette", influences: "influences" })],
-      ["Artwork", "artwork", changed(before?.artwork, after?.artwork, { rendering: "rendering", detail: "detail" })],
-    ].filter(([, , detail]) => detail).map(([name, id, detail]) => ({ subject: name, section: "Visuals", detail, href: href("visuals", id) }));
+      ["Visual direction", ["direction"], changed(before, after, { direction: "direction", palette: "palette", influences: "influences" })],
+      ["Artwork", ["artwork"], changed(before?.artwork, after?.artwork, { rendering: "rendering", detail: "detail" })],
+      ["In-game pictures", ["in-game", "pictures"], changed(before?.in_game?.pictures, after?.in_game?.pictures, fields(IN_GAME[0]))],
+      ["In-game animation", ["in-game", "animation"], changed(before?.in_game, after?.in_game, { animation: "style" })],
+      ["In-game interface", ["in-game", "interface"], changed(before?.in_game?.interface, after?.in_game?.interface, fields(IN_GAME[2]))],
+    ].filter(([, , detail]) => detail).map(([name, at, detail]) => ({ subject: name, section: "Visuals", detail, href: href("visuals", ...at) }));
   },
 };
 
@@ -2310,18 +2354,18 @@ const RULES = [
 
 const play = {
   id: "play",
-  name: "Rules of play",
+  name: "Rules",
   group: "gameplay",
   parts: ["play"],
   show({ files }) {
     const rules = data(files, "play.json");
     const fields = RULES.map(([key, label, words, none]) => field(label, rules[key] ? element("p", words[rules[key]]) : null, none));
-    return { workspace: [screenHead(null, "Rules of play"), shows("play.json", panel(null, null, ...fields))],
-      crumbs: [["Rules of play"]] };
+    return { workspace: [screenHead(null, "Rules"), shows("play.json", panel(null, null, ...fields))],
+      crumbs: [["Rules"]] };
   },
   changes({ before, after, href }) {
     const detail = changed(before, after, Object.fromEntries(RULES.map(([key, label]) => [key, label.toLowerCase()])));
-    return detail ? [{ subject: "Rules of play", section: "Rules of play", detail, href: href("play") }] : [];
+    return detail ? [{ subject: "Rules", section: "Rules", detail, href: href("play") }] : [];
   },
 };
 
