@@ -12,18 +12,31 @@ const href = hrefs("tide-clock");
 const cells = (tr) => all(tr, "td, th").map((c) => c.textContent);
 
 describe("the game's verbs", () => {
-  test("are a table: each verb's sentence and what first gives it, and the puzzles each chapter solves with it", () => {
+  test("are a table: each verb's sentence, what first gives it, and the puzzles each chapter solves with it", () => {
     const table = show(fixture(), "verbs").root.querySelector("table.verbs-table");
     const rows = all(table, "tr");
-    assert.deepEqual(cells(rows[0]), ["Verb", "First given", "1", "2", "3"]);
-    assert.deepEqual(all(rows[0], "th a").map(hrefOf), [href("verbs", "workshop"), href("verbs", "harbour"), href("verbs", "tower")]);
-    assert.deepEqual(rows.slice(1).map((tr) => cells(tr).slice(1)), [
-      ["As 1. The Stopped Clock begins", "1", "–", "–"], ["As 1. The Stopped Clock begins", "1", "–", "–"],
-      ["As 1. The Stopped Clock begins", "–", "–", "–"], ["Talk to Bram (2. Low Tide)", "–", "–", "–"], ["", "2", "4", "1"]]);
-    assert.deepEqual(all(table, "td a").map((a) => [a.textContent, hrefOf(a)]), [["Use … with …", href("verb", "use")],
-      ["Open …", href("verb", "open")], ["Give … to …", href("verb", "give")], ["Whistle at …", href("verb", "whistle")]]);
-    assert.equal(rows[1].querySelector("small").textContent, "Do what a thing is for, or put one thing to another.");
-    assert.equal(cells(rows.at(-1))[0], "Puzzles not yet said how they're solved");
+    assert.deepEqual(cells(rows[0]), ["", "", "Puzzles solved with it, chapter by chapter", ""]);
+    assert.deepEqual(cells(rows[1]), ["Verb", "First given", "1", "2", "3", "In all"]);
+    assert.deepEqual(all(rows[1], "th a").map(hrefOf), [href("verbs", "workshop"), href("verbs", "harbour"), href("verbs", "tower")]);
+    assert.deepEqual(rows.slice(2).map((tr) => cells(tr).slice(1)), [
+      ["As 1. The Stopped Clock begins", "1", "", "", "1"], ["As 1. The Stopped Clock begins", "1", "", "", "1"],
+      ["As 1. The Stopped Clock begins", "", "", "", "none"], ["Talk to Bram (2. Low Tide)", "", "", "", "none"],
+      ["", "2", "4", "1", "7"]]);
+    assert.deepEqual(all(table, "td a").map((a) => [a.textContent, hrefOf(a)]), [
+      ["Use an item with something", href("verb", "use")], ["Open something", href("verb", "open")],
+      ["Give an item to something", href("verb", "give")], ["Whistle at something", href("verb", "whistle")]]);
+    assert.equal(rows[2].querySelector("small").textContent, "Do what a thing is for, or put one thing to another.");
+    assert.equal(rows[2].querySelector(".count").title, "1 puzzle in chapter 1");
+    assert.equal(cells(rows.at(-1))[0], "Not yet said how they're solved");
+  });
+
+  test("say once what first gives every verb, where it is the same for all", () => {
+    const project = fixture();
+    project.files["puzzles/harbour.json"].data.puzzles[1].gives.verbs = [];
+    project.files["puzzles/workshop.json"].data.start.gives.verbs.push("whistle");
+    const { root } = show(project, "verbs");
+    assert.deepEqual(texts(root, ".verbs-given"), ["Every verb is first given as 1. The Stopped Clock begins."]);
+    assert.deepEqual(cells(all(root, "table.verbs-table tr")[1]), ["Verb", "1", "2", "3", "In all"]);
   });
 
   test("say when there are none yet", () => {
@@ -37,8 +50,8 @@ describe("the game's verbs", () => {
     const panels = all(root, ".panel").map((p) => [p.querySelector("h3").firstChild.textContent, texts(p, "li a"),
       texts(p, "li p")]);
     assert.deepEqual(panels, [
-      ["Use … with …", ["Oil the gears"], ["Use Oil can with Clock, in Workbench"]],
-      ["Open …", ["Open the case"], ["Open Clock, in Workbench"]],
+      ["Use an item with something", ["Oil the gears"], ["Use Oil can with Clock, in Workbench"]],
+      ["Open something", ["Open the case"], ["Open Clock, in Workbench"]],
       ["Not yet said how they're solved", ["Find the key", "Polish the bell"], []]]);
     assert.deepEqual(all(root, ".panel h3 a").map(hrefOf), [href("verb", "use"), href("verb", "open")]);
     assert.equal(root.querySelector("nav.spine a.on").getAttribute("href"), href("verbs", "workshop"));
@@ -52,7 +65,7 @@ describe("a verb's screen", () => {
     const fields = (id) => new Map(all(show(fixture(), "verb", id).root, ".field")
       .map((f) => [f.querySelector("h4").textContent, f.querySelector("p")?.textContent]));
     assert.equal(show(fixture(), "verb", "whistle").root.querySelector("h1").textContent, "Whistle at");
-    assert.equal(fields("whistle").get("The player's sentence"), "Whistle at …");
+    assert.equal(fields("whistle").get("The player's sentence"), "Whistle at something");
     assert.equal(fields("whistle").get("First given"), "Talk to Bram (2. Low Tide)");
     assert.equal(fields("whistle").get("Using one thing with another"), undefined);
     assert.equal(fields("use").get("Using one thing with another"), "Either order: the item, or the thing, first");
@@ -114,7 +127,7 @@ describe("several protagonists", () => {
 
   test("a verb given to some of them says to whom", () => {
     const table = show(several(), "verbs").root.querySelector("table.verbs-table");
-    assert.equal(all(table, "tr")[4].querySelectorAll("td")[1].textContent, "Talk to Bram (2. Low Tide) (to Old Osk)");
+    assert.equal(all(table, "tr")[5].querySelectorAll("td")[1].textContent, "Talk to Bram (2. Low Tide) (to Old Osk)");
   });
 
   test("a chapter's start says whom the player plays, and to whom it gives what", () => {

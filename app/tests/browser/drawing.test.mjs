@@ -47,11 +47,14 @@ describe("the game's verbs", () => {
     const { inner, panel } = await framed(page, "table.verbs-table");
     assert.ok(panel.left <= inner.left && inner.right <= panel.right,
       `the table (${inner.left}–${inner.right}) is inside its panel (${panel.left}–${panel.right})`);
-    const heads = await page.boxes("table.verbs-table tr:first-child th:nth-child(n + 3)");
-    const counts = await page.boxes("table.verbs-table tr:nth-child(2) td.count");
+    const heads = await page.boxes("table.verbs-table tr:nth-child(2) th.chapter");
+    const counts = await page.boxes("table.verbs-table tr:nth-child(3) td.count");
     assert.equal(counts.length, heads.length);
     counts.forEach((cell, i) => assert.ok(Math.abs(cell.left - heads[i].left) <= 1,
       `chapter ${i + 1}'s count (${cell.left}) is under its number (${heads[i].left})`));
+    const dots = await page.boxes("table.verbs-table tr:last-child .dot");   // 2, 4 and 1 puzzles
+    assert.ok(dots[1].width > dots[0].width && dots[0].width > dots[2].width,
+      `a dot grows with its number (${dots.map((d) => d.width).join(", ")})`);
     await page.close();
   });
 });

@@ -1980,8 +1980,13 @@ svg.layout {
 }
 
 /* The game's verbs (domains.js, gameVerbs): a verb a row, with its sentence
-   and what it's for, when the player has it, then a column a chapter
-   counting the puzzles it solves there. */
+   and what it's for on one line, then a column a chapter, under one heading,
+   each a dot as big as the number of puzzles it solves there, and a total. */
+.verbs-given {
+  margin: 0 0 14px;
+  color: var(--soft);
+}
+
 .verbs-table {
   border-collapse: collapse;
   font-size: 13px;
@@ -1989,10 +1994,15 @@ svg.layout {
 
 .verbs-table th,
 .verbs-table td {
-  padding: 6px 14px;
+  padding: 8px 10px;
   border-bottom: 1px solid var(--hairline);
   text-align: left;
-  vertical-align: top;
+  vertical-align: middle;
+}
+
+.verbs-table tr:first-child th {
+  border-bottom: none;
+  padding-bottom: 0;
 }
 
 .verbs-table th {
@@ -2000,20 +2010,46 @@ svg.layout {
   font-weight: 500;
 }
 
-.verbs-table th:nth-child(n + 3),
-.verbs-table .count {
+.verbs-table th.across {
+  text-align: center;
+  border-bottom: 1px solid var(--line);
+}
+
+.verbs-table th.chapter,
+.verbs-table .count,
+.verbs-table .total {
+  min-width: 34px;
   text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
 .verbs-table td small {
   display: block;
-  max-width: 36ch;
+  max-width: 44ch;
   margin-top: 2px;
+  overflow: hidden;
   color: var(--muted);
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
-.verbs-table .count.none {
+.verbs-table .dot {
+  display: inline-grid;
+  place-items: center;
+  width: calc(14px + var(--n) * 3px);
+  height: calc(14px + var(--n) * 3px);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--verb) 70%, transparent);
+  color: var(--bg, #15171c);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.verbs-table .total {
+  color: var(--soft);
+}
+
+.verbs-table .none {
   color: var(--faint);
 }
 

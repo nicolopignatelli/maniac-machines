@@ -1355,9 +1355,10 @@ function verbFirstGiven(files, id) {
   return "Nothing gives it yet";
 }
 
-// A verb's sentence, as the player makes it: "Use … with …", "Push …".
+// A verb's sentence, as the player makes it, its things said in general:
+// "Use an item with something", "Push something".
 function sentenceOf(verb) {
-  return verb.preposition ? `${verb.name} … ${verb.preposition} …` : `${verb.name} …`;
+  return verb.preposition ? `${verb.name} an item ${verb.preposition} something` : `${verb.name} something`;
 }
 
 // The ids of the charts, in the chapters' order, then those of no chapter.
@@ -2103,40 +2104,64 @@ const rooms = {
 // verb isn't known.
 function gameVerbs(files, href) {
   const list = verbsOf(files);
-  const intro = element("p", "What the player can do, besides walking, and how much each chapter's puzzles use it: a "
-    + "verb no puzzle uses, or one nearly every puzzle uses, shows at a glance.", "timeline-intro");
+  const intro = element("p", "What the player can do, besides walking, and how many puzzles each chapter solves with "
+    + "it: a verb no puzzle uses, or one nearly every puzzle uses, shows at a glance.", "timeline-intro");
   if (!list.length) return [intro, element("p", "No verbs yet: what the player can do to what they see and carry.", "none")];
   const chapters = [...chaptersById(files).values()];
   const charts = chartsOf(files);
   const count = (chapterId, test) => (charts.get(chapterId)?.puzzles ?? []).filter(test).length;
+  // What first gives each verb, said once above the table where it is the same for all.
+  const given = list.map((verb) => verbFirstGiven(files, verb.id));
+  const alike = given.every((g) => g === given[0]);
+  const shared = alike ? [element("p", `Every verb is first given ${given[0].replace(/^As /, "as ")}.`, "verbs-given")] : [];
   const table = element("table", null, "verbs-table");
+  const top = element("tr");
+  top.append(element("th", ""), ...(alike ? [] : [element("th", "")]));
+  const across = element("th", "Puzzles solved with it, chapter by chapter", "across");
+  across.colSpan = chapters.length;
+  top.append(across, element("th", ""));
   const head = element("tr");
-  head.append(element("th", "Verb"), element("th", "First given"));
+  head.append(element("th", "Verb"), ...(alike ? [] : [element("th", "First given")]));
   for (const { chapter, number } of chapters) {
-    const th = element("th");
+    const th = element("th", null, "chapter");
     th.append(link(href("verbs", chapter.id), `${number}`));
-    th.title = chapter.title ?? chapter.id;
+    th.title = `${number}. ${chapter.title ?? chapter.id}`;
     head.append(th);
   }
-  table.append(head);
+  head.append(element("th", "In all", "total"));
+  table.append(top, head);
   const row = (first, second, counts) => {
     const tr = element("tr");
-    tr.append(first, second);
-    for (const n of counts) tr.append(element("td", n ? `${n}` : "–", n ? "count" : "count none"));
+    tr.append(first, ...(alike ? [] : [second]));
+    counts.forEach((n, i) => {
+      const td = element("td", null, n ? "count" : "count none");
+      if (n) {
+        const dot = element("span", `${n}`, "dot");
+        dot.style.setProperty("--n", Math.min(n, 6));
+        td.append(dot);
+        td.title = `${n} ${n === 1 ? "puzzle" : "puzzles"} in chapter ${chapters[i].number}`;
+      }
+      tr.append(td);
+    });
+    const total = counts.reduce((a, b) => a + b, 0);
+    tr.append(element("td", total ? `${total}` : "none", total ? "total" : "total none"));
     table.append(tr);
   };
-  for (const verb of list) {
+  list.forEach((verb, i) => {
     const name = element("td");
     name.append(link(href("verb", verb.id), sentenceOf(verb)));
-    if (verb.description) name.append(element("small", verb.description));
-    row(name, element("td", verbFirstGiven(files, verb.id)),
-      chapters.map(({ chapter }) => count(chapter.id, (p) => p.solved_by?.verb === verb.id)));
-  }
+    if (verb.description) {
+      const about = element("small", verb.description);
+      about.title = verb.description;
+      name.append(about);
+    }
+    row(name, element("td", given[i]), chapters.map(({ chapter }) => count(chapter.id, (p) => p.solved_by?.verb === verb.id)));
+  });
   const said = chapters.map(({ chapter }) => count(chapter.id, (p) => p.solved_by?.say));
-  if (said.some(Boolean)) row(element("td", "Puzzles solved by saying something in a conversation", "none"), element("td"), said);
+  if (said.some(Boolean)) row(element("td", "Solved by saying something in a conversation", "none"), element("td"), said);
   const unplaced = chapters.map(({ chapter }) => count(chapter.id, (p) => !p.solved_by));
-  if (unplaced.some(Boolean)) row(element("td", "Puzzles not yet said how they're solved", "none"), element("td"), unplaced);
-  const board = shows("verbs.json", panel(null, null, table));
+  if (unplaced.some(Boolean)) row(element("td", "Not yet said how they're solved", "none"), element("td"), unplaced);
+  const board = shows("verbs.json", panel(null, null, ...shared, table));
   board.classList.add("wide");
   return [intro, board];
 }
