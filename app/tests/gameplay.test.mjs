@@ -39,7 +39,7 @@ describe("the spine", () => {
     const project = fixture();
     delete project.files["chapters.json"];
     for (const view of VIEWS) assert.deepEqual(texts(spineOf(show(project, view).root), "a span"), ["Whole game"], view);
-    assert.deepEqual(texts(show(project, "puzzles").root, ".none"), ["No chapters yet: puzzles come chapter by chapter."]);
+    assert.deepEqual(texts(show(project, "puzzles").root, ".none"), ["None"]);
   });
 });
 

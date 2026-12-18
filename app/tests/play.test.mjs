@@ -11,20 +11,21 @@ const href = hrefs("tide-clock");
 const labels = (project, ...at) => texts(show(project, "state", ...at).root, ".timeline-label a");
 
 describe("the rules of play", () => {
-  test("say each rule in plain words, or that it isn't said yet and when the check asks for it", () => {
+  test("show each rule as a setting, its options in a row and the chosen one marked, or not set", () => {
     const project = fixture();
-    const fields = () => new Map(all(show(project, "play").root, ".field")
-      .map((f) => [f.querySelector("h4").textContent, f.querySelector("p").textContent]));
-    assert.ok(fields().get("What the protagonists hold").startsWith("Not said yet"));
+    const field = (label) => all(show(project, "play").root, ".field").find((f) => f.querySelector("h4").textContent === label);
+    assert.equal(show(project, "play").crumbs, undefined, "the domain's own name is its only crumb");
+    assert.equal(field("Inventory").querySelector("p.none").textContent, "Not set");
     project.files["play.json"] = { part: "play", data: { inventory: "shared", clock: "stops" } };
-    assert.equal(fields().get("What the protagonists hold"), "They hold everything in common, wherever each is");
-    assert.equal(fields().get("Time during conversations and cutscenes"), "It stops until the player can act again");
+    assert.deepEqual(texts(field("Inventory"), ".setting li"), ["Each", "Shared"]);
+    assert.deepEqual(texts(field("Inventory"), ".setting li.on"), ["Shared"]);
+    assert.deepEqual(texts(field("Clock"), ".setting li"), ["Runs", "Stops"]);
+    assert.deepEqual(texts(field("Clock"), ".setting li.on"), ["Stops"]);
   });
 
   test("are in the feed as they change", () => {
     assert.deepEqual(changes(fixture(), "play", "play.json", { inventory: "each" }, { inventory: "shared", clock: "runs" }),
-      [{ subject: "Rules", section: "Rules", detail: "added time during conversations and cutscenes · "
-        + "changed what the protagonists hold", href: href("play") }]);
+      [{ subject: "Rules", section: "Rules", detail: "added clock · changed inventory", href: href("play") }]);
   });
 });
 

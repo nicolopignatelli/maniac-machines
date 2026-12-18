@@ -22,7 +22,7 @@ export function follow(scope, handlers, onClosed = () => {}) {
       trouble(null);
       onClosed();
     } else {
-      trouble("Reconnecting to the Studio…");
+      trouble("Reconnecting…");
     }
   });
   for (const [name, handle] of Object.entries(handlers)) {

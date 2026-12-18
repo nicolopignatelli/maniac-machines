@@ -35,7 +35,7 @@ describe("overview", () => {
     const { root } = show(empty(), "overview");
     assert.equal(root.querySelector("h1").className, "title untitled");
     assert.match(root.querySelector("h1").textContent, /^blankno title yet$/);
-    assert.ok(texts(root, ".none").includes("No characters yet."));
+    assert.ok(texts(root, ".none").includes("None"));
   });
 });
 
@@ -64,9 +64,9 @@ describe("plot", () => {
   });
 
   test("says what isn't there", () => {
-    assert.deepEqual(notices(show(fixture(), "story", "drafts").root), ["There is no section drafts."]);
+    assert.deepEqual(notices(show(fixture(), "story", "drafts").root), ["No section drafts"]);
     const { root } = show(fixture(), "story", "chapters", "epilogue");
-    assert.deepEqual(notices(root), ["There is no chapter epilogue."]);
+    assert.deepEqual(notices(root), ["No chapter epilogue"]);
     assert.equal(all(root, ".chapters > li").length, 3);
   });
 });
@@ -82,15 +82,15 @@ describe("characters", () => {
     const wren = show(fixture(), "characters", "wren");
     assert.deepEqual(wren.crumbs, [["Wren"]]);
     const fields = (root) => new Map(all(root, ".field").map((f) => [f.querySelector("h4").textContent, f]));
-    assert.deepEqual(texts(fields(wren.root).get("Wren with the others"), "a"), ["Old Osk"]);
-    assert.deepEqual(texts(fields(wren.root).get("Chapters that advance it"), "a"), ["1. The Stopped Clock"]);
+    assert.deepEqual(texts(fields(wren.root).get("Theirs"), "a"), ["Old Osk"]);
+    assert.deepEqual(texts(fields(wren.root).get("Advanced in"), "a"), ["1. The Stopped Clock"]);
     const osk = show(fixture(), "characters", "osk");
-    assert.deepEqual(texts(fields(osk.root).get("The others with Old Osk"), "a"), ["Wren"]);
+    assert.deepEqual(texts(fields(osk.root).get("Others'"), "a"), ["Wren"]);
     assert.deepEqual(texts(osk.root, "section.panel:last-child a"), ["Osk trusts Wren"]);
   });
 
   test("says who isn't there", () => {
-    assert.deepEqual(notices(show(fixture(), "characters", "pirate").root), ["There is no character pirate."]);
+    assert.deepEqual(notices(show(fixture(), "characters", "pirate").root), ["No character pirate"]);
   });
 });
 
@@ -104,13 +104,13 @@ describe("places", () => {
   test("gives each a screen, under the places it is within, with its rooms", () => {
     const { root, crumbs } = show(fixture(), "places", "workshop");
     assert.deepEqual(crumbs, [["Harbour Town", href("places", "town")], ["Osk's Workshop"]]);
-    const rooms = all(root, "section.panel").find((s) => s.querySelector("h3")?.textContent.startsWith("Played in"));
+    const rooms = all(root, "section.panel").find((s) => s.querySelector("h3")?.textContent.startsWith("Rooms"));
     assert.deepEqual(texts(rooms, "li a"), ["Attic", "Back room", "Workbench"]);
     assert.equal(hrefOf(rooms.querySelector("h3 a")), href("rooms", "all"));
   });
 
   test("says what isn't there", () => {
-    assert.deepEqual(notices(show(fixture(), "places", "moon").root), ["There is no place moon."]);
+    assert.deepEqual(notices(show(fixture(), "places", "moon").root), ["No place moon"]);
   });
 });
 
@@ -118,14 +118,14 @@ describe("items", () => {
   test("lists them by name, saying which are in no puzzle", () => {
     const { root } = show(fixture(), "items");
     assert.deepEqual(texts(root, ".card strong"), ["Brass key", "Compass", "Mainspring", "Oil can", "Rope"]);
-    assert.equal(texts(root, ".card p")[1], "in no puzzle yet");
+    assert.equal(texts(root, ".card p")[1], "Unused");
   });
 
   test("gives each a screen with where it is in the puzzles", () => {
     const { root, crumbs } = show(fixture(), "items", "spring");
     assert.deepEqual(crumbs, [["Mainspring"]]);
     const used = new Map(all(root, ".field").map((f) => [f.querySelector("h4").textContent, texts(f, "a")]));
-    assert.deepEqual(used.get("Made so by"), ["Open the case (1. The Stopped Clock)"]);
+    assert.deepEqual(used.get("Given by"), ["Open the case (1. The Stopped Clock)"]);
     assert.deepEqual(used.get("Needed by"), ["Fix the winch (2. Low Tide)", "Wind the clock (3. tower)"]);
   });
 
@@ -136,23 +136,22 @@ describe("items", () => {
       [[href("room", "bench"), "Oil can, in WorkbenchFrom the start"]]);
     assert.equal(field("rope", "Lies at"), undefined);
     project.files["items/rope.json"].data.countable = true;
-    assert.ok(texts(show(project, "items", "rope").root, "p").includes(
-      "Held by number: puzzles give, take and need as many of it as they say."));
+    assert.ok(texts(show(project, "items", "rope").root, ".field").includes("CountableYes"));
   });
 
   test("shows an item's forms, from the first, each before those that are forms of it", () => {
     const project = fixture();
     project.files["items/wound.json"] = { part: "item", data: { name: "Wound spring", form_of: "spring" } };
     project.files["items/broken.json"] = { part: "item", data: { name: "Broken spring", form_of: "wound" } };
-    const forms = (id) => all(show(project, "items", id).root, ".field").find((f) => f.querySelector("h4").textContent === "Its forms");
-    assert.equal(forms("wound").textContent, "Its formsMainspring → Wound spring → Broken spring");
+    const forms = (id) => all(show(project, "items", id).root, ".field").find((f) => f.querySelector("h4").textContent === "Forms");
+    assert.equal(forms("wound").textContent, "FormsMainspring → Wound spring → Broken spring");
     assert.deepEqual(all(forms("wound"), "a").map(hrefOf), [href("items", "spring"), href("items", "broken")]);
     assert.equal(forms("wound").querySelector("strong").textContent, "Wound spring");
     assert.equal(forms("rope"), undefined);
   });
 
   test("says what isn't there", () => {
-    assert.deepEqual(notices(show(fixture(), "items", "sword").root), ["There is no item sword."]);
+    assert.deepEqual(notices(show(fixture(), "items", "sword").root), ["No item sword"]);
   });
 });
 
@@ -161,7 +160,7 @@ describe("visuals", () => {
     assert.deepEqual(show(fixture(), "visuals").crumbs, [["Direction"]]);
     assert.deepEqual(show(fixture(), "visuals", "artwork").crumbs, [["Artwork"]]);
     assert.deepEqual(texts(show(fixture(), "visuals").root, ".swatches code"), ["#B5A642"]);
-    assert.deepEqual(notices(show(fixture(), "visuals", "sound").root), ["There is no section sound."]);
+    assert.deepEqual(notices(show(fixture(), "visuals", "sound").root), ["No section sound"]);
   });
 
   test("shows the in-game direction in tabs, its pictures first", () => {
@@ -175,7 +174,7 @@ describe("visuals", () => {
     assert.equal(tabs[0].getAttribute("aria-current"), "page");
     assert.deepEqual(texts(shown.root, ".field h4"),
       ["Rendering", "Detail", "Colours", "Rooms", "Characters", "Items", "Special screens"]);
-    assert.deepEqual(texts(shown.root, ".field .none").slice(0, 3), ["No rendering yet.", "No detail yet.", "No colours yet."]);
+    assert.deepEqual(texts(shown.root, ".field .none").slice(0, 3), ["None", "None", "None"]);
     assert.ok(texts(shown.root, ".field").includes("RoomsLow horizons, the floor in light."));
     assert.equal(all(shown.root, ".panel")[0].dataset.path, "visuals.json");
   });
@@ -188,8 +187,8 @@ describe("visuals", () => {
     const ui = show(fixture(), "visuals", "in-game", "interface");
     assert.deepEqual(texts(ui.root, ".field h4"), ["Screen", "Verbs", "Inventory", "Sentence", "Choices", "Look"]);
     assert.ok(texts(ui.root, ".field").includes("VerbsA panel under the room."));
-    assert.deepEqual(texts(show(empty(), "visuals", "in-game", "animation").root, ".field .none"), ["No style yet."]);
-    assert.deepEqual(notices(show(fixture(), "visuals", "in-game", "sound").root), ["There is no tab sound."]);
+    assert.deepEqual(texts(show(empty(), "visuals", "in-game", "animation").root, ".field .none"), ["None"]);
+    assert.deepEqual(notices(show(fixture(), "visuals", "in-game", "sound").root), ["No tab sound"]);
   });
 });
 
@@ -212,10 +211,10 @@ describe("puzzles", () => {
 
   test("say what isn't there", () => {
     const chapter = show(fixture(), "puzzles", "epilogue");
-    assert.deepEqual(notices(chapter.root), ["There is no chapter epilogue."]);
+    assert.deepEqual(notices(chapter.root), ["No chapter epilogue"]);
     assert.deepEqual(chapter.crumbs, [["Whole game"]]);
     const puzzle = show(fixture(), "puzzles", "harbour", "dive");
-    assert.deepEqual(notices(puzzle.root), ["There is no puzzle dive in this chapter."]);
+    assert.deepEqual(notices(puzzle.root), ["No puzzle dive in this chapter"]);
     assert.ok(puzzle.root.querySelector(".chart"));
   });
 });
@@ -226,7 +225,7 @@ describe("rooms", () => {
     assert.deepEqual(show(fixture(), "rooms", "all", "harbour:ends").crumbs, [["Whole game"]]);
     assert.deepEqual(show(fixture(), "rooms", "workshop").crumbs, [["1. The Stopped Clock"]]);
     assert.deepEqual(show(fixture(), "rooms", "workshop", "during").crumbs, [["1. The Stopped Clock"]]);
-    assert.deepEqual(notices(show(fixture(), "rooms", "epilogue").root), ["There is no chapter epilogue."]);
+    assert.deepEqual(notices(show(fixture(), "rooms", "epilogue").root), ["No chapter epilogue"]);
   });
 
   test("give each room a screen, under Rooms", () => {
@@ -235,7 +234,7 @@ describe("rooms", () => {
     const exits = all(root, ".field").find((f) => f.querySelector("h4").textContent === "Exits");
     assert.deepEqual(all(exits, "a").map((a) => [a.textContent, hrefOf(a)]),
       [["Workbench", href("room", "bench")], ["Pier", href("room", "pier")], ["Bell loft", href("room", "loft")]]);
-    assert.deepEqual(notices(show(fixture(), "room", "cellar").root), ["There is no room cellar."]);
+    assert.deepEqual(notices(show(fixture(), "room", "cellar").root), ["No room cellar"]);
   });
 });
 
@@ -246,7 +245,7 @@ describe("state", () => {
     const chapter = show(fixture(), "state", "harbour");
     assert.deepEqual(chapter.crumbs, [["2. Low Tide"]]);
     assert.equal(chapter.root.querySelector(".screen-head h1").textContent, "Low Tide");
-    assert.deepEqual(notices(show(fixture(), "state", "epilogue").root), ["There is no chapter epilogue."]);
+    assert.deepEqual(notices(show(fixture(), "state", "epilogue").root), ["No chapter epilogue"]);
   });
 
   test("gives each fact a screen, under State", () => {
@@ -254,6 +253,6 @@ describe("state", () => {
     assert.deepEqual(crumbs, [["Facts"], ["Osk trusts Wren"]]);
     const about = all(root, ".field").find((f) => f.querySelector("h4").textContent === "About");
     assert.equal(hrefOf(about.querySelector("a")), href("characters", "osk"));
-    assert.deepEqual(notices(show(fixture(), "fact", "rumour").root), ["There is no fact rumour."]);
+    assert.deepEqual(notices(show(fixture(), "fact", "rumour").root), ["No fact rumour"]);
   });
 });

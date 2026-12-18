@@ -43,8 +43,8 @@ describe("a chapter's state", () => {
 
   test("has a row for each thing its puzzles need, bring or take, by kind, in the order they come", () => {
     const root = harbour();
-    assert.deepEqual(groups(root), ["Items the player carries", "Places the player can go", "Characters the player can meet",
-      "Facts that are true", "Verbs the player can use"]);
+    assert.deepEqual(groups(root), ["Items", "Places", "Characters",
+      "Facts", "Verbs"]);
     assert.deepEqual([...rowsOf(root).keys()], ["Mainspring", "Oil can", "Rope", "The Harbour", "Bell Tower", "Bram",
       "The ferry is ready", "The winch is fixed", "Whistle at"]);
     assert.equal(hrefOf(rowsOf(root).get("Rope").label.querySelector("a")), href("items", "rope"));
@@ -80,7 +80,7 @@ describe("a chapter's state", () => {
   test("folds away what the chapter only carries along", () => {
     const carried = harbour().querySelector("details.carried");
     assert.equal(carried.querySelector("summary").textContent,
-      "Also carried through this chapter, untouched: 1 place, 2 facts, 3 verbs");
+      "Carried, unused: 1 place, 2 facts, 3 verbs");
     assert.deepEqual(all(carried, "a.tag").map((a) => [a.textContent, hrefOf(a)]), [
       ["Osk trusts Wren", href("fact", "osk-trusts")], ["The bell shines", href("fact", "bell-shines")],
       ["Osk's Workshop", href("places", "workshop")], ["Use", href("verb", "use")], ["Open", href("verb", "open")],
@@ -96,16 +96,16 @@ describe("a chapter's state", () => {
   test("says on hover where a thing comes from and what needs it", () => {
     const rows = rowsOf(harbour());
     const tip = (name) => tipOf(rows.get(name).cells[1].querySelector("a.bar"));
-    assert.deepEqual(tip("Mainspring").rows, ["Already carried since chapter 1.", ["Used in", ["Fix the winch"]]]);
+    assert.deepEqual(tip("Mainspring").rows, [["Since", ["Chapter 1"]], ["Used in", ["Fix the winch"]]]);
     assert.deepEqual(tip("Rope").rows, [["Found in", ["Find a rope"]], ["Used in", ["Fix the winch", "Ring the bell"]],
       ["Gone after", ["Ring the bell"]]]);
-    assert.deepEqual(tip("Bram").rows, ["Arrives as the chapter begins.", ["Takes part in", ["Talk to Bram"]]]);
-    assert.ok(tip("Oil can").rows.includes("Taken away as the chapter begins."));
+    assert.deepEqual(tip("Bram").rows, [["Chapter start", ["Arrives"]], ["Takes part in", ["Talk to Bram"]]]);
+    assert.deepEqual(tip("Oil can").rows.at(-1), ["Chapter start", ["Taken"]]);
   });
 
   test("isn't known past the beginning of a chapter the map didn't play", () => {
     const root = show(fixture(), "state", "tower").root;
-    assert.deepEqual(texts(root, ".notice"), ["Not known yet past its beginning: this chapter, or one before it, has a problem."]);
+    assert.deepEqual(texts(root, ".notice"), ["Unknown past the start: a problem here or earlier"]);
     const rows = rowsOf(root);
     assert.deepEqual([...rows.keys()], ["Mainspring", "Bell Tower", "The bell shines"]);
     assert.ok(all(root, "a.bar").every((b) => b.classList.contains("unknown")));
@@ -114,7 +114,7 @@ describe("a chapter's state", () => {
   test("says when the map doesn't know the chapter", () => {
     const project = fixture();
     project.puzzles.chapters.pop();
-    assert.deepEqual(texts(show(project, "state", "tower").root, ".none"), ["This chapter isn't known to the puzzles yet."]);
+    assert.deepEqual(texts(show(project, "state", "tower").root, ".none"), ["Unknown"]);
   });
 });
 
@@ -124,8 +124,8 @@ describe("the whole game's state", () => {
   test("has a column for each chapter and a row for everything the player can have, by kind and name", () => {
     const root = whole();
     assert.equal(String(root.querySelector(".timeline").style.getPropertyValue("--chapters")), "3");
-    assert.deepEqual(groups(root), ["Items the player carries", "Places the player can go", "Characters the player can meet",
-      "Facts that are true", "Verbs the player can use"]);
+    assert.deepEqual(groups(root), ["Items", "Places", "Characters",
+      "Facts", "Verbs"]);
     assert.deepEqual([...rowsOf(root).keys()], ["Brass key", "Mainspring", "Oil can", "Rope", "Bell Tower", "Osk's Workshop",
       "The Harbour", "Bram", "Osk trusts Wren", "The bell shines", "The ferry is ready", "The winch is fixed", "Give", "Open",
       "Use", "Whistle at"]);
@@ -136,7 +136,7 @@ describe("the whole game's state", () => {
     const project = fixture();
     project.puzzles.chapters[0].conditions.push(condition("lying", "bench/oil", { at_start: "always", at_end: "some" }));
     const root = show(project, "state").root;
-    assert.deepEqual(groups(root).slice(0, 2), ["Items the player carries", "Items lying around"]);
+    assert.deepEqual(groups(root).slice(0, 2), ["Items", "Lying"]);
     assert.ok(rowsOf(root).has("Oil can at Oil can, Workbench"));
   });
 
@@ -144,7 +144,7 @@ describe("the whole game's state", () => {
     const project = fixture();
     project.puzzles.chapters[1].conditions.push(condition("positions", "ferryman@pier/end", { at_start: "always", at_end: "always" }));
     const root = show(project, "state").root;
-    assert.ok(groups(root).includes("Where characters stand"));
+    assert.ok(groups(root).includes("Positions"));
     assert.equal(hrefOf(rowsOf(root).get("Bram at end, Pier").label.querySelector("a")), href("room", "pier"));
   });
 
@@ -170,8 +170,8 @@ describe("the whole game's state", () => {
     assert.deepEqual(rows.get("The bell shines").cells.map(bars), [[["bar facts thin some", 50, 50]],
       [["bar facts thin some", 0, 100]], [["bar facts thick some missing", 0, 100]]]);
     const tip = tipOf(rows.get("The bell shines").cells[2].querySelector("a.bar"));
-    assert.equal(tip.warning, "Needed, but only some players have it.");
-    assert.equal(tipOf(rows.get("The bell shines").cells[1].querySelector("a.bar")).note, "Only some players have it.");
+    assert.equal(tip.warning, "Needed · some players");
+    assert.equal(tipOf(rows.get("The bell shines").cells[1].querySelector("a.bar")).note, "Some players");
   });
 
   test("links each bar to its thing's screen, and says on hover how it comes and goes", () => {
@@ -181,14 +181,14 @@ describe("the whole game's state", () => {
     assert.equal(hrefOf(bar("The winch is fixed", 1)), href("fact", "winch-fixed"));
     assert.deepEqual(tipOf(bar("Brass key", 0)).rows, [["Found in", ["Find the key"]], ["Used in", ["Open the case"]],
       ["Gone after", ["Open the case"]]]);
-    assert.deepEqual(tipOf(bar("The Harbour", 0)).rows, [["Opens with", ["Open the case"]], "Nothing in this chapter needs it."]);
+    assert.deepEqual(tipOf(bar("The Harbour", 0)).rows, [["Opens with", ["Open the case"]], ["Puzzles", ["None"]]]);
   });
 
   test("has a legend, saying what isn't known only when something isn't", () => {
     assert.equal(texts(whole(), ".timeline-legend > span").length, 4);
     const project = fixture();
     for (const c of project.puzzles.chapters[2].conditions) c.at_start = null;
-    assert.ok(texts(whole(project), ".timeline-legend > span").includes("Not known yet: a chapter before it has a problem"));
+    assert.ok(texts(whole(project), ".timeline-legend > span").includes("Unknown"));
   });
 
   test("outlines what the player carries into a chapter that isn't known", () => {
@@ -200,6 +200,6 @@ describe("the whole game's state", () => {
   test("says when there are no chapters", () => {
     const project = fixture();
     project.puzzles = { chapters: [] };
-    assert.deepEqual(texts(whole(project), ".none"), ["No chapters yet."]);
+    assert.deepEqual(texts(whole(project), ".none"), ["None"]);
   });
 });

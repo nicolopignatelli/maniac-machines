@@ -226,11 +226,11 @@ export function showProject(view, id, domain, at) {
       view.querySelectorAll(`[data-asset="${CSS.escape(path)}"]`).forEach(flash);
     },
     "project.removed": () => {
-      notice = "This project's folder is gone from the Studio's home.";
+      notice = "Project folder missing";
       render();
     },
   }, () => {
-    notice = "There is no such project.";
+    notice = "No such project";
     render();
   });
 

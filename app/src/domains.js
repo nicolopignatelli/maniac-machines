@@ -53,6 +53,15 @@ function field(label, content, none) {
   return div;
 }
 
+// A field with fixed choices: its options in a row, the chosen one marked,
+// or "Not set" when none is.
+function setting(options, chosen, names = {}) {
+  if (!options.includes(chosen)) return element("p", "Not set", "none");
+  const ul = element("ul", null, "setting");
+  for (const option of options) ul.append(element("li", names[option] ?? option, option === chosen ? "on" : null));
+  return ul;
+}
+
 function text(markdown) {
   return markdown ? rendered(markdown) : null;
 }
@@ -170,14 +179,14 @@ const overview = {
     const title = element("h1", core.title ?? project.id, core.title ? "title" : "title untitled");
     if (!core.title) title.append(element("small", "no title yet"));
     const feel = element("div", null, "pair");
-    feel.append(field("Genre", text(core.genre), "No genre yet."), field("Tone", text(core.tone), "No tone yet."));
-    about.append(title, field("Premise", text(core.premise), "No premise yet."), feel);
+    feel.append(field("Genre", text(core.genre), "None"), field("Tone", text(core.tone), "None"));
+    about.append(title, field("Premise", text(core.premise), "None"), feel);
     hero.append(picture(core.cover, "No cover yet", asset, "upright"), about);
 
     const world = shows("story.json", panel("World", link(href("story", "world"), "Story →"),
-      text(story.world?.description) ?? element("p", "No world yet.", "none")));
+      text(story.world?.description) ?? element("p", "None", "none")));
     const goal = shows("story.json", panel("Goal", link(href("story", "goal"), "Story →"),
-      text(story.goal) ?? element("p", "No goal yet.", "none")));
+      text(story.goal) ?? element("p", "None", "none")));
     const cast = element("ul", null, "cast");
     for (const [path, file] of characters) {
       const li = shows(path, element("li"));
@@ -185,7 +194,7 @@ const overview = {
       cast.append(li);
     }
     const castPanel = panel("Cast", link(href("characters"), "Characters →"),
-      characters.length ? cast : element("p", "No characters yet.", "none"));
+      characters.length ? cast : element("p", "None", "none"));
 
     const column = element("div", null, "column");
     column.append(world, goal);
@@ -220,7 +229,7 @@ function arc(chapter, files, href) {
 function outlineSection(story) {
   const stages = element("div", null, "stages");
   stages.append(...Object.entries(STAGES).map(([key, label]) =>
-    field(label, text(story.outline?.[key]), `No ${label.toLowerCase()} yet.`)));
+    field(label, text(story.outline?.[key]), "None")));
   return [shows("story.json", panel(null, null, stages))];
 }
 
@@ -229,26 +238,26 @@ function worldSection(story, asset) {
   const beside = element("div", null, "beside");
   const about = element("div");
   const kind = element("div", null, "pair");
-  kind.append(field("Type", text(world.type), "No type yet."), field("Time", text(world.time), "No time yet."));
-  about.append(field("Description", text(world.description), "No description yet."), kind,
-    field("Society", text(world.society), "No society yet."));
+  kind.append(field("Type", text(world.type), "None"), field("Time", text(world.time), "None"));
+  about.append(field("Description", text(world.description), "None"), kind,
+    field("Society", text(world.society), "None"));
   beside.append(about, picture(world.image, "No picture yet", asset, "wide"));
 
   const rules = element("ul", null, "named");
   for (const rule of world.rules ?? []) {
     const li = element("li");
-    li.append(element("strong", rule.name), text(rule.description) ?? element("p", "No description yet.", "none"),
-      field("Impact", text(rule.impact), "No impact yet."));
+    li.append(element("strong", rule.name), text(rule.description) ?? element("p", "None", "none"),
+      field("Impact", text(rule.impact), "None"));
     rules.append(li);
   }
   return [shows("story.json", panel(null, null, beside,
-    field("Rules", rules.children.length ? rules : null, "No rules yet.")))];
+    field("Rules", rules.children.length ? rules : null, "None")))];
 }
 
 function goalSection(story) {
   const stakes = element("div", null, "pair");
-  stakes.append(field("Goal", text(story.goal), "No goal yet."),
-    field("Conflict", text(story.conflict), "No conflict yet."));
+  stakes.append(field("Goal", text(story.goal), "None"),
+    field("Conflict", text(story.conflict), "None"));
   return [shows("story.json", panel(null, null, stakes))];
 }
 
@@ -279,12 +288,12 @@ function chaptersSection(chapters, files, href, asset) {
       where.append(advances);
       head.append(where);
     }
-    li.append(head, text(chapter.synopsis) ?? element("p", "No synopsis yet.", "none"),
+    li.append(head, text(chapter.synopsis) ?? element("p", "None", "none"),
       picture(chapter.picture, "No picture yet", asset, "wide"));
     list.append(li);
   }
   return [shows("chapters.json", panel(null, null,
-    chapters.length ? list : element("p", "No chapters yet.", "none")))];
+    chapters.length ? list : element("p", "None", "none")))];
 }
 
 // A chapter's screen: its synopsis to be read, beside its picture and what
@@ -294,16 +303,16 @@ function chapterScreen(chapters, i, files, href, asset) {
   const name = (c) => `${chapters.indexOf(c) + 1}. ${c.title ?? c.id}`;
   const reading = element("div", null, "reading");
   const frame = shows("chapters.json", panel(null, null,
-    field("Stage", chapter.stage ? element("p", STAGES[chapter.stage]) : null, "No stage yet."),
-    field("Character arc", arc(chapter, files, href), "No character arc."),
-    field("Start", text(chapter.start), "No start yet."),
-    field("Goal", text(chapter.goal), "No goal yet."),
-    field("End", text(chapter.end), "No end yet."),
+    field("Stage", chapter.stage ? element("p", STAGES[chapter.stage]) : null, "None"),
+    field("Character arc", arc(chapter, files, href), "None"),
+    field("Start", text(chapter.start), "None"),
+    field("Goal", text(chapter.goal), "None"),
+    field("End", text(chapter.end), "None"),
     field("In gameplay", link(href("puzzles", chapter.id), "Its puzzles →"), "")));
   const aside = element("div", null, "column");   // its picture, above what frames it
   aside.append(shows("chapters.json", picture(chapter.picture, "No picture yet", asset, "wide")), frame);
   reading.append(shows("chapters.json", panel("Synopsis", null,
-    text(chapter.synopsis) ?? element("p", "No synopsis yet.", "none"))), aside);
+    text(chapter.synopsis) ?? element("p", "None", "none"))), aside);
   const turn = element("nav", null, "turn");
   const [before, after] = [chapters[i - 1], chapters[i + 1]];
   turn.append(before ? link(href("story", "chapters", before.id), `← ${name(before)}`) : element("span"),
@@ -334,7 +343,7 @@ const story = {
     const chapters = chaptersOf(files);
     const [section = "outline"] = at;
     const name = this.sections.find((s) => s.id === section)?.name;
-    if (!name) return { workspace: [element("p", `There is no section ${section}.`, "notice")] };
+    if (!name) return { workspace: [element("p", `No section ${section}`, "notice")] };
     const head = screenHead(null, name);
 
     if (section === "outline") return { workspace: [head, ...outlineSection(story)], crumbs: [[name]] };
@@ -345,7 +354,7 @@ const story = {
     const crumbs = [[name, href("story", "chapters")]];
     const i = chapters.findIndex((c) => c.id === at[1]);
     if (i < 0) {
-      return { workspace: [head, element("p", `There is no chapter ${at[1]}.`, "notice"),
+      return { workspace: [head, element("p", `No chapter ${at[1]}`, "notice"),
         ...chaptersSection(chapters, files, href, asset)], crumbs };
     }
     const chapter = chapters[i];
@@ -433,9 +442,9 @@ function characterScreen([path, { data: character }], files, href, asset, assetF
   const id = characterId(path);
   const beside = element("div", null, "beside");
   const about = element("div");
-  about.append(field("Role", character.role ? element("p", ROLE_NAMES[character.role]) : null, "No role yet."),
-    field("Description", line(character.description), "No description yet."),
-    field("Voice", text(character.voice), "No voice yet."));
+  about.append(field("Role", character.role ? element("p", ROLE_NAMES[character.role]) : null, "None"),
+    field("Description", line(character.description), "None"),
+    field("Voice", text(character.voice), "None"));
   beside.append(about, picture(character.portrait, "No portrait yet", asset, "upright"));
 
   const sheet = SHEET.map(([key, name, fields]) => {
@@ -451,10 +460,10 @@ function characterScreen([path, { data: character }], files, href, asset, assetF
     .filter((r) => r.character === id).map((r) => [characterId(p), r.relation]));
   const relationships = element("div", null, "pair");
   relationships.append(
-    field(`${character.name} with the others`, theirs.length ? characterLinks(theirs, files, href) : null,
-      "No relationships yet."),
-    field(`The others with ${character.name}`, others.length ? characterLinks(others, files, href) : null,
-      "None with them yet."));
+    field("Theirs", theirs.length ? characterLinks(theirs, files, href) : null,
+      "None"),
+    field("Others'", others.length ? characterLinks(others, files, href) : null,
+      "None"));
 
   const chapters = Array.isArray(files["chapters.json"]?.data) ? files["chapters.json"].data : [];
   const advancing = element("ul", null, "links");
@@ -466,7 +475,7 @@ function characterScreen([path, { data: character }], files, href, asset, assetF
   });
   const arc = character.arc ?? {};
   const ends = element("div", null, "pair");
-  ends.append(field("Start", text(arc.start), "No start yet."), field("End", text(arc.end), "No end yet."));
+  ends.append(field("Start", text(arc.start), "None"), field("End", text(arc.end), "None"));
 
   const study = character.study ?? {};
   const sheetOf = (shown) => {
@@ -476,13 +485,13 @@ function characterScreen([path, { data: character }], files, href, asset, assetF
   };
   const details = (study.details ?? []).map(({ picture: shown, caption }) => [shown, caption]);
   const studied = STUDY.map(([key, name]) => field(name, sheetOf(study[key]), `No ${name.toLowerCase()} yet.`));
-  studied.push(field("Details", details.length ? gallery(details, asset) : null, "No details yet."));
+  studied.push(field("Details", details.length ? gallery(details, asset) : null, "None"));
 
   return {
     workspace: [screenHead("Character", character.name), shows(path, panel(null, null, beside)), ...sheet,
       shows(path, panel("Relationships", null, relationships)),
       shows(path, panel("Arc", null, ends,
-        field("Chapters that advance it", advancing.children.length ? advancing : null, "No chapter advances it yet."))),
+        field("Advanced in", advancing.children.length ? advancing : null, "None"))),
       shows(path, panel("Study", null, ...studied)), shows(path, usedIn(files, "characters", id, href)),
       talksOf(files, id, href), shows(path, factsAbout(files, "character", id, href))],
     crumbs: [[character.name]],
@@ -516,11 +525,11 @@ const characters = {
       group.append(element("h3", name), grid);
       return group;
     }).filter(Boolean);
-    const list = all.length ? groups : [element("p", "No characters yet.", "none")];
+    const list = all.length ? groups : [element("p", "None", "none")];
     if (!item) return { workspace: list };
 
     const found = all.find(([path]) => characterId(path) === item);
-    if (!found) return { workspace: [element("p", `There is no character ${item}.`, "notice"), ...list] };
+    if (!found) return { workspace: [element("p", `No character ${item}`, "notice"), ...list] };
     return characterScreen(found, files, href, asset, assetFiles);
   },
   changes({ path, before, after, href }) {
@@ -584,11 +593,11 @@ function placeScreen(id, places, files, href, asset) {
   };
   const where = element("div", null, "pair");
   where.append(
-    field("Within", outer.length ? links([outer.at(-1)]) : null, "Not within another place."),
-    field("Places within it", inside.length ? links(inside) : null, "No places within it."));
+    field("Within", outer.length ? links([outer.at(-1)]) : null, "None"),
+    field("Contains", inside.length ? links(inside) : null, "None"));
   const beside = element("div", null, "beside");
   const about = element("div");
-  about.append(field("Description", text(place.description), "No description yet."), where);
+  about.append(field("Description", text(place.description), "None"), where);
   beside.append(about, picture(place.picture, "No picture yet", asset, "wide"));
 
   const senses = place.senses ?? {};
@@ -604,7 +613,7 @@ function placeScreen(id, places, files, href, asset) {
   return {
     workspace: [screenHead("Place", place.name), shows(path, panel(null, null, beside)),
       shows(path, panel("Senses", null, ...pairs)),
-      shows(path, panel("Gallery", null, pictures.children.length ? pictures : element("p", "No pictures yet.", "none"))),
+      shows(path, panel("Gallery", null, pictures.children.length ? pictures : element("p", "None", "none"))),
       shows(path, roomsOfPlace(files, id, href)), shows(path, usedIn(files, "places", id, href)),
       shows(path, factsAbout(files, "place", id, href))],
     crumbs: [...outer.map(([i, p]) => [p.name, placeHref(href, i)]), [place.name]],
@@ -670,16 +679,14 @@ function layoutDrawing(id, room, files, href) {
     g.append(svg("text", { x: cx, y: cy, "text-anchor": "middle" }, [shape.closed ? "closed" : null, size]
       .filter(Boolean).join(" · ")));
     g.dataset.tip = JSON.stringify({ title: "Floor", rows: [
-      shape.closed ? (shape.only_the_player
-        ? "Closed to the player's character when the game begins, until the game opens it; others walk here."
-        : "Closed when the game begins: nobody walks here until the game opens it.") : "Where characters walk.",
-      ...(size ? [["How big characters are", [size]]] : [])] });
+      ...(shape.closed ? [["Closed at start", [shape.only_the_player ? "To the player" : "To all"]]] : []),
+      ...(size ? [["Scale", [size]]] : [])] });
     drawing.append(g);
   }
   for (const layer of layout.layers ?? []) {
     const g = svg("g", { class: "layer" });
     g.append(svg("polygon", { points: points(layer.shape) }));
-    g.dataset.tip = JSON.stringify({ title: layer.name ?? "In front", rows: ["Drawn in front of the characters who walk behind it."] });
+    g.dataset.tip = JSON.stringify({ title: layer.name ?? "In front", rows: [["Layer", ["In front"]]] });
     drawing.append(g);
   }
   for (const spot of layout.spots ?? []) {
@@ -696,14 +703,13 @@ function layoutDrawing(id, room, files, href) {
       const [dx, dy] = { left: [-1, 0], right: [1, 0], back: [0, -1], front: [0, 1] }[spot.facing] ?? [0, 0];
       if (dx || dy) g.append(svg("line", { x1: sx, y1: sy, x2: sx + dx * 12, y2: sy + dy * 12 }));
     }
-    const rows = [kind === "exit" ? ["A way out to", [nameOf(files, "rooms", spot.exit)]]
-      : kind === "item" ? ["An item lying here", [nameOf(files, "items", spot.item),
-        spot.later ? "once a chapter's start or a puzzle puts it here" : "from the start"]]
-        : kind === "scenery" ? "Scenery: it changes how it looks, but can't be clicked." : "Part of the room, to look at or use."];
-    if (spot.states) rows.push(["How it can look", spot.states]);
+    const rows = [kind === "exit" ? ["Exit to", [nameOf(files, "rooms", spot.exit)]]
+      : kind === "item" ? ["Item", [nameOf(files, "items", spot.item), spot.later ? "Placed later" : "From the start"]]
+        : ["Kind", [kind === "scenery" ? "Scenery" : "Fixture"]]];
+    if (spot.states) rows.push(["States", spot.states]);
     const here = solved.filter(({ puzzle }) => puzzle.solved_by.on.spot === spot.id);
-    if (here.length) rows.push(["Puzzles solved here", here.map(({ puzzle }) => `${puzzle.name}: ${solvedAs(files, puzzle.solved_by)}`)]);
-    if (spot.stand) rows.push(`The player stands at the dot to use it${spot.facing ? `, facing ${spot.facing}` : ""}.`);
+    if (here.length) rows.push(["Puzzles", here.map(({ puzzle }) => `${puzzle.name}: ${solvedAs(files, puzzle.solved_by)}`)]);
+    if (spot.stand) rows.push(["Stand", [spot.facing ? `Facing ${spot.facing}` : "Yes"]]);
     g.dataset.tip = JSON.stringify({ title: spot.name, rows });
     drawing.append(g);
   }
@@ -713,16 +719,15 @@ function layoutDrawing(id, room, files, href) {
     g.append(svg("path", { d: `M${px - 5},${py - 5}L${px + 5},${py + 5}M${px - 5},${py + 5}L${px + 5},${py - 5}` }),
       svg("text", { x: px + 8, y: py + 4 }, point.id));
     const standing = placedIn(files, id).filter((p) => p.point === point.id);
-    g.dataset.tip = JSON.stringify({ title: point.id, rows: ["A point the game walks or puts characters to.",
-      ...(standing.length ? [["Characters placed here", [...new Set(standing.map((p) => nameOf(files, "characters", p.character)))]]] : [])] });
+    g.dataset.tip = JSON.stringify({ title: point.id, rows: [["Kind", ["Point"]],
+      ...(standing.length ? [["Placed here", [...new Set(standing.map((p) => nameOf(files, "characters", p.character)))]]] : [])] });
     drawing.append(g);
   }
   const holder = element("div", null, "chart-scroll");
   holder.append(drawing);
   const legend = element("div", null, "timeline-legend layout-legend");
-  for (const [className, words] of [["floor", "The floor, where characters walk, with how big they are"],
-    ["closed", "Floor closed when the game begins"], ["layer", "Drawn in front of characters"],
-    ["exit", "Ways out"], ["item", "Items lying here"], ["fixture", "Parts of the room"], ["scenery", "Scenery"]]) {
+  for (const [className, words] of [["floor", "Floor · scale"], ["closed", "Closed floor"], ["layer", "In front"],
+    ["exit", "Exit"], ["item", "Item"], ["fixture", "Fixture"], ["scenery", "Scenery"]]) {
     const span = element("span");
     span.append(element("span", null, `swatch layout-${className}`), words);
     legend.append(span);
@@ -747,16 +752,15 @@ function roomScreen(id, files, href, asset) {
   const place = element("p");
   place.append(link(placeHref(href, room.place), places.get(room.place)?.place.name ?? room.place));
   const about = element("div");
-  about.append(field("Description", text(room.description), "No description yet."),
-    field("Shows part of", place, ""), field("Exits", exits.children.length ? exits : null, "No exits yet."));
+  about.append(field("Description", text(room.description), "None"),
+    field("Place", place, ""), field("Exits", exits.children.length ? exits : null, "None"));
   const beside = element("div", null, "beside");
   // A room's picture has no fixed shape: it is usually as wide as the room.
   beside.append(about, picture(room.picture, "No picture yet", asset));
   return {
     workspace: [screenHead("Room", room.name), shows(path, panel(null, null, beside)),
       shows(path, panel("Layout", null, room.layout ? layoutDrawing(id, room, files, href)
-        : element("p", "No layout yet: the room's geometry before any art, where its floor and what the player "
-          + "clicks are.", "none"))),
+        : element("p", "None", "none"))),
       solvedHere(id, files, href),
       standingHere(id, files, href),
       shows(path, usedIn(files, "places", room.place, href))],
@@ -776,8 +780,8 @@ function solvedHere(id, files, href) {
       element("p", `${solvedAs(files, puzzle.solved_by)} · ${chapter ? chapterName(chapter) : chapterId}`));
     ul.append(li);
   }
-  return panel("Puzzles solved here", null, ul.children.length ? ul
-    : element("p", "No puzzle says it is solved here yet.", "none"));
+  return panel("Puzzles", null, ul.children.length ? ul
+    : element("p", "None", "none"));
 }
 
 // Where the chapters' starts and the puzzles place characters in a room:
@@ -804,11 +808,11 @@ function standingHere(id, files, href) {
     const chapter = chapters.get(chapterId);
     const named = chapter ? chapterName(chapter) : chapterId;
     li.append(link(href("characters", character), nameOf(files, "characters", character)),
-      element("p", `At ${point} · ${puzzle ? `once ${puzzle.name} is solved (${named})` : `as ${named} begins`}`));
+      element("p", `${point} · ${puzzle ? `${puzzle.name} (${named})` : `Start of ${named}`}`));
     ul.append(li);
   }
-  return panel("Characters here", null, ul.children.length ? ul
-    : element("p", "No chapter's start or puzzle places a character here yet.", "none"));
+  return panel("Characters", null, ul.children.length ? ul
+    : element("p", "None", "none"));
 }
 
 // The rooms of a place, as a panel of its screen.
@@ -820,16 +824,16 @@ function roomsOfPlace(files, id, href) {
     li.append(link(roomHref(href, r), room.name));
     ul.append(li);
   }
-  return panel("Played in these rooms", link(href("rooms", WHOLE), "Rooms →"),
-    ul.children.length ? ul : element("p", "No room shows it yet: the player never stands here.", "none"));
+  return panel("Rooms", link(href("rooms", WHOLE), "Rooms →"),
+    ul.children.length ? ul : element("p", "None", "none"));
 }
 
 // What the map's pop-ups say of a room, by whether the player can reach it.
 const REACH_WORDS = {
-  reached: "Every player can go here at this moment.",
-  some: "Only some players can go here at this moment: those who did something optional.",
-  closed: "The player can't go here at this moment.",
-  unknown: "Not known: a chapter before this one has a problem.",
+  reached: "All players",
+  some: "Some players",
+  closed: "Closed",
+  unknown: "Unknown",
 };
 
 // The rooms, laid out as a map by the sides of their ways out, each
@@ -858,12 +862,7 @@ function roomsScreen(puzzles, files, href, scope, moment) {
   const rooms = new Map([...everyRoom].filter(([r, { room }]) => !inChapter
     || inChapter.rooms.some((x) => x.id === r && ["always", "some"].includes(x.during))
     || [...needed].some((p) => { for (let q = room.place, seen = new Set(); q && !seen.has(q); seen.add(q), q = places.get(q)?.place.within) if (q === p) return true; return false; })));
-  const intro = element("p", "Rooms are the screens of the game: what the player sees and walks around in. Each "
-    + "shows part of one of the story's places, named under it; places of several rooms are outlined around them. "
-    + "Rooms sit where their ways out lead: a door or a stair joins rooms side by side, a line joins rooms further "
-    + "apart, dotted where the way is a ride rather than a walk. Pick a moment to see where the player can go then.",
-  "timeline-intro");
-  if (!rooms.size) return [intro, element("p", inChapter ? "No rooms in this chapter yet." : "No rooms yet.", "none")];
+  if (!rooms.size) return [element("p", "None", "none")];
 
   // The moments, as a track under the story spine: in the whole game, a
   // cell under each of its chapters, split into its beginning and its end
@@ -888,7 +887,7 @@ function roomsScreen(puzzles, files, href, scope, moment) {
       const cell = element("div", null, "cell");
       const c = played.find((x) => x.chapter === chapter.id);
       if (c) cell.append(momentLink(c, "begins", "begins"), momentLink(c, "ends", "ends"));
-      else cell.title = "Not known to the puzzles yet";
+      else cell.title = "Unknown";
       moments.append(cell);
     }
   }
@@ -1002,7 +1001,7 @@ function roomsScreen(puzzles, files, href, scope, moment) {
     a.className = `map-room ${state(r)}`;
     Object.assign(a.style, { left: `${x}px`, top: `${y}px`, width: `${CELL.width}px`, height: `${CELL.height}px` });
     a.append(element("strong", room.name), element("small", places.get(room.place)?.place.name ?? room.place));
-    if (point) a.dataset.tip = JSON.stringify({ rows: [REACH_WORDS[state(r)]] });
+    if (point) a.dataset.tip = JSON.stringify({ rows: [["Reach", [REACH_WORDS[state(r)]]]] });
     box.append(a);
   }
 
@@ -1060,14 +1059,14 @@ function roomsScreen(puzzles, files, href, scope, moment) {
   }
   box.prepend(svg);
   const legend = element("div", null, "timeline-legend");
-  for (const [className, words] of [["reached", "The player can go here"], ["some", "Only some players can go here"],
-    ["closed", "Not yet, or not any more"]]) {
+  for (const [className, words] of [["reached", "Reachable"], ["some", "Reachable by some"],
+    ["closed", "Closed"]]) {
     const span = element("span");
     span.append(element("span", null, `map-swatch ${className}`), words);
     legend.append(span);
   }
   const way = element("span");
-  way.append(element("span", null, "map-swatch way"), "A way closed at this moment");
+  way.append(element("span", null, "map-swatch way"), "Closed way");
   legend.append(way);
   const holder = element("div", null, "chart-scroll");
   holder.append(box);
@@ -1080,8 +1079,8 @@ function roomsScreen(puzzles, files, href, scope, moment) {
     li.append(link(roomHref(href, r), everyRoom.get(r).room.name));
     loose.append(li);
   }
-  return [...(points.length ? [moments] : []), intro, ...(points.length ? [legend] : []), panel(null, null, holder),
-    ...(unreached.length ? [panel("No chapter reaches these rooms yet", null, loose)] : [])];
+  return [...(points.length ? [moments] : []), ...(points.length ? [legend] : []), panel(null, null, holder),
+    ...(unreached.length ? [panel("Unreached", null, loose)] : [])];
 }
 
 // The game's places, each followed by those within it, as cards with
@@ -1096,8 +1095,6 @@ const places = {
     const [item] = at;
     const all = placesOf(files);
     if (item && all.has(item)) return placeScreen(item, all, files, href, asset);
-    const intro = element("p", "Where the story happens, as the story tells it. A place can sit within another, as "
-      + "a cellar sits in a house; the player plays places through rooms (see Rooms).", "timeline-intro");
     const grid = element("ul", null, "cards");
     for (const [i, path, place] of placesInOrder(all)) {
       const li = shows(path, element("li", null, "card"));
@@ -1108,8 +1105,8 @@ const places = {
       li.append(link(placeHref(href, i), thumb(place.picture, asset), body));
       grid.append(li);
     }
-    const list = [intro, all.size ? grid : element("p", "No places yet.", "none")];
-    if (item) return { workspace: [element("p", `There is no place ${item}.`, "notice"), ...list] };
+    const list = [all.size ? grid : element("p", "None", "none")];
+    if (item) return { workspace: [element("p", `No place ${item}`, "notice"), ...list] };
     return { workspace: list };
   },
   changes({ path, before, after, href }) {
@@ -1142,13 +1139,13 @@ function artDirection(visuals) {
   const influences = element("ul", null, "named");
   for (const influence of visuals.influences ?? []) {
     const li = element("li");
-    li.append(element("strong", influence.name), text(influence.takes) ?? element("p", "Nothing taken yet.", "none"));
+    li.append(element("strong", influence.name), text(influence.takes) ?? element("p", "None", "none"));
     influences.append(li);
   }
   return [screenHead(null, "Visual direction"), shows("visuals.json", panel(null, null,
-    field("Direction", text(visuals.direction), "No direction yet."),
-    field("Palette", colours.children.length ? colours : null, "No palette yet."),
-    field("Influences", influences.children.length ? influences : null, "No influences yet.")))];
+    field("Direction", text(visuals.direction), "None"),
+    field("Palette", colours.children.length ? colours : null, "None"),
+    field("Influences", influences.children.length ? influences : null, "None")))];
 }
 
 // The artwork's direction (visuals.json): how its pictures are rendered,
@@ -1156,8 +1153,8 @@ function artDirection(visuals) {
 function artwork(visuals) {
   const direction = visuals.artwork ?? {};
   return [screenHead(null, "Artwork"), shows("visuals.json", panel(null, null,
-    field("Rendering", text(direction.rendering), "No rendering yet."),
-    field("Detail", text(direction.detail), "No detail yet.")))];
+    field("Rendering", text(direction.rendering), "None"),
+    field("Detail", text(direction.detail), "None")))];
 }
 
 // A screen's tabs: links under its title to the parts of what it shows,
@@ -1191,8 +1188,8 @@ function inGame(visuals, tab, href) {
   const shown = IN_GAME.find((t) => t.id === tab);
   const nav = tabs("In-game", IN_GAME.map((t) => [t.name, href("visuals", "in-game", t.id), t.id]), tab);
   const fields = shown.fields
-    ? shown.fields.map(([label, key]) => field(label, text(direction[shown.id]?.[key]), `No ${label.toLowerCase()} yet.`))
-    : [field("Style", text(direction.animation), "No style yet.")];
+    ? shown.fields.map(([label, key]) => field(label, text(direction[shown.id]?.[key]), "None"))
+    : [field("Style", text(direction.animation), "None")];
   return [screenHead(null, "In-game"), nav, shows("visuals.json", panel(null, null, ...fields))];
 }
 
@@ -1208,11 +1205,11 @@ const visuals = {
   show({ files, at, href }) {
     const [section = "direction", tab = IN_GAME[0].id] = at;
     const name = this.sections.find((s) => s.id === section)?.name;
-    if (!name) return { workspace: [element("p", `There is no section ${section}.`, "notice")] };
+    if (!name) return { workspace: [element("p", `No section ${section}`, "notice")] };
     const visuals = data(files, "visuals.json");
     if (section !== "in-game") return { workspace: (section === "direction" ? artDirection : artwork)(visuals), crumbs: [[name]] };
     const shown = IN_GAME.find((t) => t.id === tab);
-    if (!shown) return { workspace: [element("p", `There is no tab ${tab}.`, "notice")], crumbs: [[name, href("visuals", section)]] };
+    if (!shown) return { workspace: [element("p", `No tab ${tab}`, "notice")], crumbs: [[name, href("visuals", section)]] };
     return { workspace: inGame(visuals, tab, href), crumbs: [[name, href("visuals", section)], [shown.name]] };
   },
   changes({ before, after, href }) {
@@ -1385,18 +1382,18 @@ function verbFirstGiven(files, id) {
   const has = (gives) => (gives?.verbs ?? []).find((entry) => (entry?.id ?? entry) === id);
   const whom = (entry) => {
     const to = typeof entry === "object" ? [entry.to].flat() : [];
-    return to.length ? ` (to ${to.map((c) => nameOf(files, "characters", c)).join(", ")})` : "";
+    return to.length ? ` → ${to.map((c) => nameOf(files, "characters", c)).join(", ")}` : "";
   };
   for (const chapterId of inChapterOrder(files)) {
     const chart_ = chartsOf(files).get(chapterId);
     const chapter = chapters.get(chapterId);
     const named = chapter ? chapterName(chapter) : chapterId;
     const begins = has(chart_.start?.gives);
-    if (begins) return `As ${named} begins${whom(begins)}`;
+    if (begins) return `Start of ${named}${whom(begins)}`;
     const step = stepsOf(chart_).find((p) => has(p.gives));
     if (step) return `${step.name} (${named})${whom(has(step.gives))}`;
   }
-  return "Nothing gives it yet";
+  return "Not given";
 }
 
 // A verb's sentence, as the player makes it, its things said in general:
@@ -1456,7 +1453,7 @@ function incoming(map, chapterId, files) {
         const chapter = chapters.get(map.chapters[i].chapter);
         const by = before.made_so_by.length
           ? names(map.chapters[i]).find((p) => p.id === before.made_so_by.at(-1))?.name ?? before.made_so_by.at(-1)
-          : "its beginning";
+          : "start";
         return [[c.kind, c.id], `${chapter ? chapterName(chapter) : map.chapters[i].chapter}, ${by}`];
       }
       return [[c.kind, c.id], null];
@@ -1578,12 +1575,12 @@ function chart(chapterId, chart_, mapped, files, href, map) {
   for (const [condition, from] of incoming(map ?? { chapters: [] }, chapterId, files)) {
     const t = tag(files, href, condition, false);
     t.classList.add("incoming");
-    t.title = from ? `From ${from}` : "From an earlier chapter";
+    t.title = from ? `From ${from}` : "From earlier";
     received.append(t);
   }
   const given = tags(chart_.start?.gives);
-  const player = chart_.start?.player ? ` · playing ${nameOf(files, "characters", chart_.start.player)}` : "";
-  start.append(element("small", `The chapter starts${player}`), ...(given.children.length || !received.children.length ? [given] : []),
+  const player = chart_.start?.player ? ` · ${nameOf(files, "characters", chart_.start.player)}` : "";
+  start.append(element("small", `Start${player}`), ...(given.children.length || !received.children.length ? [given] : []),
     ...(received.children.length ? [received] : []));
   box.append(start);
   for (const [id, puzzle] of puzzles) {
@@ -1591,7 +1588,7 @@ function chart(chapterId, chart_, mapped, files, href, map) {
     const goal = id === chart_.goal;
     node.className = `node${goal ? " goal" : ""}${puzzle.event ? " event" : ""}${["some", "never"].includes(solved.get(id)) ? " optional" : ""}`;
     if (goal) node.append(element("small", "Completes the chapter"));
-    if (puzzle.event) node.append(element("small", "Happens by itself"));
+    if (puzzle.event) node.append(element("small", "Event"));
     node.append(element("strong", puzzle.name), tags(puzzle.needs));
     box.append(node);
   }
@@ -1599,8 +1596,7 @@ function chart(chapterId, chart_, mapped, files, href, map) {
   scroll.append(box);
   if (!received.children.length) return scroll;
   const both = element("div");
-  both.append(scroll, element("p", "Dashed: what the chapter's puzzles need that an earlier chapter brought. Hover one "
-    + "to see which chapter and puzzle.", "chart-note"));
+  both.append(scroll, element("p", "Dashed: from an earlier chapter", "chart-note"));
   return both;
 }
 
@@ -1625,7 +1621,7 @@ function puzzleScreen(chapterId, chart_, mapped, id, files, href) {
     const ul = element("ul", null, "links");
     for (const other of list) {
       const li = element("li");
-      li.append(other === START ? element("span", "The chapter's start")
+      li.append(other === START ? element("span", "Start")
         : link(puzzleHref(href, chapterId, other), byId.get(other)?.name ?? other));
       ul.append(li);
     }
@@ -1634,26 +1630,22 @@ function puzzleScreen(chapterId, chart_, mapped, id, files, href) {
   const before = after.get(id) ?? [];
   const leads = [...after].filter(([, list]) => list.includes(id)).map(([other]) => other);
   const where = element("div", null, "pair");
-  where.append(field("After", before.length ? links(before) : null, "Nothing it needs is given in this chapter."),
-    field("Before", leads.length ? links(leads) : null,
-      id === chart_.goal ? "It completes the chapter." : "Nothing in this chapter needs what it gives."));
+  where.append(field("After", before.length ? links(before) : null, "None"),
+    field("Before", leads.length ? links(leads) : null, "None"));
   const solved = mapped?.puzzles.find((p) => p.id === id)?.solved;
   if (puzzle.event) return eventScreen(chapterId, chart_, puzzle, mapped, where, files, href);
-  const role = id === chart_.goal ? "It completes the chapter."
-    : solved === "always" ? "It is solved on every way through the chapter."
-      : solved === "some" ? "It is optional: solved on some ways through the chapter, not all." : null;
-  const again = puzzle.repeatable ? [element("p", "The player can solve it again and again, as long as what it needs is so.")] : [];
-  const about = panel(null, null, ...(role ? [element("p", role)] : []), ...again, where,
-    field("How the player solves it", puzzle.solved_by ? solvedWhere(files, puzzle.solved_by, href) : null,
-      "Not said yet: the sentence the player says to solve it, once the room it happens in is laid out."));
+  const role = id === chart_.goal ? "Goal" : solved === "always" ? "Required" : solved === "some" ? "Optional" : null;
+  const about = panel(null, null, ...pairs([field("Role", role ? element("p", role) : null, "Unknown"),
+    field("Repeatable", element("p", puzzle.repeatable ? "Yes" : "No"), "")]), where,
+    field("Solved by", puzzle.solved_by ? solvedWhere(files, puzzle.solved_by, href) : null, "None"));
 
   const told = (key, name) => field(name, text(puzzle[key]), `No ${name.toLowerCase()} yet.`);
   const design = panel("Design", null, ...pairs([told("obstacle", "Obstacle"), told("solution", "Solution"),
     told("clues", "Clues"), told("motivation", "Motivation"), told("outcome", "Outcome")]));
-  const changes = panel("What it needs and changes", null,
-    field("Needs", conditionTags(files, href, puzzle.needs), "Nothing."),
-    field("Gives", conditionTags(files, href, puzzle.gives), "Nothing."),
-    field("Takes", conditionTags(files, href, puzzle.takes), "Nothing."));
+  const changes = panel("Changes", null,
+    field("Needs", conditionTags(files, href, puzzle.needs), "None"),
+    field("Gives", conditionTags(files, href, puzzle.gives), "None"),
+    field("Takes", conditionTags(files, href, puzzle.takes), "None"));
   return {
     workspace: [screenHead("Puzzle", puzzle.name), ...[about, design, changes].map((e) => shows(path, e))],
     crumbs: [[chapter ? chapterName(chapter) : chapterId, puzzleHref(href, chapterId)], [puzzle.name]],
@@ -1666,16 +1658,16 @@ function eventScreen(chapterId, chart_, event, mapped, where, files, href) {
   const chapter = chaptersById(files).get(chapterId);
   const path = `puzzles/${chapterId}.json`;
   const happens = mapped?.puzzles.find((p) => p.id === event.id)?.solved;
-  const when = event.delay ? `${event.delay} seconds of play after what it needs is so` : "As soon as what it needs is so";
-  const about = panel(null, null, element("p", "The game makes it happen by itself, whatever the player is doing."),
-    ...(happens === "some" ? [element("p", "It happens on some ways through the chapter, not all.")] : []), where,
-    ...pairs([field("When", element("p", when), ""), field("How often", element("p", event.repeat
-      ? "Again each time what it needs is so again" : "Once"), "")]),
-    field("What happens", text(event.description), "Not described yet."));
-  const changes = panel("What it needs and changes", null,
-    field("Needs", conditionTags(files, href, event.needs), "Nothing."),
-    field("Gives", conditionTags(files, href, event.gives), "Nothing."),
-    field("Takes", conditionTags(files, href, event.takes), "Nothing."));
+  const when = event.delay ? `After ${event.delay} s` : "Immediately";
+  const role = happens === "always" ? "Required" : happens === "some" ? "Optional" : null;
+  const about = panel(null, null, ...pairs([field("Role", role ? element("p", role) : null, "Unknown"),
+    field("When", element("p", when), "")]), where,
+    field("Repeats", element("p", event.repeat ? "Yes" : "No"), ""),
+    field("Description", text(event.description), "None"));
+  const changes = panel("Changes", null,
+    field("Needs", conditionTags(files, href, event.needs), "None"),
+    field("Gives", conditionTags(files, href, event.gives), "None"),
+    field("Takes", conditionTags(files, href, event.takes), "None"));
   return {
     workspace: [screenHead("Event", event.name), ...[about, changes].map((e) => shows(path, e))],
     crumbs: [[chapter ? chapterName(chapter) : chapterId, puzzleHref(href, chapterId)], [event.name]],
@@ -1693,12 +1685,12 @@ function chartScreen(chapterId, chart_, mapped, files, href, map) {
     completed.append(link(puzzleHref(href, chapterId, goal.id), goal.name));
   }
   const aims = element("div", null, "pair");
-  aims.append(field("Goal", text(chapter.chapter.goal), "No goal yet."),
-    field("Completed by", completed, "No puzzle completes it yet."));
+  aims.append(field("Goal", text(chapter.chapter.goal), "None"),
+    field("Completed by", completed, "None"));
   const head = screenHead(`Chapter ${chapter.number}`, chapter.chapter.title ?? chapter.chapter.id);
   const chapterLink = link(href("story", "chapters", chapterId), "Chapter →");
   const charted = chart_ && (stepsOf(chart_).length || chart_.start)
-    ? chart(chapterId, chart_, mapped, files, href, map) : element("p", "No puzzles yet.", "none");
+    ? chart(chapterId, chart_, mapped, files, href, map) : element("p", "None", "none");
   return {
     workspace: [head, (chart_ ? shows(path, panel(null, null, aims)) : panel(null, null, aims)),
       (chart_ ? shows(path, panel("Chart", chapterLink, charted)) : panel("Chart", chapterLink, charted))],
@@ -1718,8 +1710,8 @@ function factScreen(id, files, href) {
   })[0] ?? null;
   const kind = FACT_KINDS.find(([k]) => k === fact.kind);
   const what = element("div", null, "pair");
-  what.append(field("Kind", kind ? element("p", kind[1].replace(/s$/, "")) : null, "No kind yet."),
-    field("About", about, "Nothing in particular."));
+  what.append(field("Kind", kind ? element("p", kind[1].replace(/s$/, "")) : null, "None"),
+    field("About", about, "None"));
   return {
     workspace: [screenHead("Fact", fact.name), shows(path, panel(null, null,
       field("Says", text(fact.says), "It says nothing yet."), what)), shows(path, usedIn(files, "facts", id, href))],
@@ -1738,32 +1730,22 @@ function factsAbout(files, kind, id, href) {
     if (says) li.append(says);
     ul.append(li);
   }
-  return panel("Facts about it", null, ul.children.length ? ul : element("p", "No facts about it yet.", "none"));
+  return panel("Facts", null, ul.children.length ? ul : element("p", "None", "none"));
 }
 
 // What the timeline's pop-ups say of each kind of thing: how it comes, is
 // needed and goes.
 const TIMELINE_WORDS = {
-  items: { already: "Already carried", startGives: "Given as the chapter begins", comes: "Found in",
-    needed: "Used in", startTakes: "Taken away as the chapter begins", goes: "Gone after" },
-  places: { already: "Already open", startGives: "Opens as the chapter begins", comes: "Opens with",
-    needed: "Puzzles there", startTakes: "Closes as the chapter begins", goes: "Closes with" },
-  characters: { already: "Already there", startGives: "Arrives as the chapter begins", comes: "Arrives with",
-    needed: "Takes part in", startTakes: "Leaves as the chapter begins", goes: "Leaves with" },
-  facts: { already: "Already true", startGives: "Becomes true as the chapter begins", comes: "Becomes true with",
-    needed: "Needed by", startTakes: "Stops being true as the chapter begins", goes: "Stops being true with" },
-  verbs: { already: "Already the player's", startGives: "The player gets it as the chapter begins", comes: "The player gets it with",
-    needed: "Solves", startTakes: "The player loses it as the chapter begins", goes: "The player loses it with" },
-  lying: { already: "Already lying there", startGives: "Put there as the chapter begins", comes: "Put there by",
-    needed: "Needed there by", startTakes: "Gone as the chapter begins", goes: "Taken from there by" },
-  positions: { already: "Already standing there", startGives: "There as the chapter begins", comes: "Comes there with",
-    needed: "Needed there by", startTakes: "Gone as the chapter begins", goes: "Leaves with" },
-  holds: { already: "Already carried", startGives: "Given as the chapter begins", comes: "Found in",
-    needed: "Used in", startTakes: "Taken away as the chapter begins", goes: "Gone after" },
-  has: { already: "Already theirs", startGives: "Theirs as the chapter begins", comes: "Theirs with",
-    needed: "Solves", startTakes: "Lost as the chapter begins", goes: "Lost with" },
-  playable: { already: "Already playable", startGives: "Playable as the chapter begins", comes: "Playable with",
-    needed: "Played in", startTakes: "No longer playable as the chapter begins", goes: "No longer playable with" },
+  items: { start: ["Given", "Taken"], comes: "Found in", needed: "Used in", goes: "Gone after" },
+  places: { start: ["Opens", "Closes"], comes: "Opens with", needed: "Puzzles", goes: "Closes with" },
+  characters: { start: ["Arrives", "Leaves"], comes: "Arrives with", needed: "Takes part in", goes: "Leaves with" },
+  facts: { start: ["True", "False"], comes: "True after", needed: "Needed by", goes: "False after" },
+  verbs: { start: ["Given", "Lost"], comes: "Given by", needed: "Solves", goes: "Lost with" },
+  lying: { start: ["Placed", "Gone"], comes: "Placed by", needed: "Needed by", goes: "Taken by" },
+  positions: { start: ["Placed", "Gone"], comes: "Placed by", needed: "Needed by", goes: "Leaves with" },
+  holds: { start: ["Given", "Taken"], comes: "Found in", needed: "Used in", goes: "Gone after" },
+  has: { start: ["Given", "Lost"], comes: "Given by", needed: "Solves", goes: "Lost with" },
+  playable: { start: ["Playable", "Unplayable"], comes: "Playable after", needed: "Played in", goes: "Unplayable after" },
 };
 
 // The story's state over the chapters, as a timeline: a row for
@@ -1779,23 +1761,19 @@ const TIMELINE_WORDS = {
 function overTheStory(puzzles, files, href) {
   const chapters = chaptersById(files);
   const columns = puzzles.chapters.filter((c) => chapters.has(c.chapter));
-  const intro = element("p", "Everything the player can have, and in which chapters they have it: the items they "
-    + "carry, the places they can go, the characters they can meet, the facts that are true, and the verbs they "
-    + "can use. Hover over a bar "
-    + "to see which puzzles bring it, need it and take it in that chapter; click it to open it.", "timeline-intro");
-  if (!columns.length) return [intro, element("p", "No chapters yet.", "none")];
+  if (!columns.length) return [element("p", "None", "none")];
   const kindOf = ([kind, id]) => kind === "facts" ? data(files, `facts/${id}.json`).kind : null;
   const seen = new Map();
   for (const column of columns) for (const c of column.conditions) seen.set(`${c.kind}/${c.id}`, [c.kind, c.id]);
-  const groups = [["Items the player carries", (c) => c[0] === "items"],
-    ["Items lying around", (c) => c[0] === "lying"],
-    ["Places the player can go", (c) => c[0] === "places"],
-    ["Characters the player can meet", (c) => c[0] === "characters"],
-    ["Where characters stand", (c) => c[0] === "positions"],
-    ["Who the player can play", (c) => c[0] === "playable"],
-    ...(several(files) ? [["Who carries what", (c) => c[0] === "holds"], ["Who can use which verb", (c) => c[0] === "has"]] : []),
-    ["Facts that are true", (c) => c[0] === "facts"],
-    ["Verbs the player can use", (c) => c[0] === "verbs"]];
+  const groups = [["Items", (c) => c[0] === "items"],
+    ["Lying", (c) => c[0] === "lying"],
+    ["Places", (c) => c[0] === "places"],
+    ["Characters", (c) => c[0] === "characters"],
+    ["Positions", (c) => c[0] === "positions"],
+    ["Playable", (c) => c[0] === "playable"],
+    ...(several(files) ? [["Carried by", (c) => c[0] === "holds"], ["Verbs by protagonist", (c) => c[0] === "has"]] : []),
+    ["Facts", (c) => c[0] === "facts"],
+    ["Verbs", (c) => c[0] === "verbs"]];
   const factKind = (c) => {
     const fact = data(files, `facts/${c[1]}.json`);
     const kind = kindOf(c);
@@ -1835,15 +1813,15 @@ function overTheStory(puzzles, files, href) {
     span.append(swatch(className), text);
     legend.append(span);
   };
-  entry("thin", "The player has it");
-  entry("thick", "Puzzles in that chapter need it");
-  entry("thick some", "Only some players have it: those who did something optional");
-  entry("thick some missing", "Needed, but only some players have it");
+  entry("thin", "Had");
+  entry("thick", "Needed");
+  entry("thick some", "Some players");
+  entry("thick some missing", "Needed · some players");
   if (columns.some((c) => c.conditions.some((x) => x.at_start === null)))
-    entry("thick unknown", "Not known yet: a chapter before it has a problem");
+    entry("thick unknown", "Unknown");
   const board = panel(null, null, grid);
   board.classList.add("wide");
-  return [intro, legend, board];
+  return [legend, board];
 
   // One thing's lane in one chapter.
   function lane(column, kind, id) {
@@ -1867,8 +1845,8 @@ function overTheStory(puzzles, files, href) {
     bar.style.left = `${from * 100}%`;
     bar.style.width = `${(to - from) * 100}%`;
     bar.dataset.tip = JSON.stringify({ rows: stateTip(puzzles, column, c, files),
-      note: !missing && some ? "Only some players have it." : c.at_start === null ? "Not known yet: a chapter before it has a problem." : null,
-      warning: missing ? "Needed, but only some players have it." : null });
+      note: !missing && some ? "Some players" : c.at_start === null ? "Unknown" : null,
+      warning: missing ? "Needed · some players" : null });
     cell.append(bar);
     return cell;
   }
@@ -1883,11 +1861,11 @@ function wholeGamePuzzles(map, files, href) {
     const id = chapter.chapter.id;
     const chart_ = charts.get(id);
     const charted = chart_ && (stepsOf(chart_).length || chart_.start)
-      ? chart(id, chart_, mapOf(map, id), files, href, map) : element("p", "No puzzles yet.", "none");
+      ? chart(id, chart_, mapOf(map, id), files, href, map) : element("p", "None", "none");
     const band = panel(chapterName(chapter), link(puzzleHref(href, id), "This chapter →"), charted);
     return chart_ ? shows(`puzzles/${id}.json`, band) : band;
   });
-  return bands.length ? bands : [element("p", "No chapters yet: puzzles come chapter by chapter.", "none")];
+  return bands.length ? bands : [element("p", "None", "none")];
 }
 
 // What a thing is, said in its kind's words, in one chapter of the map
@@ -1902,15 +1880,12 @@ function stateTip(map, column, c, files) {
   const rows = [];
   if (so(c.at_start) && !c.start_gives) {
     const from = broughtBy(map, column, c);
-    rows.push(!from && c.kind === "verbs" ? `${words.already} from the start of the game.`
-      : `${words.already} since chapter ${from ? chapters.get(from.chapter)?.number ?? "?" : 1}.`);
+    rows.push(["Since", [!from && c.kind === "verbs" ? "Game start" : `Chapter ${from ? chapters.get(from.chapter)?.number ?? "?" : 1}`]]);
   }
-  if (c.start_gives) rows.push(`${words.startGives}.`);
+  if (c.start_gives) rows.push(["Chapter start", [words.start[0]]]);
   if (c.made_so_by.length) rows.push([words.comes, named(c.made_so_by)]);
-  const arrives = c.start_gives || c.made_so_by.length > 0;
-  rows.push(c.needed_by.length ? [words.needed, named(c.needed_by)]
-    : arrives ? "Nothing in this chapter needs it." : "Nothing in this chapter needs it: it's just carried along.");
-  if (c.start_takes) rows.push(`${words.startTakes}.`);
+  rows.push([words.needed, c.needed_by.length ? named(c.needed_by) : ["None"]]);
+  if (c.start_takes) rows.push(["Chapter start", [words.start[1]]]);
   if (c.taken_by.length) rows.push([words.goes, named(c.taken_by)]);
   return rows;
 }
@@ -1944,7 +1919,7 @@ function neededNext(map, column, c) {
 // the chapter only carries along is folded away below.
 function chapterState(chapterId, map, files, href) {
   const column = map.chapters.find((c) => c.chapter === chapterId);
-  if (!column) return [element("p", "This chapter isn't known to the puzzles yet.", "none")];
+  if (!column) return [element("p", "Unknown", "none")];
   const chapters = chaptersById(files);
   const puzzles = new Map(stepsOf(chartsOf(files).get(chapterId)).map((p) => [p.id, p]));
   const rows = rowsOf(arrows(column));
@@ -1953,11 +1928,8 @@ function chapterState(chapterId, map, files, href) {
   const n = steps + 2;   // the beginning, the steps, the end
   const so = (how) => how === "always" || how === "some";
   const at = (k) => (k + 0.5) / n;   // the middle of column k
-  const intro = element("p", "What this chapter's puzzles need, bring and take, from its beginning, step by step "
-    + "through its puzzles, to its end. Hover over a line to see which puzzles bring it, need it and take it; click it "
-    + "to open it.", "timeline-intro");
   const unknown = !column.played
-    ? [element("p", "Not known yet past its beginning: this chapter, or one before it, has a problem.", "notice")] : [];
+    ? [element("p", "Unknown past the start: a problem here or earlier", "notice")] : [];
 
   const grid = element("div", null, "timeline steps");
   grid.style.setProperty("--steps", n);
@@ -1981,11 +1953,11 @@ function chapterState(chapterId, map, files, href) {
   const touched = (c) => c.needed_by.length || c.made_so_by.length || c.taken_by.length || c.start_takes;
   const carried = column.conditions.filter((c) => !touched(c) && (so(c.at_start) || c.start_gives)
     && (several(files) || !["holds", "has"].includes(c.kind)));
-  const groups = [["Items the player carries", "items"], ["Items lying around", "lying"], ["Places the player can go", "places"],
-    ["Characters the player can meet", "characters"], ["Where characters stand", "positions"],
-    ["Who the player can play", "playable"],
-    ...(several(files) ? [["Who carries what", "holds"], ["Who can use which verb", "has"]] : []), ["Facts that are true", "facts"],
-    ["Verbs the player can use", "verbs"]];
+  const groups = [["Items", "items"], ["Lying", "lying"], ["Places", "places"],
+    ["Characters", "characters"], ["Positions", "positions"],
+    ["Playable", "playable"],
+    ...(several(files) ? [["Carried by", "holds"], ["Verbs by protagonist", "has"]] : []), ["Facts", "facts"],
+    ["Verbs", "verbs"]];
   const stepOf = (ids) => ids.map((p) => rows.get(p) ?? 1);
   for (const [name, kind] of groups) {
     const members = column.conditions.filter((c) => c.kind === kind && touched(c)).map((c) => {
@@ -2009,7 +1981,7 @@ function chapterState(chapterId, map, files, href) {
       grid.append(left);
       const lane = element("div", null, "lane steps-lane");
       const tip = JSON.stringify({ rows: stateTip(map, column, c, files),
-        note: [c.at_start, c.at_end].includes("some") ? "Only some players have it." : null });
+        note: [c.at_start, c.at_end].includes("some") ? "Some players" : null });
       const some = [c.at_start, c.at_end].includes("some");
       const piece = (className, left_, width) => {
         const bar = link(thingHref(href, kind, c.id));
@@ -2036,13 +2008,13 @@ function chapterState(chapterId, map, files, href) {
     span.append(text);
     legend.append(span);
   };
-  entry("thin", "The player has it, from where a puzzle brings it to where one takes it");
-  entry("thick", "A puzzle at this step needs it");
-  entry("thick some", "Only some players have it: those who did something optional");
-  entry(null, "← an earlier chapter brought it; → a later chapter needs it");
+  entry("thin", "Had");
+  entry("thick", "Needed");
+  entry("thick some", "Some players");
+  entry(null, "← from an earlier chapter · → needed later");
   const board = panel(null, null, grid);
   board.classList.add("wide");
-  const parts = [...unknown, intro, legend, board];
+  const parts = [...unknown, legend, board];
   if (carried.length) {
     const words = { items: ["item", "items"], places: ["place", "places"], characters: ["character", "characters"],
       facts: ["fact", "facts"], verbs: ["verb", "verbs"], lying: ["item lying around", "items lying around"],
@@ -2053,7 +2025,7 @@ function chapterState(chapterId, map, files, href) {
       return count ? `${count} ${count === 1 ? one : many}` : null;
     }).filter(Boolean);
     const more = element("details", null, "carried");
-    more.append(element("summary", `Also carried through this chapter, untouched: ${counts.join(", ")}`));
+    more.append(element("summary", `Carried, unused: ${counts.join(", ")}`));
     const list = element("span", null, "tags");
     list.append(...carried.map((c) => tag(files, href, [c.kind, c.id], true)));
     more.append(list);
@@ -2076,7 +2048,7 @@ const puzzles = {
     const chapter = chapters.get(scope);
     const top = spine("puzzles", chapter ? scope : WHOLE, files, href);
     if (!chapter) {
-      const notice = scope !== WHOLE ? [element("p", `There is no chapter ${scope}.`, "notice")] : [];
+      const notice = scope !== WHOLE ? [element("p", `No chapter ${scope}`, "notice")] : [];
       return { workspace: [top, ...notice, ...wholeGamePuzzles(map, files, href)], crumbs: [["Whole game"]] };
     }
     const chart_ = chartsOf(files).get(scope);
@@ -2086,7 +2058,7 @@ const puzzles = {
       return { ...shown, workspace: [top, ...shown.workspace] };
     }
     const shown = chartScreen(scope, chart_, mapped, files, href, map);
-    if (item) shown.workspace.unshift(element("p", `There is no puzzle ${item} in this chapter.`, "notice"));
+    if (item) shown.workspace.unshift(element("p", `No puzzle ${item} in this chapter`, "notice"));
     return { ...shown, workspace: [top, ...shown.workspace] };
   },
   changes({ path, before, after, files, href }) {
@@ -2127,7 +2099,7 @@ const rooms = {
     const [scope = WHOLE, moment] = at;
     const chapter = chaptersById(files).get(scope);
     const top = spine("rooms", chapter ? scope : WHOLE, files, href);
-    const notice = !chapter && scope !== WHOLE ? [element("p", `There is no chapter ${scope}.`, "notice")] : [];
+    const notice = !chapter && scope !== WHOLE ? [element("p", `No chapter ${scope}`, "notice")] : [];
     return { workspace: [top, ...notice, ...roomsScreen(map, files, href, chapter ? scope : WHOLE, moment)],
       crumbs: [[chapter ? chapterName(chapter) : "Whole game"]] };
   },
@@ -2148,20 +2120,18 @@ const rooms = {
 // verb isn't known.
 function gameVerbs(files, href) {
   const list = verbsOf(files);
-  const intro = element("p", "What the player can do, besides walking, and how many puzzles each chapter solves with "
-    + "it: a verb no puzzle uses, or one nearly every puzzle uses, shows at a glance.", "timeline-intro");
-  if (!list.length) return [intro, element("p", "No verbs yet: what the player can do to what they see and carry.", "none")];
+  if (!list.length) return [element("p", "None", "none")];
   const chapters = [...chaptersById(files).values()];
   const charts = chartsOf(files);
   const count = (chapterId, test) => (charts.get(chapterId)?.puzzles ?? []).filter(test).length;
   // What first gives each verb, said once above the table where it is the same for all.
   const given = list.map((verb) => verbFirstGiven(files, verb.id));
   const alike = given.every((g) => g === given[0]);
-  const shared = alike ? [element("p", `Every verb is first given ${given[0].replace(/^As /, "as ")}.`, "verbs-given")] : [];
+  const shared = alike ? [field("First given", element("p", given[0]), "")] : [];
   const table = element("table", null, "verbs-table");
   const top = element("tr");
   top.append(element("th", ""), ...(alike ? [] : [element("th", "")]));
-  const across = element("th", "Puzzles solved with it, chapter by chapter", "across");
+  const across = element("th", "Puzzles by chapter", "across");
   across.colSpan = chapters.length;
   top.append(across, element("th", ""));
   const head = element("tr");
@@ -2172,7 +2142,7 @@ function gameVerbs(files, href) {
     th.title = `${number}. ${chapter.title ?? chapter.id}`;
     head.append(th);
   }
-  head.append(element("th", "In all", "total"));
+  head.append(element("th", "Total", "total"));
   table.append(top, head);
   const row = (first, second, counts) => {
     const tr = element("tr");
@@ -2188,7 +2158,7 @@ function gameVerbs(files, href) {
       tr.append(td);
     });
     const total = counts.reduce((a, b) => a + b, 0);
-    tr.append(element("td", total ? `${total}` : "none", total ? "total" : "total none"));
+    tr.append(element("td", total ? `${total}` : "—", total ? "total" : "total none"));
     table.append(tr);
   };
   list.forEach((verb, i) => {
@@ -2202,12 +2172,12 @@ function gameVerbs(files, href) {
     row(name, element("td", given[i]), chapters.map(({ chapter }) => count(chapter.id, (p) => p.solved_by?.verb === verb.id)));
   });
   const said = chapters.map(({ chapter }) => count(chapter.id, (p) => p.solved_by?.say));
-  if (said.some(Boolean)) row(element("td", "Solved by saying something in a conversation", "none"), element("td"), said);
+  if (said.some(Boolean)) row(element("td", "Conversation", "none"), element("td"), said);
   const unplaced = chapters.map(({ chapter }) => count(chapter.id, (p) => !p.solved_by));
-  if (unplaced.some(Boolean)) row(element("td", "Not yet said how they're solved", "none"), element("td"), unplaced);
+  if (unplaced.some(Boolean)) row(element("td", "No solution", "none"), element("td"), unplaced);
   const board = shows("verbs.json", panel(null, null, ...shared, table));
   board.classList.add("wide");
-  return [intro, board];
+  return [board];
 }
 
 // A chapter's puzzles by the verb they are solved with, in the order the
@@ -2215,7 +2185,7 @@ function gameVerbs(files, href) {
 // the chapter doesn't use.
 function chapterVerbs(chapterId, files, href) {
   const puzzles = chartsOf(files).get(chapterId)?.puzzles ?? [];
-  if (!puzzles.length) return [element("p", "No puzzles in this chapter yet.", "none")];
+  if (!puzzles.length) return [element("p", "None", "none")];
   const group = (title, more, members) => {
     const ul = element("ul", null, "relations");
     for (const puzzle of members) {
@@ -2235,13 +2205,13 @@ function chapterVerbs(chapterId, files, href) {
   }
   const known = new Set(verbsOf(files).map((v) => v.id));
   const strays = puzzles.filter((p) => p.solved_by?.verb && !known.has(p.solved_by.verb));
-  if (strays.length) out.push(group("With a verb the game doesn't have", null, strays));
+  if (strays.length) out.push(group("Unknown verb", null, strays));
   const talked = puzzles.filter((p) => p.solved_by?.say);
-  if (talked.length) out.push(group("By saying something in a conversation", null, talked));
+  if (talked.length) out.push(group("Conversation", null, talked));
   const unplaced = puzzles.filter((p) => !p.solved_by);
-  if (unplaced.length) out.push(group("Not yet said how they're solved", null, unplaced));
+  if (unplaced.length) out.push(group("No solution", null, unplaced));
   if (unused.length) {
-    const p = element("p", "Not used in this chapter: ", "none");
+    const p = element("p", "Unused: ", "none");
     unused.forEach((verb, i) => p.append(...(i ? [", "] : []), link(href("verb", verb.id), verb.name)));
     out.push(p);
   }
@@ -2253,11 +2223,9 @@ function chapterVerbs(chapterId, files, href) {
 function verbScreen(id, files, href) {
   const verb = verbsOf(files).find((v) => v.id === id);
   const about = element("div");
-  const order = verb.order === "either" ? "Either order: the item, or the thing, first"
-    : verb.order === "as said" ? "Only as the sentence says it" : null;
-  about.append(field("What it's for", text(verb.description), "Not said yet."),
-    field("The player's sentence", element("p", sentenceOf(verb)), ""),
-    ...(verb.preposition ? [field("Using one thing with another", order ? element("p", order) : null, "Not said yet.")] : []),
+  about.append(field("Description", text(verb.description), "None"),
+    field("Sentence", element("p", sentenceOf(verb)), ""),
+    ...(verb.preposition ? [field("Order", setting(["either", "as said"], verb.order, { either: "Either", "as said": "As said" }), "")] : []),
     field("First given", element("p", verbFirstGiven(files, id)), ""));
   return {
     workspace: [screenHead("Verb", verb.name), shows("verbs.json", panel(null, null, about)), usedIn(files, "verbs", id, href)],
@@ -2278,7 +2246,7 @@ const verbs = {
     const top = spine("verbs", chapter ? scope : WHOLE, files, href);
     if (chapter) return { workspace: [top, screenHead(`Chapter ${chapter.number}`, chapter.chapter.title ?? scope),
       ...chapterVerbs(scope, files, href)], crumbs: [[chapterName(chapter)]] };
-    const notice = scope !== WHOLE ? [element("p", `There is no chapter ${scope}.`, "notice")] : [];
+    const notice = scope !== WHOLE ? [element("p", `No chapter ${scope}`, "notice")] : [];
     return { workspace: [top, ...notice, ...gameVerbs(files, href)], crumbs: [["Whole game"]] };
   },
   changes({ before, after, href }) {
@@ -2288,7 +2256,7 @@ const verbs = {
     const entries = [];
     for (const [id, verb] of now) {
       const detail = old.has(id) ? changed(old.get(id), verb,
-        { name: "name", description: "what it's for", preposition: "preposition", order: "in which order" })
+        { name: "name", description: "description", preposition: "preposition", order: "order" })
         : "added";
       if (detail) entries.push({ subject: verb.name, section: "Verb", detail, href: href("verb", id) });
     }
@@ -2312,7 +2280,7 @@ const state = {
     const top = spine("state", chapter ? scope : WHOLE, files, href);
     if (chapter) return { workspace: [top, screenHead(`Chapter ${chapter.number}`, chapter.chapter.title ?? scope),
       ...chapterState(scope, map, files, href)], crumbs: [[chapterName(chapter)]] };
-    const notice = scope !== WHOLE ? [element("p", `There is no chapter ${scope}.`, "notice")] : [];
+    const notice = scope !== WHOLE ? [element("p", `No chapter ${scope}`, "notice")] : [];
     return { workspace: [top, ...notice, ...overTheStory(map, files, href)], crumbs: [["Whole game"]] };
   },
   changes({ path, before, after, href }) {
@@ -2336,7 +2304,7 @@ const room = {
   show({ files, at, href, asset }) {
     const [id] = at;
     if (roomsOf(files).has(id)) return roomScreen(id, files, href, asset);
-    return { workspace: [element("p", `There is no room ${id}.`, "notice")] };
+    return { workspace: [element("p", `No room ${id}`, "notice")] };
   },
 };
 
@@ -2344,12 +2312,8 @@ const room = {
 // Each rule is the director's; a rule not said yet is one the check asks
 // for once the game needs it.
 const RULES = [
-  ["inventory", "What the protagonists hold", { each: "Each holds their own things, and hands them over where they meet",
-    shared: "They hold everything in common, wherever each is" },
-  "Not said yet: the check asks for it once the game has several protagonists."],
-  ["clock", "Time during conversations and cutscenes", { runs: "It runs: what happens after a while can happen then",
-    stops: "It stops until the player can act again" },
-  "Not said yet: the check asks for it once something happens after a while."],
+  ["inventory", "Inventory", { each: "Each", shared: "Shared" }],
+  ["clock", "Clock", { runs: "Runs", stops: "Stops" }],
 ];
 
 const play = {
@@ -2359,9 +2323,8 @@ const play = {
   parts: ["play"],
   show({ files }) {
     const rules = data(files, "play.json");
-    const fields = RULES.map(([key, label, words, none]) => field(label, rules[key] ? element("p", words[rules[key]]) : null, none));
-    return { workspace: [screenHead(null, "Rules"), shows("play.json", panel(null, null, ...fields))],
-      crumbs: [["Rules"]] };
+    const fields = RULES.map(([key, label, names]) => field(label, setting(Object.keys(names), rules[key], names), ""));
+    return { workspace: [screenHead(null, "Rules"), shows("play.json", panel(null, null, ...fields))] };
   },
   changes({ before, after, href }) {
     const detail = changed(before, after, Object.fromEntries(RULES.map(([key, label]) => [key, label.toLowerCase()])));
@@ -2379,7 +2342,7 @@ const verb = {
   show({ files, at, href }) {
     const [id] = at;
     if (verbsOf(files).some((v) => v.id === id)) return verbScreen(id, files, href);
-    return { workspace: [element("p", `There is no verb ${id}.`, "notice")] };
+    return { workspace: [element("p", `No verb ${id}`, "notice")] };
   },
 };
 
@@ -2392,7 +2355,7 @@ const fact = {
   show({ files, at, href }) {
     const [id] = at;
     if (files[`facts/${id}.json`]?.data) return factScreen(id, files, href);
-    return { workspace: [element("p", `There is no fact ${id}.`, "notice")] };
+    return { workspace: [element("p", `No fact ${id}`, "notice")] };
   },
 };
 
@@ -2407,7 +2370,7 @@ function inThePuzzles(files, kind, id, href) {
     const named = chapter ? chapterName(chapter) : chapterId;
     const has = (changes) => (changes?.[kind] ?? []).some((entry) => (entry?.id ?? entry) === id);
     for (const change of ["gives", "takes"])
-      if (has(chart_.start?.[change])) found[change].push(link(puzzleHref(href, chapterId), `The start of ${named}`));
+      if (has(chart_.start?.[change])) found[change].push(link(puzzleHref(href, chapterId), `Start of ${named}`));
     for (const puzzle of stepsOf(chart_))
       for (const change of ["gives", "needs", "takes"])
         if (has(puzzle[change]) || (change === "needs" && kind === "verbs" && puzzle.solved_by?.verb === id)) found[change].push(link(puzzleHref(href, chapterId, puzzle.id), `${puzzle.name} (${named})`));
@@ -2428,8 +2391,8 @@ function usedIn(files, kind, id, href) {
     }
     return ul;
   };
-  return panel("In the puzzles", null, ...pairs([field("Made so by", list(found.gives), "Nothing yet."),
-    field("Needed by", list(found.needs), "Nothing yet."), field("Taken by", list(found.takes), "Nothing.")]));
+  return panel("Puzzles", null, ...pairs([field("Given by", list(found.gives), "None"),
+    field("Needed by", list(found.needs), "None"), field("Taken by", list(found.takes), "None")]));
 }
 
 // The game's conversations (conversations/ID.json), by id, each with its path and content.
@@ -2463,7 +2426,7 @@ function talksOf(files, id, href) {
     li.append(link(href("conversations", conversationId), conversation.name));
     ul.append(li);
   }
-  return panel("Conversations", null, ul.children.length ? ul : element("p", "In no conversation yet.", "none"));
+  return panel("Conversations", null, ul.children.length ? ul : element("p", "None", "none"));
 }
 
 // What is said, line by line: each with who says it, and when it is said only the first time or when something is so.
@@ -2493,9 +2456,9 @@ function conversationScreen(id, files, href) {
   const nodes = new Map((conversation.nodes ?? []).map((node) => [node.id, node]));
   const withWhom = element("p");
   (conversation.characters ?? []).forEach((c, i) => withWhom.append(...(i ? [", "] : []), link(href("characters", c), nameOf(files, "characters", c))));
-  const about = panel(null, null, field("Description", text(conversation.description), "No description yet."),
+  const about = panel(null, null, field("Description", text(conversation.description), "None"),
     ...pairs([field("With", withWhom, ""),
-      field("Held when", conditionTags(files, href, conversation.held), "Whenever its characters are there.")]));
+      field("Held when", conditionTags(files, href, conversation.held), "Always")]));
   const shown = [about];
   for (const node of conversation.nodes ?? []) {
     const choices = element("ul", null, "choices");
@@ -2516,7 +2479,7 @@ function conversationScreen(id, files, href) {
         li.append(when);
       }
       for (const { chapterId, puzzle } of solving.get(choice.id) ?? []) {
-        const solves = element("p", "Solves ", "choice-notes");
+        const solves = element("p", "Solves: ", "choice-notes");
         const chapter = chapters.get(chapterId);
         solves.append(link(puzzleHref(href, chapterId, puzzle.id), puzzle.name), ` (${chapter ? chapterName(chapter) : chapterId})`);
         li.append(solves);
@@ -2526,11 +2489,11 @@ function conversationScreen(id, files, href) {
     const parts = [];
     if (node.lines?.length) parts.push(linesOf(files, node.lines, href));
     if (choices.children.length) parts.push(choices);
-    if (node.exhausted?.length) parts.push(field("When nothing is left to say", linesOf(files, node.exhausted, href), ""));
-    shown.push(panel(node.id === conversation.opening ? `${node.id} · where it opens` : node.id, null,
-      ...(parts.length ? parts : [element("p", "Nothing is said here yet.", "none")])));
+    if (node.exhausted?.length) parts.push(field("Exhausted", linesOf(files, node.exhausted, href), ""));
+    shown.push(panel(node.id === conversation.opening ? `${node.id} · opening` : node.id, null,
+      ...(parts.length ? parts : [element("p", "None", "none")])));
   }
-  if (!nodes.has(conversation.opening)) shown.push(element("p", `It opens at ${conversation.opening}, which isn't one of its nodes.`, "notice"));
+  if (!nodes.has(conversation.opening)) shown.push(element("p", `Opening ${conversation.opening}: no such node`, "notice"));
   return {
     workspace: [screenHead("Conversation", conversation.name), ...shown.map((e) => shows(path, e))],
     crumbs: [[conversation.name]],
@@ -2553,12 +2516,12 @@ const conversations = {
       const li = shows(path, element("li"));
       const solves = [...solvedBySaying(files, conversationId).values()].flat().length;
       li.append(link(href("conversations", conversationId), conversation.name),
-        element("p", `With ${(conversation.characters ?? []).map((c) => nameOf(files, "characters", c)).join(", ")} · `
-          + `${choicesOf(conversation).length} choices · ${solves ? `solves ${solves} ${solves === 1 ? "puzzle" : "puzzles"}` : "solves no puzzle"}`));
+        element("p", `${(conversation.characters ?? []).map((c) => nameOf(files, "characters", c)).join(", ")} · `
+          + `${choicesOf(conversation).length} choices · ${solves} ${solves === 1 ? "puzzle" : "puzzles"}`));
       ul.append(li);
     }
-    const list = ul.children.length ? [ul] : [element("p", "No conversations yet.", "none")];
-    if (id) return { workspace: [element("p", `There is no conversation ${id}.`, "notice"), ...list] };
+    const list = ul.children.length ? [ul] : [element("p", "None", "none")];
+    if (id) return { workspace: [element("p", `No conversation ${id}`, "notice"), ...list] };
     return { workspace: list };
   },
   changes({ path, before, after, href }) {
@@ -2605,15 +2568,15 @@ const items = {
       const [path, { data: it }] = found;
       const beside = element("div", null, "beside");
       const about = element("div");
-      about.append(field("Description", text(it.description), "No description yet."));
-      if (it.countable) about.append(element("p", "Held by number: puzzles give, take and need as many of it as they say."));
+      about.append(field("Description", text(it.description), "None"));
+      if (it.countable) about.append(field("Countable", element("p", "Yes"), ""));
       const lies = [];
       for (const [roomId, { room }] of roomsOf(files)) {
         for (const spot of room.layout?.spots ?? []) {
           if (spot.item !== item) continue;
           const li = element("li");
           li.append(link(roomHref(href, roomId), `${spot.name}, in ${room.name}`),
-            element("p", spot.later ? "Once a chapter's start or a puzzle puts it there" : "From the start"));
+            element("p", spot.later ? "Placed later" : "From the start"));
           lies.push(li);
         }
       }
@@ -2629,7 +2592,7 @@ const items = {
           if (i) forms.append(" → ");
           forms.append(id === item ? element("strong", nameOf(files, "items", id)) : link(href("items", id), nameOf(files, "items", id)));
         });
-        about.append(field("Its forms", forms, ""));
+        about.append(field("Forms", forms, ""));
       }
       beside.append(about, picture(it.picture, "No picture yet", asset, "square"));
       return {
@@ -2643,12 +2606,12 @@ const items = {
       const li = shows(path, element("li", null, "card"));
       const body = element("div", null, "card-text");
       const uses = Object.values(inThePuzzles(files, "items", itemId(path), href)).some((l) => l.length);
-      body.append(element("strong", file.data.name), element("p", uses ? "in the puzzles" : "in no puzzle yet"));
+      body.append(element("strong", file.data.name), element("p", uses ? "Used" : "Unused"));
       li.append(link(href("items", itemId(path)), thumb(file.data.picture, asset), body));
       grid.append(li);
     }
-    const list = all.length ? [grid] : [element("p", "No items yet.", "none")];
-    if (item) return { workspace: [element("p", `There is no item ${item}.`, "notice"), ...list] };
+    const list = all.length ? [grid] : [element("p", "None", "none")];
+    if (item) return { workspace: [element("p", `No item ${item}`, "notice"), ...list] };
     return { workspace: list };
   },
   changes({ path, before, after, href }) {

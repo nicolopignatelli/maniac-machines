@@ -127,7 +127,7 @@ describe("the whole game's map at a moment", () => {
     const door = all(root, ".map-door").find((d) => tipOf(d).rows[0] === "Through the shop door.");
     assert.match(door.className, /closed/);
     assert.match(root.querySelector("svg.map-ways > path").getAttribute("class"), /closed/);
-    assert.deepEqual(tipOf(roomsIn(root).get("Quay")).rows, ["The player can't go here at this moment."]);
+    assert.deepEqual(tipOf(roomsIn(root).get("Quay")).rows, [["Reach", ["Closed"]]]);
   });
 
   test("stripes the rooms only some players reach", () => {
@@ -135,18 +135,18 @@ describe("the whole game's map at a moment", () => {
     assert.deepEqual(states(root), { Attic: "closed", "Back room": "reached", Workbench: "reached", Lighthouse: "some",
       "Bell loft": "reached", Pier: "reached", Quay: "reached" });
     assert.deepEqual(tipOf(roomsIn(root).get("Lighthouse")).rows,
-      ["Only some players can go here at this moment: those who did something optional."]);
+      [["Reach", ["Some players"]]]);
     assert.doesNotMatch(root.querySelector("svg.map-ways > path").getAttribute("class"), /closed/);
   });
 
   test("doesn't know where the player can go in a chapter the map didn't play", () => {
     const root = mapOf("all", "tower:begins");
     assert.ok(Object.values(states(root)).every((s) => s === "unknown"));
-    assert.deepEqual(tipOf(roomsIn(root).get("Bell loft")).rows, ["Not known: a chapter before this one has a problem."]);
+    assert.deepEqual(tipOf(roomsIn(root).get("Bell loft")).rows, [["Reach", ["Unknown"]]]);
   });
 
   test("lists the rooms no chapter reaches", () => {
-    const panel = all(mapOf(), "section.panel").find((p) => p.querySelector("h3")?.textContent === "No chapter reaches these rooms yet");
+    const panel = all(mapOf(), "section.panel").find((p) => p.querySelector("h3")?.textContent === "Unreached");
     assert.deepEqual(all(panel, "a").map((a) => [a.textContent, hrefOf(a)]), [["Attic", href("room", "attic")]]);
   });
 
@@ -157,13 +157,13 @@ describe("the whole game's map at a moment", () => {
     assert.equal(root.querySelector("nav.moments"), null);
     assert.equal(roomsIn(root).size, 7);
     assert.ok(Object.values(states(root)).every((s) => s === ""));
-    assert.ok(!texts(root, "h3").includes("No chapter reaches these rooms yet"));
+    assert.ok(!texts(root, "h3").includes("Unreached"));
   });
 
   test("says when there are no rooms", () => {
     const project = fixture();
     for (const path of Object.keys(project.files)) if (path.startsWith("rooms/")) delete project.files[path];
-    assert.deepEqual(texts(show(project, "rooms").root, ".none"), ["No rooms yet."]);
+    assert.deepEqual(texts(show(project, "rooms").root, ".none"), ["None"]);
   });
 });
 
@@ -186,7 +186,7 @@ describe("a chapter's map", () => {
   });
 
   test("leaves out the rooms no chapter reaches", () => {
-    assert.ok(!texts(mapOf("harbour"), "h3").includes("No chapter reaches these rooms yet"));
+    assert.ok(!texts(mapOf("harbour"), "h3").includes("Unreached"));
   });
 
   test("shows a chapter the map didn't play by the places its puzzles need, not known", () => {
@@ -196,6 +196,6 @@ describe("a chapter's map", () => {
   test("says when the chapter has no rooms", () => {
     const project = fixture();
     project.puzzles.chapters[2].conditions = [];
-    assert.deepEqual(texts(show(project, "rooms", "tower").root, ".none"), ["No rooms in this chapter yet."]);
+    assert.deepEqual(texts(show(project, "rooms", "tower").root, ".none"), ["None"]);
   });
 });

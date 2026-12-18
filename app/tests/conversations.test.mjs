@@ -19,7 +19,7 @@ describe("the conversations", () => {
   test("are listed, each with whom it is with, its choices and the puzzles it solves", () => {
     const { root } = show(solvedBySaying(), "conversations");
     assert.deepEqual(all(root, "li a").map((a) => [a.textContent, hrefOf(a)]), [["Bram at the ferry", href("conversations", "bram")]]);
-    assert.deepEqual(texts(root, "li p"), ["With Bram · 4 choices · solves 1 puzzle"]);
+    assert.deepEqual(texts(root, "li p"), ["Bram · 4 choices · 1 puzzle"]);
   });
 
   test("each has a screen: whom it is with, when it is held, and its nodes, the opening first", () => {
@@ -27,7 +27,7 @@ describe("the conversations", () => {
     assert.deepEqual(crumbs, [["Bram at the ferry"]]);
     assert.equal(hrefOf(all(root, ".field").find((f) => f.querySelector("h4").textContent === "With").querySelector("a")),
       href("characters", "ferryman"));
-    assert.deepEqual(texts(root, ".panel h3"), ["hello · where it opens", "winch"]);
+    assert.deepEqual(texts(root, ".panel h3"), ["hello · opening", "winch"]);
     assert.deepEqual(texts(root, ".panel:nth-of-type(2) > ul.lines li"), ["Bram Ferry's shut.only the first time"]);
   });
 
@@ -46,10 +46,10 @@ describe("the conversations", () => {
     const project = solvedBySaying();
     const choice = all(show(project, "conversations", "bram").root, "ul.choices > li")[1];
     const solves = all(choice, ".choice-notes").find((n) => n.textContent.startsWith("Solves"));
-    assert.equal(solves.textContent, "Solves Talk to Bram (2. Low Tide)");
+    assert.equal(solves.textContent, "Solves: Talk to Bram (2. Low Tide)");
     assert.equal(hrefOf(solves.querySelector("a")), href("puzzles", "harbour", "talk-ferryman"));
     const how = all(show(project, "puzzles", "harbour", "talk-ferryman").root, ".field")
-      .find((f) => f.querySelector("h4").textContent === "How the player solves it").querySelector("p");
+      .find((f) => f.querySelector("h4").textContent === "Solved by").querySelector("p");
     assert.equal(how.textContent, "Say “Take me across.”, in Bram at the ferry");
     assert.equal(hrefOf(how.querySelector("a")), href("conversations", "bram"));
   });

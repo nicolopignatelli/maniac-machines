@@ -28,6 +28,10 @@
    views (the whole game, then each chapter) and, inside a chapter, on its
    moments.
 
+   Words: the interface's own are labels, values, counts and marks, never
+   sentences: a field's choices are a setting, an empty field says None.
+   The only prose on a screen is the project's own text.
+
    Lines: a line edges a region or a container (the frame, the rail, a
    panel, a card); a hairline divides the items of a list, inset
    by their padding. A region's edge is never a hairline, an item's divider
@@ -1098,12 +1102,6 @@ a.tag:hover {
    only carry it, thick where puzzles need it, striped where only some
    players have it, ringed where it is needed so */
 
-.timeline-intro {
-  max-width: 880px;
-  margin: 0 0 12px;
-  line-height: 1.5;
-}
-
 /* A panel wider than the workspace, as the timeline is with many chapters,
    or holding a drawing that can be (a chart, the rooms map, a room's
    layout), grows to hold all of it: the workspace scrolls, and the
@@ -1493,6 +1491,29 @@ a.tag:hover {
   border-top: 2px dashed var(--line-strong);
   border-radius: 0;
   background: none;
+}
+
+/* A setting: a field's fixed choices in a row, the chosen one marked */
+
+.setting {
+  display: flex;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.setting li {
+  padding: 2px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 13px;
+  color: var(--faint);
+}
+
+.setting li.on {
+  border-color: var(--accent);
+  color: var(--bright);
 }
 
 /* A screen's tabs: the parts of a section, under its title */
@@ -2012,11 +2033,6 @@ svg.layout {
 /* The game's verbs (domains.js, gameVerbs): a verb a row, with its sentence
    and what it's for on one line, then a column a chapter, under one heading,
    each a dot as big as the number of puzzles it solves there, and a total. */
-.verbs-given {
-  margin: 0 0 14px;
-  color: var(--soft);
-}
-
 .verbs-table {
   border-collapse: collapse;
   font-size: 13px;

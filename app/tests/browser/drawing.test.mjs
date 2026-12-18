@@ -158,3 +158,20 @@ describe("a section's tabs", () => {
     await page.close();
   });
 });
+
+describe("a setting", () => {
+  test("lays its options in a row, only the chosen one outlined in the accent", async () => {
+    const page = await chrome.open(`${PROJECT}/verb/use`, { ready: ".setting" });
+    const options = await page.boxes(".setting li");
+    assert.equal(options.length, 2);
+    assert.ok(Math.abs(options[0].top - options[1].top) <= 1 && options[1].left > options[0].right, "side by side");
+    const look = await page.evaluate(`(() => {
+      const [on, off] = [document.querySelector(".setting li.on"), document.querySelector(".setting li:not(.on)")];
+      return { on: getComputedStyle(on).borderColor, off: getComputedStyle(off).borderColor,
+        accent: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() };
+    })()`);
+    assert.notEqual(look.on, look.off, "the chosen option stands out");
+    assert.equal(look.on, "rgb(240, 184, 74)", `the chosen option is outlined in the accent (${look.accent})`);
+    await page.close();
+  });
+});

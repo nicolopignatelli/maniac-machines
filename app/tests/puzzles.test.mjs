@@ -67,7 +67,7 @@ describe("a chapter's chart", () => {
 
   test("shows on the start what it gives", () => {
     const start = chartOf(fixture(), "workshop").querySelector(".node.start");
-    assert.deepEqual(texts(start, "small"), ["The chapter starts"]);
+    assert.deepEqual(texts(start, "small"), ["Start"]);
     assert.deepEqual(texts(start, ".tags .tag"), ["Oil can", "Osk's Workshop", "Use", "Open", "Give", "Wren"]);
     assert.equal(start.querySelector(".received"), null);
   });
@@ -112,8 +112,8 @@ describe("what a chapter receives from those before it", () => {
     tower.conditions.push({ kind: "items", id: "compass", at_start: "never", at_end: null, start_gives: false,
       start_takes: false, made_so_by: [], needed_by: ["wind-clock"], taken_by: [] });
     const titles = new Map(received(project, "tower").map(([name, , title]) => [name, title]));
-    assert.equal(titles.get("Oil can"), "From 1. The Stopped Clock, its beginning");
-    assert.equal(titles.get("Compass"), "From an earlier chapter");
+    assert.equal(titles.get("Oil can"), "From 1. The Stopped Clock, start");
+    assert.equal(titles.get("Compass"), "From earlier");
   });
 
   test("comes with a note on what the dashes mean", () => {
@@ -135,8 +135,8 @@ describe("a chapter's screen among the puzzles", () => {
     const project = fixture();
     delete project.files["puzzles/harbour.json"];
     const { root } = show(project, "puzzles", "harbour");
-    assert.ok(texts(root, ".none").includes("No puzzles yet."));
-    assert.ok(texts(root, ".none").includes("No puzzle completes it yet."));
+    assert.ok(texts(root, ".none").includes("None"));
+    assert.ok(texts(root, ".none").includes("None"));
   });
 });
 
@@ -154,21 +154,21 @@ describe("a puzzle's screen", () => {
 
   test("says what it comes after and what comes after it", () => {
     const { root } = show(fixture(), "puzzles", "harbour", "find-rope");
-    assert.deepEqual(texts(fields(root).get("After"), "li"), ["The chapter's start"]);
+    assert.deepEqual(texts(fields(root).get("After"), "li"), ["Start"]);
     assert.deepEqual(all(fields(root).get("Before"), "a").map(hrefOf),
       [href("puzzles", "harbour", "fix-winch"), href("puzzles", "harbour", "ring-bell")]);
-    assert.ok(texts(root, "p").includes("It is solved on every way through the chapter."));
+    assert.equal(fields(root).get("Role").textContent, "RoleRequired");
   });
 
-  test("says when it completes the chapter, or is optional", () => {
+  test("says its role: the chapter's goal, required or optional", () => {
     const goal = show(fixture(), "puzzles", "harbour", "ring-bell").root;
-    assert.ok(texts(goal, "p").includes("It completes the chapter."));
+    assert.equal(fields(goal).get("Role").textContent, "RoleGoal");
     const optional = show(fixture(), "puzzles", "workshop", "polish-bell").root;
-    assert.ok(texts(optional, "p").includes("It is optional: solved on some ways through the chapter, not all."));
+    assert.equal(fields(optional).get("Role").textContent, "RoleOptional");
   });
 
   test("says how the player solves it, as they say it to the game, linking its room", () => {
-    const how = (project, chapter, id) => fields(show(project, "puzzles", chapter, id).root).get("How the player solves it")
+    const how = (project, chapter, id) => fields(show(project, "puzzles", chapter, id).root).get("Solved by")
       .querySelector("p");
     assert.equal(how(fixture(), "workshop", "oil-gears").textContent, "Use Oil can with Clock, in Workbench");
     assert.equal(hrefOf(how(fixture(), "workshop", "oil-gears").querySelector("a")), href("room", "bench"));
@@ -177,13 +177,13 @@ describe("a puzzle's screen", () => {
     const puzzles = project.files["puzzles/harbour.json"].data.puzzles;
     puzzles[1].solved_by = { verb: "give", item: "rope", on: { room: "pier", spot: "bram" } };
     assert.equal(how(project, "harbour", "talk-ferryman").textContent, "Give Rope to bram, in Pier");
-    assert.ok(how(fixture(), "harbour", "find-rope").textContent.startsWith("Not said yet"));
+    assert.equal(how(fixture(), "harbour", "find-rope").textContent, "None");
   });
 
   test("says when the player solves it in the inventory, on an item they carry", () => {
     const project = fixture();
     project.files["puzzles/harbour.json"].data.puzzles[2].solved_by = { verb: "use", item: "rope", on: { item: "spring" } };
-    const how = fields(show(project, "puzzles", "harbour", "fix-winch").root).get("How the player solves it").querySelector("p");
+    const how = fields(show(project, "puzzles", "harbour", "fix-winch").root).get("Solved by").querySelector("p");
     assert.equal(how.textContent, "Use Rope with Mainspring, in the inventory");
     assert.equal(how.querySelector("a"), null);
   });
@@ -197,7 +197,7 @@ describe("a puzzle's screen", () => {
     const gives = all(root, ".field").find((f) => f.querySelector("h4").textContent === "Gives");
     assert.deepEqual(all(gives, "a").map((a) => [a.textContent, hrefOf(a), a.className]), [
       ["Rope ×3", href("items", "rope"), "tag items"], ["Oil can at Oil can, Workbench", href("room", "bench"), "tag lying"]]);
-    assert.ok(texts(root, "p").includes("The player can solve it again and again, as long as what it needs is so."));
+    assert.equal(all(root, ".field").find((f) => f.querySelector("h4").textContent === "Repeatable").textContent, "RepeatableYes");
   });
 
   test("says when the player solves it on a character, and tags a character given at a point", () => {
@@ -207,7 +207,7 @@ describe("a puzzle's screen", () => {
     puzzle.gives.characters = [{ id: "ferryman", room: "pier", point: "end" }];
     const root = show(project, "puzzles", "harbour", "talk-ferryman").root;
     const field = (name) => all(root, ".field").find((f) => f.querySelector("h4").textContent === name);
-    assert.equal(field("How the player solves it").querySelector("p").textContent, "Give Rope to Bram");
+    assert.equal(field("Solved by").querySelector("p").textContent, "Give Rope to Bram");
     assert.ok(texts(field("Gives"), "a").includes("Bram (at end, Pier)"));
   });
 
@@ -241,19 +241,19 @@ describe("an event", () => {
     const chart = show(withEvent(), "puzzles", "harbour").root.querySelector(".chart");
     const node = all(chart, ".node").find((n) => n.querySelector("strong")?.textContent === "The tide comes in");
     assert.ok(node.classList.contains("event"));
-    assert.ok(texts(node, "small").includes("Happens by itself"));
+    assert.ok(texts(node, "small").includes("Event"));
     assert.equal(hrefOf(node), href("puzzles", "harbour", "tide"));
   });
 
-  test("has a screen: that the game makes it happen, when, how often, and what it changes", () => {
+  test("has a screen: its role, when, whether it repeats, and what it changes", () => {
     const { root, crumbs } = show(withEvent(), "puzzles", "harbour", "tide");
     assert.equal(root.querySelector(".screen-head .overline").textContent, "Event");
     assert.deepEqual(crumbs.at(-1), ["The tide comes in"]);
     const fields = new Map(all(root, ".field").map((f) => [f.querySelector("h4").textContent, f.querySelector("p, .tags")?.textContent]));
-    assert.equal(fields.get("When"), "30 seconds of play after what it needs is so");
-    assert.equal(fields.get("How often"), "Again each time what it needs is so again");
+    assert.equal(fields.get("When"), "After 30 s");
+    assert.equal(fields.get("Repeats"), "Yes");
     assert.equal(fields.get("Gives"), "The ferry is ready");
-    assert.ok(texts(root, "p").includes("It happens on some ways through the chapter, not all."));
+    assert.equal(fields.get("Role"), "Optional");
   });
 
   test("is in the feed of its chapter's changes", () => {

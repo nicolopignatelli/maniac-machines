@@ -33,16 +33,14 @@ describe("a room's layout", () => {
     assert.deepEqual(corners(floors[0].querySelector("polygon")), [[0, 238], [WIDTH, 238], [WIDTH, HEIGHT], [0, HEIGHT]]);
     assert.deepEqual(texts(drawingOf(), "g.floor text"), ["60% → 100%", "closed · 50%"]);
     assert.deepEqual(numbers(floors[0].querySelector("text"), "x", "y"), [WIDTH / 2, (238 + HEIGHT) / 2]);
-    assert.deepEqual(tipOf(floors[0]), { title: "Floor", rows: ["Where characters walk.",
-      ["How big characters are", ["60% → 100%"]]] });
-    assert.equal(tipOf(floors[1]).rows[0], "Closed when the game begins: nobody walks here until the game opens it.");
+    assert.deepEqual(tipOf(floors[0]), { title: "Floor", rows: [["Scale", ["60% → 100%"]]] });
+    assert.deepEqual(tipOf(floors[1]).rows[0], ["Closed at start", ["To all"]]);
   });
 
   test("says when a closed floor keeps out only the player", () => {
     const project = fixture();
     project.files["rooms/bench.json"].data.layout.floor[1].only_the_player = true;
-    assert.equal(tipOf(all(drawingOf(project), "g.floor")[1]).rows[0],
-      "Closed to the player's character when the game begins, until the game opens it; others walk here.");
+    assert.deepEqual(tipOf(all(drawingOf(project), "g.floor")[1]).rows[0], ["Closed at start", ["To the player"]]);
   });
 
   test("draws the layers in front of characters", () => {
@@ -76,13 +74,11 @@ describe("a room's layout", () => {
   test("says on hover what each spot is", () => {
     const tips = all(drawingOf(), ".spot").map(tipOf);
     assert.deepEqual(tips, [
-      { title: "Curtain", rows: [["A way out to", ["Back room"]], "The player stands at the dot to use it, facing back."] },
-      { title: "Oil can", rows: [["An item lying here", ["Oil can", "from the start"]],
-        "The player stands at the dot to use it, facing left."] },
-      { title: "Clock", rows: ["Part of the room, to look at or use.", ["How it can look", ["stopped", "ticking"]],
-        ["Puzzles solved here", ["Oil the gears: Use Oil can with Clock", "Open the case: Open Clock"]],
-        "The player stands at the dot to use it."] },
-      { title: "Window", rows: ["Scenery: it changes how it looks, but can't be clicked."] }]);
+      { title: "Curtain", rows: [["Exit to", ["Back room"]], ["Stand", ["Facing back"]]] },
+      { title: "Oil can", rows: [["Item", ["Oil can", "From the start"]], ["Stand", ["Facing left"]]] },
+      { title: "Clock", rows: [["Kind", ["Fixture"]], ["States", ["stopped", "ticking"]],
+        ["Puzzles", ["Oil the gears: Use Oil can with Clock", "Open the case: Open Clock"]], ["Stand", ["Yes"]]] },
+      { title: "Window", rows: [["Kind", ["Scenery"]]] }]);
   });
 
   test("marks its named points", () => {
@@ -98,13 +94,13 @@ describe("a room's layout", () => {
 
   test("lists the puzzles solved in the room, each with how and in which chapter", () => {
     const panel = all(show(fixture(), "room", "bench").root, ".panel")
-      .find((p) => p.querySelector("h3")?.textContent === "Puzzles solved here");
+      .find((p) => p.querySelector("h3")?.textContent === "Puzzles");
     assert.deepEqual(all(panel, "li a").map((a) => [a.textContent, hrefOf(a)]),
       [["Oil the gears", href("puzzles", "workshop", "oil-gears")], ["Open the case", href("puzzles", "workshop", "open-case")]]);
     assert.deepEqual(texts(panel, "li p"), ["Use Oil can with Clock · 1. The Stopped Clock", "Open Clock · 1. The Stopped Clock"]);
     const none = all(show(fixture(), "room", "quay").root, ".panel")
-      .find((p) => p.querySelector("h3")?.textContent === "Puzzles solved here");
-    assert.deepEqual(texts(none, ".none"), ["No puzzle says it is solved here yet."]);
+      .find((p) => p.querySelector("h3")?.textContent === "Puzzles");
+    assert.deepEqual(texts(none, ".none"), ["None"]);
   });
 
   test("lists the characters placed in the room, and at which point, on its screen and its point", () => {
@@ -112,18 +108,17 @@ describe("a room's layout", () => {
     project.files["puzzles/workshop.json"].data.start.gives.characters = [{ id: "osk", room: "bench", point: "door" }];
     project.files["puzzles/harbour.json"].data.puzzles[1].gives.characters = [{ id: "osk", room: "bench", point: "door" }];
     const { root } = show(project, "room", "bench");
-    const panel = all(root, ".panel").find((p) => p.querySelector("h3")?.textContent === "Characters here");
-    assert.deepEqual(texts(panel, "li p"), ["At door · as 1. The Stopped Clock begins",
-      "At door · once Talk to Bram is solved (2. Low Tide)"]);
+    const panel = all(root, ".panel").find((p) => p.querySelector("h3")?.textContent === "Characters");
+    assert.deepEqual(texts(panel, "li p"), ["door · Start of 1. The Stopped Clock", "door · Talk to Bram (2. Low Tide)"]);
     assert.equal(hrefOf(panel.querySelector("li a")), href("characters", "osk"));
-    assert.deepEqual(tipOf(root.querySelector("g.point")).rows[1], ["Characters placed here", ["Old Osk"]]);
-    const none = all(show(fixture(), "room", "bench").root, ".panel").find((p) => p.querySelector("h3")?.textContent === "Characters here");
-    assert.deepEqual(texts(none, ".none"), ["No chapter's start or puzzle places a character here yet."]);
+    assert.deepEqual(tipOf(root.querySelector("g.point")).rows[1], ["Placed here", ["Old Osk"]]);
+    const none = all(show(fixture(), "room", "bench").root, ".panel").find((p) => p.querySelector("h3")?.textContent === "Characters");
+    assert.deepEqual(texts(none, ".none"), ["None"]);
   });
 
-  test("says when a room has no layout yet", () => {
+  test("says when a room has no layout", () => {
     const { root } = show(fixture(), "room", "quay");
     assert.equal(root.querySelector("svg.layout"), null);
-    assert.ok(texts(root, ".none").some((t) => t.startsWith("No layout yet")));
+    assert.ok(texts(root, ".none").includes("None"));
   });
 });

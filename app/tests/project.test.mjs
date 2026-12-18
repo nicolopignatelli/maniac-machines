@@ -116,11 +116,11 @@ describe("a project's page", () => {
   test("says when there is no such project, or it is gone", () => {
     const stream = open();
     stream.emit("project.removed", {});
-    assert.deepEqual(texts(view, ".workspace .notice"), ["This project's folder is gone from the Studio's home."]);
+    assert.deepEqual(texts(view, ".workspace .notice"), ["Project folder missing"]);
     page.leave();
     page = showProject(view, "nowhere", undefined, []);
     streams.at(-1).refuse();
-    assert.deepEqual(texts(view, ".workspace .notice"), ["There is no such project."]);
+    assert.deepEqual(texts(view, ".workspace .notice"), ["No such project"]);
     assert.deepEqual(crumbs(), [["Studio", "#/"], ["nowhere", null]]);
   });
 });
