@@ -58,9 +58,8 @@ FACTS = Part("fact", "facts/*.json")                   # one file per fact
 PUZZLES = Part("puzzles", "puzzles/*.json")            # one file per chapter: its puzzles
 VERBS = Part("verbs", "verbs.json")                 # what the player can do: the game's verbs
 CONVERSATIONS = Part("conversation", "conversations/*.json")   # one file per conversation
-PLAY = Part("play", "play.json")                    # its rules of play
 VISUALS = Part("visuals", "visuals.json")           # how it looks: its visual direction
-PARTS = (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VERBS, CONVERSATIONS, PLAY, VISUALS)
+PARTS = (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VERBS, CONVERSATIONS, VISUALS)
 ASSETS = "assets"
 
 

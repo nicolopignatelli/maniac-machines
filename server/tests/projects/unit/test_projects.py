@@ -19,7 +19,6 @@ from maniac.projects.model import (
     ITEMS,
     PARTS,
     PLACES,
-    PLAY,
     PUZZLES,
     ROOMS,
     STORY,
@@ -159,7 +158,7 @@ class FilesTest(unittest.TestCase):
 
     def test_every_part_has_its_schema(self):
         self.assertEqual(PARTS, (CORE, STORY, CHAPTERS, CHARACTERS, PLACES, ROOMS, ITEMS, FACTS, PUZZLES, VERBS,
-                                 CONVERSATIONS, PLAY, VISUALS))
+                                 CONVERSATIONS, VISUALS))
         for part in PARTS:
             self.assertTrue((schemas.SCHEMAS / f"{part.name}.schema.json").is_file(), part)
 
@@ -237,7 +236,7 @@ class FilesTest(unittest.TestCase):
         (folder / "puzzles" / "the-dark.json").write_text(json.dumps(chart))
         self.assertIsInstance(problem(), Document)
 
-    def test_the_rules_of_play_are_asked_for_once_the_game_needs_them(self):
+    def test_an_event_that_happens_after_a_while_says_whether_its_delay_runs_during_scenes(self):
         folder = self.project("p")
         (folder / "characters").mkdir()
         for id in ("ann", "bo"):
@@ -245,19 +244,32 @@ class FilesTest(unittest.TestCase):
         (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "one"}]))
         (folder / "puzzles").mkdir()
         chart = {"start": {"gives": {"playable": ["ann", "bo"]}}, "goal": "a", "puzzles": [{"id": "a", "name": "A"}],
-                 "events": [{"id": "dusk", "name": "Dusk", "delay": 60}]}
+                 "events": [{"id": "dawn", "name": "Dawn"}, {"id": "dusk", "name": "Dusk", "delay": 60}]}
         (folder / "puzzles" / "one.json").write_text(json.dumps(chart))
         files = self.files.details("p").files
-        self.assertEqual(files["characters/bo.json"].document.problem,
-                         "characters/bo.json: the game has several protagonists: say in its rules of play whether each "
-                         "holds their own things or they hold them in common (play.json, inventory)")
         self.assertEqual(files["puzzles/one.json"].document.problem,
-                         "puzzles/one.json: event 'dusk' happens after a while: say in the game's rules of play "
-                         "whether its time runs during conversations and cutscenes (play.json, clock)")
-        (folder / PLAY.pattern).write_text(json.dumps({"inventory": "each", "clock": "stops"}))
-        files = self.files.details("p").files
-        self.assertIsInstance(files["characters/bo.json"].document, Document)
-        self.assertIsInstance(files["puzzles/one.json"].document, Document)
+                         "puzzles/one.json: event 'dusk' happens after a while: say whether its delay runs during "
+                         "conversations and cutscenes (clock)")
+        self.assertIsInstance(files["characters/bo.json"].document, Document, "several protagonists ask for nothing")
+        chart["events"][1]["clock"] = "stops"
+        (folder / "puzzles" / "one.json").write_text(json.dumps(chart))
+        self.assertIsInstance(self.files.details("p").files["puzzles/one.json"].document, Document)
+
+    def test_an_item_held_in_common_is_given_to_nobody_in_particular(self):
+        folder = self.project("p")
+        (folder / "characters").mkdir()
+        for id in ("ann", "bo"):
+            (folder / "characters" / f"{id}.json").write_text(json.dumps({"name": id, "role": "protagonist"}))
+        (folder / "items").mkdir()
+        (folder / "items" / "map.json").write_text(json.dumps({"name": "Map"}))
+        (folder / CHAPTERS.pattern).write_text(json.dumps([{"id": "one"}]))
+        (folder / "puzzles").mkdir()
+        chart = {"start": {"gives": {"playable": ["ann", "bo"], "items": ["map"]}}, "goal": "a",
+                 "puzzles": [{"id": "a", "name": "A", "needs": {"items": ["map"]}}]}
+        (folder / "puzzles" / "one.json").write_text(json.dumps(chart))
+        self.assertIn("but not to whom", self.files.details("p").files["puzzles/one.json"].document.problem)
+        (folder / "items" / "map.json").write_text(json.dumps({"name": "Map", "shared": True}))
+        self.assertIsInstance(self.files.details("p").files["puzzles/one.json"].document, Document)
 
     def test_a_puzzle_is_solved_at_a_spot_of_a_rooms_layout(self):
         folder = self.project("p")

@@ -99,11 +99,11 @@ chapter (the `puzzles` skill says how to read it). Look at it as a whole:
   the player's trust. Decide with the director, and keep to it.
 * **Several protagonists.** Where several protagonists carry items, giving
   items from one to another is part of the play, and each line of the
-  story has its share of items, with some passing between them. Whether
-  each holds their own, handing it over where they meet, or all of them
-  hold everything in common, is one of the game's rules of play (the
-  `play` skill); a single item can still be held in common where each holds
-  their own. Put it to the director.
+  story has its share of items, with some passing between them. Each holds
+  their own, handing it over where they meet, unless an item is held in
+  common: all of them hold it at once, wherever each is, so that who
+  carries it is never part of the play. Which items are held in common is
+  the director's to decide, item by item; put it to them.
 
 ## Items that change
 

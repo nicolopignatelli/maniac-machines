@@ -35,7 +35,7 @@
       "type": "boolean"
     },
     "shared": {
-      "description": "Whether the protagonists hold it in common, all of them at once wherever they are, rather than one of them: in a game where each holds their own things (play.json).",
+      "description": "Whether the protagonists hold it in common, all of them at once wherever they are, rather than one of them.",
       "type": "boolean"
     },
     "picture": {

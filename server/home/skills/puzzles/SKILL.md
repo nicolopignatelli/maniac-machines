@@ -210,8 +210,8 @@ meant, so that getting through brings no satisfaction:
   one for granted.
 * **Each their own.** Each protagonist carries their own things and stands
   in their own place; those the player can play hand things to each other
-  where they can meet, unless the game's rules of play have them hold
-  everything in common (the `play` skill), and a verb can be one
+  where they can meet, unless an item is held in common (the `items`
+  skill), and a verb can be one
   protagonist's alone (the `verbs` skill). A puzzle can need one of them
   standing somewhere, or following another, while another acts.
 
@@ -283,7 +283,7 @@ whom the player can play, the verbs, what the protagonists hold.
   number: puzzles give, take and need as many as they say. Each item is
   held by someone: what a puzzle gives goes to whoever solves it, unless
   it says to whom, and what it uses up is theirs; what the protagonists
-  hold in common is all of theirs (the `items` and `play` skills).
+  hold in common is all of theirs (the `items` skill).
 * **Places** are open or not: what a puzzle happens in, it needs; what it
   opens, it gives; what it closes, it takes.
 * **Characters** are there to meet or not, and where they stand: a start,
@@ -361,9 +361,11 @@ somewhere else. An event says what it needs, and once that is so the game
 makes it happen, at once or after a while, once or each time it is so
 again, changing what is so as a puzzle does; what it gives goes to whom
 it says, where more than one protagonist could get it. The player can act
-before it happens or not: both are part of the play. Whether the game's
-time runs during its conversations and cutscenes is one of its rules of
-play (the `play` skill).
+before it happens or not: both are part of the play. An event that
+happens after a while also says whether its delay runs during the game's
+conversations and cutscenes, so that it can happen while the player talks
+or watches, or stops until the player can act again: the director's to
+decide, event by event.
 
 * **Timing that leaves room to think.** A timed stretch follows the drama,
   not a clock that ignores the player; a time limit with nothing to reason
@@ -388,12 +390,13 @@ play (the `play` skill).
   begins in, a puzzle whose room, or whose character's, can't be reached
   while what it needs is so, a character a puzzle is solved on who stands
   nowhere, a chapter that begins with nobody the player can play, two
-  conversations held with one character at once, and something given
-  without saying to whom where several could get it. Fix the design, not
-  the check: give what is missing, keep what is taken until nothing still
-  needs it, renew what wears off, or give the rooms a way through. Where
-  the check asks for one of the game's rules of play, it is the director's
-  to decide.
+  conversations held with one character at once, something given without
+  saying to whom where several could get it, and an event that happens
+  after a while without saying whether its delay runs during conversations
+  and cutscenes. Fix the design, not the check: give what is missing, keep
+  what is taken until nothing still needs it, renew what wears off, or
+  give the rooms a way through. Where the check asks for a decision, such
+  as an event's delay, it is the director's.
 * **Read the map** (`./maniac puzzles --help` says what it holds) before
   changing a chapter's puzzles and after. It says, for every puzzle and
   event, whether it is solved, or happens, on every way through its
@@ -417,8 +420,7 @@ play (the `play` skill).
   schemas). Puzzles and events name what they need, give and take by its
   id, a puzzle how it is solved by the ids of the verb, the room and spot,
   the item or the character, or the conversation and its choice, and who
-  does it, or gets something, by the protagonist's id. The game's rules of
-  play are a file of their own (the `play` skill).
+  does it, or gets something, by the protagonist's id.
 * After changing them, check the project (see the Studio's guide).
 * The director sees, in the Studio's app and as they change, each
   chapter's chart and the whole game's (its events among its puzzles),

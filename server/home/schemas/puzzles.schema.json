@@ -27,7 +27,7 @@
           "additionalProperties": false,
           "properties": {
             "items": {
-              "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (play.json, item.schema.json): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
+              "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (item.schema.json, shared): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
               "type": "array",
               "items": {
                 "oneOf": [
@@ -323,7 +323,7 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (play.json, item.schema.json): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (item.schema.json, shared): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
                 "type": "array",
                 "items": {
                   "oneOf": [
@@ -495,7 +495,7 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (play.json, item.schema.json): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (item.schema.json, shared): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
                 "type": "array",
                 "items": {
                   "oneOf": [
@@ -929,7 +929,7 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (play.json, item.schema.json): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (item.schema.json, shared): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
                 "type": "array",
                 "items": {
                   "oneOf": [
@@ -1101,7 +1101,7 @@
             "additionalProperties": false,
             "properties": {
               "items": {
-                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (play.json, item.schema.json): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
+                "description": "Items, by their ids (items/ID.json): held by the protagonists; of a countable item, as many as it says (at least as many, for what a puzzle needs), one otherwise. Each protagonist holds their own, but for what they hold in common (item.schema.json, shared): what a puzzle needs, the protagonist who solves it holds, and what it gives goes to them, unless it says to whom (to); what a chapter's start or an event gives goes to whom it says, or to the only protagonist; what is taken is taken from whoever holds it.",
                 "type": "array",
                 "items": {
                   "oneOf": [
@@ -1367,6 +1367,13 @@
             "description": "How long after what it needs is so it happens, in seconds of play; without it, at once. The player can act in the meantime, before it or not.",
             "type": "number",
             "minimum": 0
+          },
+          "clock": {
+            "description": "With a delay: whether its delay runs during conversations and cutscenes (runs), so that it can happen while the player talks or watches, or stops until the player can act again (stops). The check asks for it once the event has a delay.",
+            "enum": [
+              "runs",
+              "stops"
+            ]
           },
           "repeat": {
             "description": "Whether it happens again each time what it needs is so again: a cycle, a schedule, a window that comes back.",

@@ -1,31 +1,53 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// How the game is played (domains.js): its rules of play, whom the player can
-// play as the story goes, characters following someone, and who holds what
-// only where there is more than one to hold it.
+// How the game is played (domains.js): the decisions on what they qualify (an
+// event's clock, an item held in common), whom the player can play as the
+// story goes, characters following someone, and who holds what only where
+// there is more than one to hold it.
 
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { DOMAINS } from "../src/domains.js";
 import { all, changes, condition, fixture, hrefOf, hrefs, show, texts } from "./support/fixture.mjs";
 
 const href = hrefs("tide-clock");
 const labels = (project, ...at) => texts(show(project, "state", ...at).root, ".timeline-label a");
 
-describe("the rules of play", () => {
-  test("show each rule as a setting, its options in a row and the chosen one marked, or not set", () => {
+describe("decisions on what they qualify", () => {
+  const fieldIn = (root, label) => all(root, ".field").find((f) => f.querySelector("h4").textContent === label);
+  const withEvent = (event) => {
     const project = fixture();
-    const field = (label) => all(show(project, "play").root, ".field").find((f) => f.querySelector("h4").textContent === label);
-    assert.equal(show(project, "play").crumbs, undefined, "the domain's own name is its only crumb");
-    assert.equal(field("Inventory").querySelector("p.none").textContent, "Not set");
-    project.files["play.json"] = { part: "play", data: { inventory: "shared", clock: "stops" } };
-    assert.deepEqual(texts(field("Inventory"), ".setting li"), ["Each", "Shared"]);
-    assert.deepEqual(texts(field("Inventory"), ".setting li.on"), ["Shared"]);
-    assert.deepEqual(texts(field("Clock"), ".setting li"), ["Runs", "Stops"]);
-    assert.deepEqual(texts(field("Clock"), ".setting li.on"), ["Stops"]);
+    project.files["puzzles/harbour.json"].data.events = [{ id: "tide", name: "The tide comes in", ...event }];
+    project.puzzles.chapters[1].puzzles.push({ id: "tide", after: [], start: false, goal: false, event: true, solved: "always" });
+    return project;
+  };
+
+  test("an event that happens after a while shows its clock as a setting", () => {
+    const tide = (event) => show(withEvent(event), "puzzles", "harbour", "tide").root;
+    assert.equal(fieldIn(tide({}), "Clock"), undefined);
+    assert.equal(fieldIn(tide({ delay: 30 }), "Clock").querySelector("p.none").textContent, "Not set");
+    const clock = fieldIn(tide({ delay: 30, clock: "stops" }), "Clock");
+    assert.deepEqual(texts(clock, ".setting li"), ["Runs", "Stops"]);
+    assert.deepEqual(texts(clock, ".setting li.on"), ["Stops"]);
+  });
+
+  test("an item held in common says so", () => {
+    const project = fixture();
+    assert.equal(fieldIn(show(project, "items", "rope").root, "Shared"), undefined);
+    project.files["items/rope.json"].data.shared = true;
+    assert.equal(fieldIn(show(project, "items", "rope").root, "Shared").textContent, "SharedYes");
   });
 
   test("are in the feed as they change", () => {
-    assert.deepEqual(changes(fixture(), "play", "play.json", { inventory: "each" }, { inventory: "shared", clock: "runs" }),
-      [{ subject: "Rules", section: "Rules", detail: "added clock · changed inventory", href: href("play") }]);
+    const before = withEvent({ delay: 30 }).files["puzzles/harbour.json"].data;
+    const after = structuredClone(before);
+    after.events[0].clock = "runs";
+    assert.deepEqual(changes(fixture(), "puzzles", "puzzles/harbour.json", before, after).map((c) => c.detail), ["added clock"]);
+    assert.deepEqual(changes(fixture(), "items", "items/rope.json", { name: "Rope" }, { name: "Rope", shared: true })
+      .map((c) => c.detail), ["added shared"]);
+  });
+
+  test("leave no rules of play in the rail", () => {
+    assert.ok(!DOMAINS.some((d) => d.id === "play"));
   });
 });
 

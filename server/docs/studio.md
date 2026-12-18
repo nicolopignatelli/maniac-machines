@@ -52,12 +52,11 @@ in time and an order of play that strands the player are problems while
 they are cheap to fix. The same play gives the map the app shows and
 `maniac puzzles` prints, so the director and the agent see one map.
 
-How a game is played is the director's to decide, never the Studio's: a
-rule of play the model would otherwise take for granted (whom the player
-can play, and when; whether the protagonists hold their things each or in
-common; whether time runs during conversations) is something the project
-says, as part of what is so or in its rules of play (`play.json`), and the
-check asks for it once the game needs it. The model has no special cases
+How a game is played is the director's to decide, never the Studio's:
+what the model would otherwise take for granted (whom the player can play,
+and when; which items the protagonists hold in common; whether an event's
+delay runs during conversations) is something the project says, on what it
+qualifies, and the check asks for it once the game needs it. The model has no special cases
 for how many protagonists a game has: every action has someone doing it
 and everything held someone holding it, so a second protagonist needs
 nothing new.

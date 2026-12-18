@@ -26,7 +26,6 @@ from .model import (
     ITEMS,
     PARTS,
     PLACES,
-    PLAY,
     PUZZLES,
     ROOMS,
     VERBS,
@@ -199,15 +198,6 @@ class ProjectFiles:
         # The characters the player can play, each holding their own items and having their own verbs.
         protagonists = tuple(sorted(character_id(path) for path, d in found[CHARACTERS].items()
                                     if isinstance(d, Document) and d.data.get("role") == "protagonist"))
-        # The rules of play the game needs, asked for once it needs them: with several protagonists, whether each
-        # holds their own things (inventory).
-        rules_file = found[PLAY].get(PLAY.pattern)
-        rules = rules_file.data if isinstance(rules_file, Document) else {}
-        if len(protagonists) > 1 and "inventory" not in rules and not isinstance(rules_file, BrokenDocument):
-            path = f"characters/{protagonists[-1]}.json"
-            found[CHARACTERS][path] = BrokenDocument(
-                f"{path}: the game has several protagonists: say in its rules of play whether each holds their own "
-                f"things or they hold them in common (play.json, inventory)", found[CHARACTERS][path].data)
         # The game's verbs by id: none if there is no verbs file, unknown if it is broken.
         for path, document in found[VERBS].items():
             if isinstance(document, Document):
@@ -228,8 +218,7 @@ class ProjectFiles:
         spots = {id: None if room is None else {s["id"]: s for s in room.get("layout", {}).get("spots", [])}
                  for id, room in rooms.items()}
         countable = frozenset(id for id, item in contents.items() if (item or {}).get("countable"))
-        shared_items = frozenset(id for id, item in contents.items()
-                                 if rules.get("inventory") == "shared" or (item or {}).get("shared"))
+        shared_items = frozenset(id for id, item in contents.items() if (item or {}).get("shared"))
         points = {id: None if room is None else frozenset(p["id"] for p in room.get("layout", {}).get("points", []))
                   for id, room in rooms.items()}
         problems, mapped = puzzles.analyse(charts, chapter_ids, things, kinds, geography, spots, verbs, countable,
@@ -237,15 +226,15 @@ class ProjectFiles:
         for chapter, problem in problems.items():
             path = f"puzzles/{chapter}.json"
             found[PUZZLES][path] = BrokenDocument(problem, charts[chapter])
-        # The rules of play the game needs, asked for once it needs them: with an event that happens after a while,
-        # whether the game's time runs during conversations and cutscenes (clock).
+        # An event that happens after a while says whether its delay runs during conversations and cutscenes:
+        # the director's decision, asked for once the event has a delay.
         for path, document in found[PUZZLES].items():
-            delayed = next((e for e in (document.data or {}).get("events", []) if e.get("delay")), None)
-            if isinstance(document, Document) and delayed and "clock" not in rules \
-                    and not isinstance(rules_file, BrokenDocument):
+            delayed = next((e for e in (document.data or {}).get("events", []) if e.get("delay") and "clock" not in e),
+                           None)
+            if isinstance(document, Document) and delayed:
                 found[PUZZLES][path] = BrokenDocument(
-                    f"{path}: event {delayed['id']!r} happens after a while: say in the game's rules of play whether "
-                    f"its time runs during conversations and cutscenes (play.json, clock)", document.data)
+                    f"{path}: event {delayed['id']!r} happens after a while: say whether its delay runs during "
+                    f"conversations and cutscenes (clock)", document.data)
         assets = self.assets(folder)
         present = set(assets)
         for part in PARTS:

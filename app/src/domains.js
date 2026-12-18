@@ -1660,9 +1660,10 @@ function eventScreen(chapterId, chart_, event, mapped, where, files, href) {
   const happens = mapped?.puzzles.find((p) => p.id === event.id)?.solved;
   const when = event.delay ? `After ${event.delay} s` : "Immediately";
   const role = happens === "always" ? "Required" : happens === "some" ? "Optional" : null;
+  const clock = event.delay ? [field("Clock", setting(["runs", "stops"], event.clock, { runs: "Runs", stops: "Stops" }), "")] : [];
   const about = panel(null, null, ...pairs([field("Role", role ? element("p", role) : null, "Unknown"),
     field("When", element("p", when), "")]), where,
-    field("Repeats", element("p", event.repeat ? "Yes" : "No"), ""),
+    ...pairs([field("Repeats", element("p", event.repeat ? "Yes" : "No"), ""), ...clock]),
     field("Description", text(event.description), "None"));
   const changes = panel("Changes", null,
     field("Needs", conditionTags(files, href, event.needs), "None"),
@@ -2075,7 +2076,7 @@ const puzzles = {
         const detail = changed(old.get(id), puzzle, { name: "name", needs: "needs", gives: "gives", takes: "takes",
           obstacle: "obstacle", solution: "solution", clues: "clues", motivation: "motivation", outcome: "outcome",
           solved_by: "how it is solved", repeatable: "whether it can be solved again", description: "description",
-          delay: "when it happens", repeat: "how often it happens" });
+          delay: "when it happens", clock: "clock", repeat: "how often it happens" });
         if (detail) entries.push({ ...where, subject: puzzle.name, detail, href: at });
       }
     }
@@ -2305,30 +2306,6 @@ const room = {
     const [id] = at;
     if (roomsOf(files).has(id)) return roomScreen(id, files, href, asset);
     return { workspace: [element("p", `No room ${id}`, "notice")] };
-  },
-};
-
-// The game's rules of play (play.json): how it is played, all through it.
-// Each rule is the director's; a rule not said yet is one the check asks
-// for once the game needs it.
-const RULES = [
-  ["inventory", "Inventory", { each: "Each", shared: "Shared" }],
-  ["clock", "Clock", { runs: "Runs", stops: "Stops" }],
-];
-
-const play = {
-  id: "play",
-  name: "Rules",
-  group: "gameplay",
-  parts: ["play"],
-  show({ files }) {
-    const rules = data(files, "play.json");
-    const fields = RULES.map(([key, label, names]) => field(label, setting(Object.keys(names), rules[key], names), ""));
-    return { workspace: [screenHead(null, "Rules"), shows("play.json", panel(null, null, ...fields))] };
-  },
-  changes({ before, after, href }) {
-    const detail = changed(before, after, Object.fromEntries(RULES.map(([key, label]) => [key, label.toLowerCase()])));
-    return detail ? [{ subject: "Rules", section: "Rules", detail, href: href("play") }] : [];
   },
 };
 
@@ -2570,6 +2547,7 @@ const items = {
       const about = element("div");
       about.append(field("Description", text(it.description), "None"));
       if (it.countable) about.append(field("Countable", element("p", "Yes"), ""));
+      if (it.shared) about.append(field("Shared", element("p", "Yes"), ""));
       const lies = [];
       for (const [roomId, { room }] of roomsOf(files)) {
         for (const spot of room.layout?.spots ?? []) {
@@ -2621,7 +2599,7 @@ const items = {
     if (!before) return [{ ...entry, detail: "added", href: href("items", id) }];
     if (!after) return [{ ...entry, detail: "removed", href: href("items") }];
     const detail = changed(before, after, { name: "name", description: "description", form_of: "what it is a form of",
-      countable: "whether it is held by number", picture: "picture" });
+      countable: "countable", shared: "shared", picture: "picture" });
     return detail ? [{ ...entry, detail, href: href("items", id) }] : [];
   },
 };
@@ -2630,5 +2608,5 @@ const items = {
 // the game tells, how it looks and sounds, and how it is played.
 export const GROUPS = { story: "Story", art: "Art direction", gameplay: "Gameplay" };
 
-export const DOMAINS = [overview, story, characters, conversations, places, items, visuals, puzzles, rooms, state, verbs, play,
+export const DOMAINS = [overview, story, characters, conversations, places, items, visuals, puzzles, rooms, state, verbs,
   room, fact, verb];

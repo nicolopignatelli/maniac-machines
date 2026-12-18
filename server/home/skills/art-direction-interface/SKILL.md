@@ -138,8 +138,8 @@ How the protagonists' items are shown.
 * **How many at once,** and how the player reaches the rest when there
   are more.
 * **Whose items:** where several protagonists are played, say how the
-  player sees whose items they are looking at (the `play` skill has
-  whether they hold them apart or together).
+  player sees whose items they are looking at, and which they all hold in
+  common (the `items` skill).
 * **What the player sees when an item is added or taken.**
 
 ### Sentence
