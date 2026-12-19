@@ -55,6 +55,7 @@ class PrintTest(unittest.TestCase):
         self.assertTrue(reference.describe("make_charset_from_sheet").startswith("make_charset_from_sheet("))
         self.assertIn("room Ui {", reference.describe("maniac.sch"))
         self.assertIn(".layout(self, has_items", reference.describe("VerbGrid"))
+        self.assertIn("Windows-1252", reference.describe("text"))
 
     def test_an_unknown_name_suggests_the_closest(self):
         with self.assertRaisesRegex(reference.NotInReference, "did you mean VerbGrid"):

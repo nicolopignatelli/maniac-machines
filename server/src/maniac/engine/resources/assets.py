@@ -9,7 +9,8 @@ SCUMM v6 conventions worth knowing:
 - A room has one 256-colour palette, taken from its background BMP. Object
   images, the cursor and text all use indices into that palette.
 - Room images and object images must have widths and heights that are
-  multiples of 8.
+  multiples of 8; so must the pictures a verb or the cursor shows, which
+  are object images too.
 - A costume BMP has its own small palette (16 or 32 entries). Pixel value i
   is drawn with room palette entry `first + i`, where `first` comes from
   `palette([first-last])` in the .scost file. Pixel 0 is transparent.

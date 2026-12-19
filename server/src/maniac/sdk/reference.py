@@ -29,6 +29,7 @@ MODULES = {
     "lines": "maniac.engine.build.lines",
     "assets": "maniac.engine.resources.assets",
     "charset": "maniac.engine.resources.charset",
+    "text": "maniac.engine.resources.text",
     "sound": "maniac.engine.resources.sound",
     "music": "maniac.engine.resources.music",
     "lipsync": "maniac.engine.resources.lipsync",

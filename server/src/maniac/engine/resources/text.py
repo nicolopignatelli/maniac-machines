@@ -66,6 +66,6 @@ def encode(text: str) -> bytes:
 
 
 def decode(data: bytes) -> str:
-    """Bytes in the code page as text; a byte it gives no character (a
-    control code) stays as the character of the same number."""
+    """`data`, bytes in the code page, as text; a byte it gives no character
+    (a control code) stays as the character of the same number."""
     return "".join(_DECODE.get(b) or chr(b) for b in data)
