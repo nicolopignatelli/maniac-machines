@@ -23,6 +23,7 @@
 #include "scumm/agent_bridge/agent_bridge.h"
 #include "scumm/agent_bridge/bridge_json.h"
 #include "scumm/agent_bridge/bridge_util.h"
+#include "scumm/charset.h"
 #include "scumm/gfx.h"
 #include "scumm/object.h"
 #include "scumm/scumm.h"
@@ -119,6 +120,8 @@ void AgentBridge::writeObjects(JsonWriter &w) const {
 }
 
 void AgentBridge::writeVerbs(JsonWriter &w) const {
+	// The verb under the pointer, as the engine finds it for a click.
+	const int pointed = _vm->findVerbAtPos(_vm->_mouse.x, _vm->_mouse.y);
 	w.beginArray();
 	for (int slot = 1; slot < _vm->_numVerbs; slot++) {
 		const VerbSlot &v = _vm->_verbs[slot];
@@ -127,12 +130,22 @@ void AgentBridge::writeVerbs(JsonWriter &w) const {
 		// The text as drawn: the engine expands %v{} %n{} %s{} %i{} codes
 		// (sentence lines, dialogue choices) when it draws the verb.
 		Common::String name;
+		bool clipped = false;
 		if (v.type == kTextVerbType) {
 			const byte *p = _vm->getResourceAddress(rtVerb, slot);
 			if (p) {
 				byte buf[512];
 				_vm->convertMessageToString(p, buf, sizeof(buf));
 				name = scummTextToPlain(buf);
+				// The engine cuts a verb's text at the screen's right edge (it
+				// doesn't wrap): cut when the text, whole, is wider than what
+				// reaches that edge.
+				if (v.curRect.right >= _vm->_screenWidth && _vm->_charset) {
+					const int was = _vm->_charset->getCurID();
+					_vm->_charset->setCurID(v.charset_nr);
+					clipped = _vm->_charset->getStringWidth(0, buf) > v.curRect.width();
+					_vm->_charset->setCurID(was);
+				}
 			}
 		}
 		// Verbs put away with saveVerbs keep their mode but are not drawn.
@@ -146,7 +159,11 @@ void AgentBridge::writeVerbs(JsonWriter &w) const {
 		// item, usually): the engine keeps its number in imgindex.
 		w.field("image", v.type == kImageVerbType)
 			.field("object", v.type == kImageVerbType ? (int)v.imgindex : 0)
-			.field("highlighted", _vm->_verbMouseOver == slot)
+			.field("pointed", pointed == slot).field("clipped", clipped)
+			// Drawn in its hicolor: a text verb with one, under the pointer.
+			// (The engine keeps a picture verb as _verbMouseOver after the
+			// pointer leaves it, as it never draws one highlighted.)
+			.field("highlighted", _vm->_verbMouseOver == slot && v.type == kTextVerbType && v.hicolor != 0)
 			.field("color", (int)v.color).field("hicolor", (int)v.hicolor).field("dimcolor", (int)v.dimcolor)
 			.field("bkcolor", (int)v.bkcolor).field("charset", (int)v.charset_nr).field("center", v.center)
 			.endObject();

@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from ..benches import records as bench_records
 from . import layout, puzzles, schemas
 from .model import (
     ASSETS,
@@ -244,7 +245,40 @@ class ProjectFiles:
                     if problem is not None:
                         found[part][path] = BrokenDocument(problem, document.data)
         return Details(self.read(folder), {path: Entry(part.name, document) for part in PARTS
-                                           for path, document in found[part].items()}, assets, mapped)
+                                           for path, document in found[part].items()}, assets, mapped,
+                       self.benches(folder))
+
+    def benches(self, folder: Path) -> dict[str, dict]:
+        """The benches of the project in `folder`, by name: each one's aspect,
+        subject, last record (None before its first run) and whether the
+        record is outdated (its files, or the SDK, changed since)."""
+        out = {}
+        for bench in bench_records.benches(folder):
+            record = bench_records.read_record(bench)
+            out[bench.name] = {"aspect": bench.aspect, "subject": bench.subject, "record": record,
+                               "outdated": record is not None and bench_records.outdated(bench, record)}
+        return out
+
+    def bench_folders(self, folder: Path) -> list[Path]:
+        """The folders whose changes change the project's benches: benches/ and
+        build/benches/ and every folder in them, those there are."""
+        roots = [folder / bench_records.BENCHES, folder / bench_records.BUILD]
+        return [p for root in roots if root.is_dir() for p in [root, *sorted(d for d in root.rglob("*") if d.is_dir())]]
+
+    def capture(self, id: str, path: str) -> Path | None:
+        """The file at `path` (a bench's name, then a file its record names) in
+        the project `id`'s captures, or None if it isn't one."""
+        folder = self.folder(id)
+        if folder is None:
+            return None
+        for bench in bench_records.benches(folder):
+            record = bench_records.read_record(bench)
+            if record is None or not path.startswith(bench.name + "/"):
+                continue
+            name = path[len(bench.name) + 1:]
+            if name in {c.get("image") for c in record.get("captures", [])}:
+                return bench.out / name
+        return None
 
     def stray_assets(self, id: str) -> list[str]:
         """What is wrong with the files in the project `id`'s assets/ that

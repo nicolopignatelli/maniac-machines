@@ -26,6 +26,10 @@ test compares the two on the same input.
   covers the feature whole, including how it behaves across rooms and saves,
   and nothing else, so changing one feature leaves the others' playtests
   alone.
+* **A bench fixture per capture type**: `benches/fixtures/NAME/` is a bench
+  (see `maniac bench --help`) whose folder name is its aspect; the suite runs
+  it in a project of its own (`tests/bench.py`) and its `check.py` checks
+  the record it leaves, given the project's folder.
 * **Whole games** only for what single features can't show: Knock Knock,
   the docs' worked example, and Greenhouse, a puzzle whose features depend
   on each other across rooms and saves. A new feature doesn't go into them.

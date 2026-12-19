@@ -1,0 +1,68 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Fri, 18 Dec 2026 12:03:14 +0100
+Subject: [PATCH] SCUMM: Give a centred verb the rectangle it is drawn in
+
+A centred verb (verbCenter) is drawn left of its x by half its width, but
+its rectangle kept x as its left edge and the text's right end as its
+right: it covered the text's right half only, and the agent bridge
+reported half the verb. For games built with ScummC, the rectangle starts
+where the text does, and the verb is centred on its x as kept in
+origLeft; findVerbAtPos clicks a centred verb against that rectangle, as
+any other; saves keep origLeft, as v7 games' do, so a centred verb is
+centred on the same x after loading.
+
+diff --git a/engines/scumm/saveload.cpp b/engines/scumm/saveload.cpp
+index d1d7a7646b6212826466dcc7b5c4e156cb71fc16..55e2636ba8ca2a8d002ed075a1f0b4aefb81113e 100644
+--- a/engines/scumm/saveload.cpp
++++ b/engines/scumm/saveload.cpp
+@@ -1790,7 +1790,9 @@ void ScummEngine::saveLoadWithSerializer(Common::Serializer &s) {
+ 	//
+ 	// Save/load misc stuff
+ 	//
+-	s.syncArray(_verbs, _numVerbs, (_game.version < 7 && _language != Common::HE_ISR) ? syncWithSerializerDef : syncWithSerializerV7orISR);
++	// Games built with ScummC save a verb's x (origLeft) as v7 games do: a
++	// centred verb's rectangle starts left of it (drawVerb).
++	s.syncArray(_verbs, _numVerbs, (_game.version < 7 && _language != Common::HE_ISR && _game.id != GID_SCUMMC6) ? syncWithSerializerDef : syncWithSerializerV7orISR);
+ 	s.syncArray(vm.nest, 16, syncWithSerializer, VER(0), VER(119));
+ 	s.syncArray(vm.nest, kMaxScriptNestingHE, syncWithSerializer, VER(120));
+ 	s.syncArray(_sentence, 6, syncWithSerializer);
+diff --git a/engines/scumm/verbs.cpp b/engines/scumm/verbs.cpp
+index 1637dd33c0e797480a5f158e4110567849c10e3d..3412efac0c29b9723ac100276dec4431fe957893 100644
+--- a/engines/scumm/verbs.cpp
++++ b/engines/scumm/verbs.cpp
+@@ -1017,7 +1017,9 @@ int ScummEngine::findVerbAtPos(int x, int y) const {
+ 	do {
+ 		if (vs->curmode != 1 || !vs->verbid || vs->saveid || y < vs->curRect.top || y >= vs->curRect.bottom)
+ 			continue;
+-		if (vs->center) {
++		// In games built with ScummC, a centred verb's rectangle is where it is
++		// drawn (drawVerb).
++		if (vs->center && _game.id != GID_SCUMMC6) {
+ 			if (x < -(vs->curRect.right - 2 * vs->curRect.left) || x >= vs->curRect.right)
+ 				continue;
+ 		} else {
+@@ -1141,8 +1143,11 @@ void ScummEngine::drawVerb(int verb, int mode, Common::TextToSpeechManager::Acti
+ 		restoreVerbBG(verb);
+ 
+ 		const bool isRtl = _language == Common::HE_ISR && !vs->center;
++		// In games built with ScummC, a centred verb's rectangle is where it is
++		// drawn (below): it is centred on its x, which origLeft keeps.
++		const bool centredOnX = vs->center && _game.id == GID_SCUMMC6;
+ 		_string[4].charset = vs->charset_nr;
+-		_string[4].xpos = isRtl ? vs->origLeft : vs->curRect.left + pixelXOffset;
++		_string[4].xpos = isRtl ? vs->origLeft : (centredOnX ? vs->origLeft : vs->curRect.left) + pixelXOffset;
+ 		_string[4].ypos = vs->curRect.top + pixelYOffset;
+ 		_string[4].right = _screenWidth - 1 + pixelXOffset;
+ 		_string[4].center = vs->center;
+@@ -1183,6 +1188,10 @@ void ScummEngine::drawVerb(int verb, int mode, Common::TextToSpeechManager::Acti
+ 
+ 		if (isRtl)
+ 			vs->curRect.left = _charset->_str.left;
++		// A centred verb is drawn left of x by half its width: its rectangle,
++		// which getVerbAt clicks against, starts where the text does.
++		if (centredOnX)
++			vs->curRect.left = _charset->_str.left + pixelXOffset;
+ 		vs->curRect.right = pixelXOffset + ((_game.version <= 2) ? MIN<int>(vs->curRect.left + (getResourceSize(rtVerb, verb) - 1) * 8, _screenWidth) : _charset->_str.right);
+ 		vs->curRect.bottom = _charset->_str.bottom + pixelYOffset;
+ 		vs->oldRect = _charset->_str;

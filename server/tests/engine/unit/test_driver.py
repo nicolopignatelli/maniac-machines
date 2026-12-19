@@ -148,3 +148,20 @@ class InventoryTest(unittest.TestCase):
     def test_an_item_not_carried_still_fails(self):
         with self.assertRaisesRegex(BridgeError, "nor shown by a verb"):
             self.d.run("click_object 70")
+
+
+class StringsTest(unittest.TestCase):
+    def test_the_engines_bytes_are_read_as_what_they_are(self):
+        from maniac.engine.runtime.bridge import _read_strings
+        # As json.loads gives them: each byte one character (\u00XX).
+        name, path = "Nicolò 5€".encode("cp1252").decode("latin-1"), "/a/più.png".encode().decode("latin-1")
+        got = _read_strings({"verbs": [{"name": name}], "path": path, "n": 3})
+        self.assertEqual(got, {"verbs": [{"name": "Nicolò 5€"}], "path": "/a/più.png", "n": 3})
+
+
+class QuoteTest(unittest.TestCase):
+    def test_an_argument_with_spaces_is_one_word_for_the_bridge(self):
+        from maniac.engine.runtime.bridge import quote
+        self.assertEqual(quote("/Users/me/Maniac Machines/a.png"), '"/Users/me/Maniac Machines/a.png"')
+        with self.assertRaises(ValueError):
+            quote('say "hi"')

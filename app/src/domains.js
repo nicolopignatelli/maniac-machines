@@ -3,14 +3,18 @@
 // parts (server/home/schemas/) in the workspace, and each thing in them
 // (a chapter, a character) on a screen of its own.
 //
-// A domain is {id, name, group?, hidden?, under?, parts, count?(files), sections?,
+// A domain is {id, name, group?, hidden?, under?, parts, bench?, count?(files), sections?,
 // show(context), changes?(change)}: the group the rail lists it in (GROUPS);
+// `bench` the aspect of the benches it shows (maniac.benches), if any;
 // hidden if the rail doesn't list it (a screen reached by its links), and
 // then under the domain it is part of, which the rail and the trail show. Its sections, if it has them, are what the rail
 // lists under it, [{id, name, count?(files), sections?}], nested as deep as it needs: the
 // address of one is its id after its parents', and a part the address
 // lacks picks the first of its level. The context is
-// {project, files, puzzles, at, href(domain, ...parts), asset(path), assetFiles(path)},
+// {project, files, puzzles, benches, at, href(domain, ...parts), asset(path), assetFiles(path),
+// capture(bench, file)}, `benches` being the project's benches by name
+// ({aspect, subject, record, outdated}), `capture` the address of a file a bench's record
+// names,
 // `puzzles` being the puzzles' map as the server plays them (maniac.projects.puzzles), `at`
 // being where in the domain the address points (its parts after the
 // domain's: a section, a thing...), and show returns {workspace: [elements],
@@ -2604,9 +2608,96 @@ const items = {
   },
 };
 
+// When a bench last ran, in the viewer's time: "14:05".
+function takenAt(record) {
+  const t = new Date(record.taken);
+  const two = (n) => String(n).padStart(2, "0");
+  return Number.isNaN(t.getTime()) ? record.taken : `${two(t.getHours())}:${two(t.getMinutes())}`;
+}
+
+// A capture's name in an address: "Pointing at the lamp" -> pointing-at-the-lamp
+// (as the bench names its file, maniac.benches.captures).
+function slug(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "unnamed";
+}
+
+// What a bench shows above its captures: when it last ran, whether that is
+// outdated, and its problem.
+function benchHead(bench) {
+  const meta = element("p", null, "bench-meta");
+  meta.append(bench.record ? `Built ${takenAt(bench.record)}` : "Never run");
+  if (bench.outdated) meta.append(" · ", element("span", "Outdated", "outdated"));
+  const out = [meta];
+  if (bench.record?.problem) {
+    const list = element("ul", null, "problems");
+    list.append(element("li", bench.record.problem));
+    out.push(list);
+  }
+  return out;
+}
+
+// A captured state of the interface: the engine's frame, and each slot it
+// showed outlined over it, with what the engine says of it on hover.
+function stateFrame(name, state, capture) {
+  const { w, h } = state.screen;
+  const frame = element("div", null, "frame");
+  const img = element("img");
+  img.src = capture(name, state.image);
+  img.alt = state.name;
+  img.width = w;
+  img.height = h;
+  frame.append(img);
+  for (const s of state.slots) {
+    const [x, y, sw, sh] = s.rect;
+    const box = element("span", null, `slot${s.pointed ? " pointed" : ""}`);
+    Object.assign(box.style, { left: `${(x / w) * 100}%`, top: `${(y / h) * 100}%`,
+      width: `${(Math.max(sw, 1) / w) * 100}%`, height: `${(Math.max(sh, 1) / h) * 100}%` });
+    const mode = s.pointed ? "Pointed" : s.mode === "dimmed" ? "Dimmed" : "Visible";
+    box.dataset.tip = JSON.stringify({ title: s.image ? (s.symbol ?? "Picture") : (s.name.trim() || s.symbol),
+      rows: [["Slot", [`${s.symbol ?? s.id}`]], ["Position", [`${x}, ${y}`]], ["Size", [`${sw} × ${sh}`]],
+        ["State", [mode]], ["Colours", [`${s.color} · ${s.hicolor} · ${s.dimcolor}`]]] });
+    frame.append(box);
+  }
+  return frame;
+}
+
+// A panel holding a frame, sized to what the window leaves (app.css).
+function framePanel(frame) {
+  const p = panel(null, null, frame);
+  p.classList.add("frame-panel");
+  return p;
+}
+
+// The interface as the engine draws it (benches/interface): its captured
+// states in tabs, each at its own address, by its name's slug:
+// #/projects/ID/interface[/STATE].
+const interfaceBench = {
+  id: "interface",
+  name: "Interface",
+  group: "graphics",
+  parts: [],
+  bench: "interface",
+  show({ benches, at, href, capture }) {
+    const name = "interface";
+    const bench = benches?.[name];
+    const head = screenHead(null, "Interface");
+    if (!bench) return { workspace: [head, element("p", "None", "none")] };
+    const states = (bench.record?.captures ?? []).filter((c) => c.type === "state");
+    const out = [head, ...benchHead(bench)];
+    if (!states.length) return { workspace: out };
+    const [picked] = at;
+    const state = picked === undefined ? states[0] : states.find((c) => slug(c.name) === picked);
+    if (!state) return { workspace: [...out, element("p", `No state ${picked}`, "notice")] };
+    out.push(tabs("States", states.map((c) => [c.name, href("interface", slug(c.name)), c.name]), state.name),
+      framePanel(stateFrame(name, state, capture)));
+    return { workspace: out, crumbs: [[state.name]] };
+  },
+};
+
 // The groups the rail lists the domains in, in order, by their ids: what
 // the game tells, how it looks and sounds, and how it is played.
-export const GROUPS = { story: "Story", art: "Art direction", gameplay: "Gameplay" };
+export const GROUPS = { story: "Story", art: "Art direction", gameplay: "Gameplay", graphics: "Graphics" };
 
 export const DOMAINS = [overview, story, characters, conversations, places, items, visuals, puzzles, rooms, state, verbs,
+  interfaceBench,
   room, fact, verb];

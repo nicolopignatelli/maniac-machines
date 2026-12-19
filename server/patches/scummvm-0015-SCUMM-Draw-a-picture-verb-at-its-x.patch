@@ -1,0 +1,58 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Nicol=C3=B2=20Pignatelli?= <pignatelli.nicolo@gmail.com>
+Date: Sat, 19 Dec 2026 19:07:30 +0100
+Subject: [PATCH] SCUMM: Draw a picture verb at its x
+
+A picture verb (setVerbObject) was drawn from the start of the 8-pixel
+strip its x falls in, but its rectangle started at x: getVerbAt clicked
+against a rectangle that wasn't the picture's, the agent bridge reported
+it, and restoreVerbBG cleared it, leaving the picture's first columns on
+screen. For games built with ScummC, the picture is drawn at x: the strips
+are drawn over the background under the picture at x, then moved right by
+x's offset in its strip, and the start of that strip is put back.
+
+diff --git a/engines/scumm/verbs.cpp b/engines/scumm/verbs.cpp
+index 3412efac0c29b9723ac100276dec4431fe957893..154ab18aa88620e8d85975d0c5ccf549b7cbd5d7 100644
+--- a/engines/scumm/verbs.cpp
++++ b/engines/scumm/verbs.cpp
+@@ -1287,11 +1287,40 @@ void ScummEngine::drawVerbBitmap(int verb, int x, int y) {
+ 		_gdi->_distaff = (vst->verbid != 54);
+ 	}
+ 
++	// Games built with ScummC have a picture verb drawn at its x, where its
++	// rectangle (which getVerbAt clicks against, and restoreVerbBG clears)
++	// starts, not at the start of the strip x falls in: the strips are drawn
++	// where they fall, over the background that is under the picture at x,
++	// then moved right by x's offset in its strip, and what they covered of
++	// that strip's start is put back.
++	const int shift = (_game.id == GID_SCUMMC6 && vs->format.bytesPerPixel == 1) ? x % 8 : 0;
++	const int left = xstrip * 8, rows = MIN<int>(imgh * 8, vs->h - ydiff);
++	const int span = MIN<int>(imgw * 8 + shift, vs->w - left);   // the columns the picture covers at x
++	byte *under = nullptr;
++	if (shift && rows > 0 && span > shift) {
++		under = new byte[span * rows];
++		for (int r = 0; r < rows; r++) {
++			byte *row = (byte *)vs->getBasePtr(left, ydiff + r);
++			memcpy(under + r * span, row, span);
++			memcpy(row, under + r * span + shift, span - shift);
++		}
++	}
++
+ 	for (i = 0; i < imgw; i++) {
+ 		tmp = xstrip + i;
+ 		_gdi->drawBitmap(imptr, vs, tmp, ydiff, imgw * 8, imgh * 8, i, 1, Gdi::dbAllowMaskOr | Gdi::dbObjectMode);
+ 	}
+ 
++	if (under) {
++		for (int r = 0; r < rows; r++) {
++			byte *row = (byte *)vs->getBasePtr(left, ydiff + r);
++			memmove(row + shift, row, span - shift);
++			memcpy(row, under + r * span, shift);
++		}
++		delete[] under;
++		markRectAsDirty(vs->number, left - vs->xstart, left - vs->xstart + span, ydiff, ydiff + rows);
++	}
++
+ 	if (_game.id == GID_LOOM && _game.platform == Common::kPlatformPCEngine) {
+ 		_gdi->_distaff = false;
+ 	}

@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The interface every game the engine builds runs on (maniac.scc): what it
 // and a game share. A game's own header, game.sch, includes this first,
-// then defines the constants the interface reads (each with its default in
-// maniac/engine/build/interface.py) and declares the game's own verbs,
-// actors, variables and rooms (see docs/engine.md, The interface).
+// then the header of its presentation (default.sch, the engine's own, or the
+// game's), then defines the constants the interface reads (each with its
+// default in maniac/engine/build/interface.py) and declares the game's own
+// verbs, actors, variables and rooms (see docs/engine.md, The interface).
+//
+// The interface is in two parts. The machinery (room Lib, maniac.scc) turns
+// clicks into sentences and runs them, keeps track of what is under the
+// pointer, of the player's items and of the lines a dialogue offers; it is
+// the same in every game. The presentation (room Ui) shows all of that: the
+// verbs, the sentence, the items, the lines; the machinery calls it at the
+// moments listed below. The engine has one, default.scc; a game can bring its
+// own room Ui instead.
 
 // Actors are numbered 1..LIB_ACTORS; objects come after them.
 #define LIB_ACTORS 16
@@ -14,23 +23,16 @@
 #define MODE_DIALOGUE 1
 #define MODE_OVER     2
 
-// The verbs the interface owns. The game declares its action verbs as
+// The verbs the machinery owns. The game declares its action verbs as
 // 2..LAST_ACTION (WalkTo, number 1, is always an action verb), and the
 // hidden verbs whose names are prepositions ("with", "to") from PREP_VERBS.
+// The presentation's own verbs (a sentence line, item slots, dialogue lines
+// and arrows) are numbered between them, from UI_VERBS.
 verb WalkTo @ 1;
-verb SentenceLine @ 40, InvUp @ 41, InvDown @ 42;
-// Scrolling the dialogue lines; ChoiceAway is never shown: an offered line
-// outside the lines shown is named on it.
-verb ChoiceUp @ 43, ChoiceDown @ 44, ChoiceAway @ 45;
-verb InvSlot0 @ 48, InvSlot1 @ 49, InvSlot2 @ 50, InvSlot3 @ 51,
-     InvSlot4 @ 52, InvSlot5 @ 53, InvSlot6 @ 54, InvSlot7 @ 55,
-     InvSlot8 @ 56, InvSlot9 @ 57, InvSlot10 @ 58, InvSlot11 @ 59,
-     InvSlot12 @ 60, InvSlot13 @ 61, InvSlot14 @ 62, InvSlot15 @ 63;
-verb Choice0 @ 64, Choice1 @ 65, Choice2 @ 66, Choice3 @ 67,
-     Choice4 @ 68, Choice5 @ 69, Choice6 @ 70, Choice7 @ 71;
-#define MAX_INV_SLOTS 16
-#define MAX_CHOICES   8
+#define UI_VERBS      40
 #define PREP_VERBS    72
+// The most lines a dialogue node may offer at once, shown or not.
+#define MAX_OFFERED   32
 
 // The sentence being built: its verb, its object (or the one under the
 // pointer while none is picked), the second object of a two-object
@@ -38,14 +40,13 @@ verb Choice0 @ 64, Choice1 @ 65, Choice2 @ 66, Choice3 @ 67,
 // preposition between them (0 while there is no second object to pick).
 int sntcVerb, sntcObjA, sntcObjB, sntcPrep;
 int hoverObj;       // what is under the pointer: object, actor or item
-int rightShown;     // the verb shown highlighted: what a right click on hoverObj does (0: none)
-int invOffset;      // the first inventory item shown, counting from 0
+int proposedVerb;   // the verb a right click on hoverObj would use (0: none, or none shown)
+int pointedVerb;    // the verb under the pointer, as a click finds it (0: none)
 int libMode;        // MODE_*
-int libResult;      // what a hook (HOOK_NEEDS_TARGET, ...) answers
+int libResult;      // what a hook (HOOK_NEEDS_TARGET, ...) or the presentation answers
 int numChoices;     // the dialogue lines offered so far, shown or not
-int choiceOffset;   // the first offered line shown, counting from 0 (scrolling)
-int chosenLine;     // the id of the line picked, 0 while waiting
-int* choiceIds;     // the id of each dialogue line offered
+int chosenLine;     // the id of the line picked, 0 while waiting, -1 to offer the lines again
+int* choiceIds;     // the id of each dialogue line offered, in the order offered
 bit theEnd;         // the game is over
 int fadeR, fadeG, fadeB;  // the screen's brightness by channel, 255 full (Lib::fade)
 // The player is on their way out of the room shown. Leaving for a room that
@@ -60,7 +61,6 @@ room Lib {
     script hook(int which, int scr);
     script start();
     script showInterface(int show);
-    script defaultInterface();
     script showSentence();
     script resetSentence();
     script refreshInventory(int obj);
@@ -76,6 +76,10 @@ room Lib {
     script cameraAt(int x);
     script besideActor(int act, int target);
     script fade(int r, int g, int b, int frames);
+    // For the presentation: the player picked the `index`th line offered
+    // (counting from 0), or the lines are to be offered again (scrolled).
+    script choose(int index);
+    script reoffer();
     // The engine's hooks, and helpers: not for games to call.
     script inputHandler(int area, int cmd, int btn);
     script sentenceHandler(int vrb, int objA, int objB);
@@ -84,21 +88,51 @@ room Lib {
     script watchPointer();
     script clickObject(int obj);
     script rightClick(int obj);
-    script showRightVerb(int obj);
+    script propose(int obj);
     script prepOf(int vrb);
     script rightVerb(int obj);
     script applyFade();
     script enterRoom();
 }
 
+// The presentation: what the machinery calls, and when. Each script shows
+// what changed; those that answer leave their answer in libResult.
+room Ui {
+    // At start, before the game's HOOK_SETUP_INTERFACE: make its own verbs.
+    script setup();
+    // The play interface (verbs, sentence, items) comes (1) or goes (0): a
+    // dialogue begins or ends, the game is over.
+    script show(int on);
+    // The sentence changed (sntcVerb, sntcObjA, sntcPrep, sntcObjB), or what
+    // is under the pointer did.
+    script sentence();
+    // The verb a right click would use changed: proposedVerb, 0 for none.
+    script proposed(int vrb);
+    // The verb under the pointer changed: pointedVerb, 0 for none.
+    script pointed(int vrb);
+    // The player's items changed (`obj` the item, when the engine says).
+    script inventory(int obj);
+    // libResult = the item at the screen point x, y, if the presentation
+    // shows one there; 0 otherwise.
+    script at(int x, int y);
+    // A click on a verb that isn't an action verb (`btn` 1 left, 2 right):
+    // libResult = the item it stands for, 0 when it is none (the
+    // presentation does what its own controls do: scroll, pick a line).
+    script click(int vrb, int btn);
+    // The `index`th line offered (counting from 0) is about to be named:
+    // make current the verb that shows it (one never shown, if it doesn't).
+    script offer(int index);
+    // The lines offered are to be shown (1), or put away (0).
+    script choices(int on);
+    // A cutscene starts (1) or ends (0).
+    script scene(int on);
+}
+
 // The hooks: scripts of the game's own that the interface calls, each
 // given with Lib::hook(HOOK_..., Room::script) before Lib::start(). A hook
 // the game doesn't give does its default.
-// (): create the game's verbs, and place the interface's own (the sentence
-// line, the inventory slots, the dialogue lines) where the game wants them.
-// It runs after the interface has made its own, Walk to with no button and
-// the lines below the room view (Lib::defaultInterface). Default: nothing
-// more.
+// (): create the game's verbs, and place the presentation's where the game
+// wants them. It runs after Ui::setup. Default: nothing more.
 #define HOOK_SETUP_INTERFACE 0
 // (vrb): libResult = the hidden preposition verb of vrb. Default 0: no verb
 // takes a second object.

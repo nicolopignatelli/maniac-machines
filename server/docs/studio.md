@@ -79,6 +79,30 @@ checks only what leaves a room broken; how a room is composed is taught in
 the `rooms` skill, and `maniac layout` draws a layout for agents, who can't
 place what they can't see.
 
+## Benches
+
+The design says what the game is; benches implement it, one aspect at a
+time. A bench is a project's game focused on one aspect (its interface, a
+character, a room), a folder under `benches/` that the engine builds and
+runs like any game, with a script that drives it and captures what the
+aspect looks like. Three decisions shape it:
+
+* **The game sources the benches.** A bench holds the aspect's real
+  implementation, not a sketch of it: when the game is put together it uses
+  what each bench implements, so what the director approves in the app is
+  what the compiled game runs.
+* **The engine is the judge.** Captures come from the engine running the
+  bench in a stepped session, frame by frame, so a run gives the same
+  captures every time and they always match the code. Nothing in the Studio
+  describes an implementation in data of its own: what a bench shows is what
+  the engine drew and reported.
+* **Each aspect is captured and shown its own way.** An aspect has capture
+  types of its own (an interface's states, with every verb slot the engine
+  reports) and a screen of its own in the app; a new aspect brings both.
+
+How: `maniac.benches` (`maniac bench --help`); what a bench's code may use:
+`maniac.sdk` (`maniac sdk`).
+
 ## The server
 
 `src/maniac/studio/app.py` puts it together: the app's files, each domain's

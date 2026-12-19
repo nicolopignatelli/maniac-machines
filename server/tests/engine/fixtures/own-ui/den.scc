@@ -1,0 +1,57 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A game with its own presentation (ui.scc): the machinery is the engine's,
+// what the player sees of it is the game's.
+
+#include <scummVars6.s>
+#include "game.sch"
+
+room Den {
+    image = "den.bmp";
+    boxd = "den.box";
+    trans = 0;
+    chset font @ 1 = "text.char";
+    cost heroCostume = "hero.cost";
+
+    object lamp {
+        x = 140; y = 20; w = 40; h = 40;
+        hs_x = 20; hs_y = 90;
+        dir = NORTH;
+        name = "the lamp";
+        verb(int vrb, int objA, int objB) {
+        case LookAt:
+            egoSay("Warm.");
+            waitForMessage();
+            return;
+        }
+    }
+
+    script setupInterface() {
+        setCurrentVerb(LookAt);
+        initVerb();
+        setVerbName("Look at");
+        setVerbXY(8, 184);
+        setVerbColor(7);
+        setVerbHiColor(15);
+    }
+
+    script rightVerb(int obj) {
+        if(obj == lamp) libResult = LookAt;
+    }
+
+    script main(int bootParam) {
+        VAR_TIMER_NEXT = 2;     // 30 frames a second
+        setScreen(0, 144);
+        initCharset(font);
+        setCurrentActor(hero);
+        initActor();
+        setActorCostume(heroCostume);
+        setActorName("you");
+        setActorTalkColor(15);
+        VAR_EGO = hero;
+        Lib::hook(HOOK_SETUP_INTERFACE, setupInterface);
+        Lib::hook(HOOK_RIGHT_VERB, rightVerb);
+        Lib::start();
+        putActorAt(hero, 100, 124, Den);
+        startRoom(Den);
+    }
+}

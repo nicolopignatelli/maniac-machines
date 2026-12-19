@@ -72,7 +72,7 @@ struct BridgeArgs {
 };
 
 /** The protocol version, sent in `hello` and `help`; clients check it. */
-enum { kBridgeProtocol = 10 };
+enum { kBridgeProtocol = 11 };
 
 class AgentBridge : public EngineObserver {
 public:
@@ -232,7 +232,7 @@ private:
 	bool stopRecording(JsonWriter &w, Common::String &err);
 
 	// bridge_png.cpp
-	bool screenshot(const Common::String &path, Common::String &err);
+	bool screenshot(const Common::String &path, Common::String &err, bool withCursor = false);
 
 	ScummEngine *_vm;
 	int _listenFd;

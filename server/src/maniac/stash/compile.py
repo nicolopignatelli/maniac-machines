@@ -21,28 +21,15 @@ and settings.
 
 from __future__ import annotations
 
-import os
 import re
-import sys
 from pathlib import Path
 
 from ..engine.build import pipeline
-from ..engine.build.pipeline import BuildError, BuildResult, charset_command, prepare
-from ..toolchain import SRC
+from ..engine.build.pipeline import BuildError, BuildResult, charset_command, prepare, run_assets
 from . import solve
 from . import story as story_model
 from .story import StoryError
 from .storyc import compile_story, story_line
-
-
-def run_assets(game_dir: Path, out_dir: Path) -> bool:
-    """Run the game's assets.py, if it has one, writing into out_dir."""
-    assets = game_dir / "assets.py"
-    if not assets.is_file():
-        return False
-    env = dict(os.environ, PYTHONPATH=str(SRC))
-    pipeline._run("assets.py", [sys.executable, "-s", str(assets), str(out_dir)], game_dir, env)
-    return True
 
 
 def compile_game(game_dir: Path, out_dir: Path) -> BuildResult:

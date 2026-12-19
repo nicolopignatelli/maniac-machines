@@ -107,9 +107,11 @@ class Wave:
         return self._new(out)
 
     def fade_in(self, seconds: float) -> Wave:
+        """The wave rising from silence over its first `seconds`."""
         return self.envelope(attack=seconds)
 
     def fade_out(self, seconds: float) -> Wave:
+        """The wave falling to silence over its last `seconds`."""
         return self.envelope(release=seconds)
 
     def lowpass(self, cutoff: float) -> Wave:
@@ -171,6 +173,7 @@ def _rate(rate: int) -> int:
 
 
 def silence(seconds: float, rate: int = RATE) -> Wave:
+    """`seconds` of silence, at `rate` samples a second."""
     return Wave((0.0,) * round(seconds * _rate(rate)), rate)
 
 
@@ -189,15 +192,18 @@ def _oscillate(phases, shape: str, volume: float) -> tuple[float, ...]:
 
 def tone(freq: float, seconds: float, shape: str = "sine", volume: float = 1.0,
          rate: int = RATE) -> Wave:
-    """A steady note of `freq` Hz."""
+    """A steady note of `freq` Hz lasting `seconds`, its waveform's `shape`
+    (one of SHAPES: sine, square, triangle, saw) at `volume` (0-1), at `rate` samples a second."""
     n = round(seconds * _rate(rate))
     return Wave(_oscillate((freq * i / rate for i in range(n)), shape, volume), rate)
 
 
 def sweep(start: float, end: float, seconds: float, shape: str = "sine", volume: float = 1.0,
           curve: str = "exp", rate: int = RATE) -> Wave:
-    """A note gliding from `start` to `end` Hz: evenly in pitch (curve
-    "exp", how a siren or a falling whistle sounds) or in Hz ("linear")."""
+    """A note gliding from `start` to `end` Hz over `seconds`: evenly in
+    pitch (`curve` "exp", how a siren or a falling whistle sounds) or in Hz
+    ("linear"); its waveform's `shape` (one of SHAPES: sine, square, triangle, saw) at `volume` (0-1), at
+    `rate` samples a second."""
     if curve not in ("exp", "linear"):
         raise SoundError(f"curve {curve!r}: exp or linear")
     if curve == "exp" and (start <= 0 or end <= 0):
@@ -214,8 +220,9 @@ def sweep(start: float, end: float, seconds: float, shape: str = "sine", volume:
 
 def noise(seconds: float, volume: float = 1.0, seed: int = 0, color: str = "white",
           rate: int = RATE) -> Wave:
-    """Random samples: "white" (hiss, crashes; shape it with lowpass) or
-    "brown" (deeper: rumble, wind). The same seed gives the same noise."""
+    """`seconds` of random samples at `volume` (0-1), at `rate` samples a
+    second; its `color` "white" (hiss, crashes; shape it with lowpass) or
+    "brown" (deeper: rumble, wind). The same `seed` gives the same noise."""
     rng = random.Random(seed)
     n = round(seconds * _rate(rate))
     if color == "white":
@@ -230,7 +237,7 @@ def noise(seconds: float, volume: float = 1.0, seed: int = 0, color: str = "whit
 
 
 def mix(*parts) -> Wave:
-    """Layer waves, each a Wave starting at 0 or (start_seconds, wave):
+    """Layer `parts`, each a Wave starting at 0 or (start_seconds, wave):
     mix(thud, (0.05, rattle)). The result is as long as the longest part."""
     placed = []
     for p in parts:
@@ -251,7 +258,8 @@ def mix(*parts) -> Wave:
 # -- files ---------------------------------------------------------------------------
 
 def read_wav(path: str | Path) -> Wave:
-    """A WAV file (PCM, 8 to 32 bits, any number of channels, mixed to mono)."""
+    """The WAV file at `path` (PCM, 8 to 32 bits, any number of channels,
+    mixed to mono)."""
     try:
         with wavfile.open(str(path), "rb") as f:
             channels, width, rate = f.getnchannels(), f.getsampwidth(), f.getframerate()
@@ -269,7 +277,7 @@ def read_wav(path: str | Path) -> Wave:
 
 
 def save_wav(w: Wave, path: str | Path) -> Path:
-    """Write `w` as a 16-bit mono WAV file, such as a recording of a line
+    """Write `w` to `path` as a 16-bit mono WAV file, such as a recording of a line
     (see maniac.stash.voice). Refuses a wave that would clip."""
     if w.peak > 1.0:
         raise SoundError(f"the wave would clip (peak {w.peak:.2f}): normalize() or gain() it below 1")
@@ -298,7 +306,8 @@ def _voc_rate(rate_byte: int) -> int:
 
 
 def voc_bytes(w: Wave, rate: int | None = None) -> bytes:
-    """`w` as a VOC file the engine plays: one block of 8-bit unsigned PCM."""
+    """`w` as a VOC file the engine plays: one block of 8-bit unsigned PCM, at
+    `rate` (by default its own if SCUMM plays it, else 22050 Hz)."""
     rate = rate or (w.rate if w.rate in RATES else RATE)
     if rate not in RATES:
         raise SoundError(f"rate {rate}: SCUMM plays effects at {' or '.join(map(str, RATES))} Hz")
@@ -317,7 +326,7 @@ def voc_bytes(w: Wave, rate: int | None = None) -> bytes:
 
 
 def save_voc(w: Wave, path: str | Path, rate: int | None = None) -> Path:
-    """Write `w` as a VOC file (at `rate`, by default its own if SCUMM
+    """Write `w` to `path` as a VOC file (at `rate`, by default its own if SCUMM
     plays it, else 22050 Hz)."""
     path = Path(path)
     path.write_bytes(voc_bytes(w, rate))
@@ -335,7 +344,7 @@ class VocInfo:
 
 
 def check_voc(data: bytes) -> VocInfo:
-    """What the engine needs of a VOC file: one block of 8-bit unsigned PCM
+    """What the engine needs of the VOC file `data`: one block of 8-bit unsigned PCM
     (type 1, not packed), then nothing but the terminator. The engine
     plays only that first block and stops the game on anything else."""
     if len(data) < VOC_HEADER.size or not data.startswith(VOC_MAGIC):
@@ -359,7 +368,7 @@ def check_voc(data: bytes) -> VocInfo:
 
 
 def read_voc(path: str | Path) -> Wave:
-    """A VOC file as save_voc writes it (see check_voc)."""
+    """The VOC file at `path`, as save_voc writes it (see check_voc)."""
     data = Path(path).read_bytes()
     try:
         info = check_voc(data)

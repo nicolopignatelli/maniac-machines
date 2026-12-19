@@ -15,6 +15,8 @@
   maniac stop                                     end the session
   maniac check [--project DIR]                    what is wrong with a project's files (default: the current folder)
   maniac puzzles [--project DIR]                  a project's puzzles mapped over its story, as the check plays them
+  maniac sdk [NAME]                               the reference of what a game's code may use, from that code
+  maniac bench run [NAME] [--project DIR]         build and run a project's benches, capturing what they show
   maniac serve [--port N]                         run the Studio's server, for the app
   maniac skills AGENT                             link the Studio's skills where AGENT looks for them
 
@@ -88,6 +90,15 @@ def list_voices(game_dir: Path, voiced: list[dict]) -> str:
 
 
 # -- CLI --------------------------------------------------------------------------
+def captures_doc() -> str:
+    """The capture types by aspect, as maniac.benches.captures says them (its
+    docstring after its first paragraph)."""
+    import inspect
+
+    from .benches import captures
+    return (inspect.getdoc(captures) or "").split("\n\n", 1)[1]
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="maniac", description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -145,6 +156,50 @@ def main(argv: list[str] | None = None) -> int:
                                     "chapter naming a character there isn't). Prints JSON with \"ok\" and the "
                                     "\"problems\", each naming its file, or an \"error\".")
     sp.add_argument("--project", type=Path, default=Path("."), metavar="DIR",
+                    help="the project's folder (default: the current folder)")
+
+    sp = sub.add_parser("sdk", help="the reference of what a game's code may use",
+                        description="Prints the reference of what a game's code may use, made from that code: "
+                                    "the SDK's building blocks, the engine's resource tools for assets.py, and "
+                                    "the ScummC headers of the interface every game runs on (maniac.sdk.reference). "
+                                    "Without NAME, every module with its blocks, one line each; with NAME (a "
+                                    "module, a block, MODULE.BLOCK or a header such as maniac.sch), that in full.")
+    sp.add_argument("name", nargs="?", metavar="NAME", help="a module, block or header to print in full")
+
+    sp = sub.add_parser("bench", help="a project's benches: build and run them, capturing",
+                        formatter_class=argparse.RawDescriptionHelpFormatter,
+                        description="""A bench is a game focused on one aspect of the project's game (its
+interface, a character, a room...), built with the engine and the SDK
+(maniac sdk) and run to capture what the aspect looks like. Each is a
+folder under the project's benches/: its path there is its name
+(benches/interface, benches/characters/massimo), and the name's first part
+its aspect. A bench is a game the engine builds directly:
+
+  *.scc       its ScummC: its rooms, its main script, and what it shows of
+              its aspect (an interface's room Ui, see maniac sdk maniac.sch)
+  assets.py   writes its resources and game.sch into the output folder
+              (python assets.py OUT_DIR), as an engine game's does
+  script.txt  what to do once it runs, and what to capture: playtest
+              commands (as maniac play runs them; see maniac do help) and
+              capture commands
+  ...         any other file it needs, such as the modules the game will
+              source from it
+
+`maniac bench run` builds a bench, starts it in a stepped session (the same
+frames every run), plays its script and keeps what it captures in
+build/benches/NAME/ in the project: captures.json (the record: when, from
+which files, the problem if any, and each capture) and the files it names,
+with run.log. A run replaces the last one's captures once it is over. It
+prints the record without its captures, as JSON; it exits 1 when a bench
+has a problem.
+
+Capture commands, by aspect (a bench uses its own aspect's):
+
+""" + "\n".join("  " + line if line else "" for line in captures_doc().splitlines()) + "\n")
+    bsub = sp.add_subparsers(dest="bench_cmd", required=True)
+    bp = bsub.add_parser("run", help="build and run benches, capturing")
+    bp.add_argument("name", nargs="?", metavar="NAME", help="the bench to run (default: all of the project's)")
+    bp.add_argument("--project", type=Path, default=Path("."), metavar="DIR",
                     help="the project's folder (default: the current folder)")
 
     sp = sub.add_parser("puzzles", help="a project's puzzles mapped over its story",
@@ -281,6 +336,38 @@ whose place is open).""")
                 return 1
             print(json.dumps({"ok": not problems, "problems": problems}, ensure_ascii=False))
             return 1 if problems else 0
+        if a.cmd == "bench":
+            from .benches import records
+            from .benches.run import run as run_bench
+            folder = a.project.resolve()
+            if not is_home(folder.parent):
+                print(json.dumps({"ok": False, "error": f"{folder} is not a project's folder: run it in one, "
+                                                        "or give it with --project"}, ensure_ascii=False))
+                return 1
+            found = records.benches(folder)
+            chosen = [b for b in found if a.name in (None, b.name)]
+            if not chosen:
+                error = (f"no bench {a.name!r}; the project's: {', '.join(b.name for b in found) or 'none'}"
+                         if a.name else "the project has no benches (a bench is a folder under benches/ with a "
+                                        "script.txt; see maniac bench --help)")
+                print(json.dumps({"ok": False, "error": error}, ensure_ascii=False))
+                return 1
+            results = []
+            for b in chosen:
+                rec = run_bench(b)
+                results.append({k: v for k, v in rec.items() if k not in ("inputs", "captures")}
+                               | {"captured": [c["name"] for c in rec["captures"]]})
+            print(json.dumps({"ok": all(r["problem"] is None for r in results), "benches": results},
+                             ensure_ascii=False))
+            return 0 if all(r["problem"] is None for r in results) else 1
+        if a.cmd == "sdk":
+            from .sdk import reference
+            try:
+                print(reference.describe(a.name) if a.name else reference.index(), end="")
+            except reference.NotInReference as e:
+                print(str(e), file=sys.stderr)
+                return 1
+            return 0
         if a.cmd == "puzzles":
             folder = a.project.resolve()
             details = ProjectFiles(folder.parent).details(folder.name) if is_home(folder.parent) else None

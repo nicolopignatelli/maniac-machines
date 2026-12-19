@@ -100,6 +100,9 @@ def pitch(name: str) -> int:
 
 
 def instrument(which: str | int) -> int:
+    """The General MIDI program of `which`: a number 0-127, or an instrument's
+    name in INSTRUMENTS (any case). Raises MusicError, suggesting names that
+    contain it, when there is none."""
     if isinstance(which, int):
         if not 0 <= which <= 127:
             raise MusicError(f"instrument {which}: General MIDI programs are 0-127")
@@ -113,7 +116,11 @@ def instrument(which: str | int) -> int:
 
 @dataclass
 class Part:
-    """One instrument's line: notes in order, from the start of the song."""
+    """One instrument's line: notes in order, from the start of the song.
+    Song.part makes one: its `name`, the MIDI `channel` it plays on, its
+    General MIDI `program` (None for drums), the `volume` its notes are played
+    at (1-127), its `notes` so far, (start, length, key, velocity) in ticks,
+    and the `time` the next note starts at, in ticks."""
 
     name: str
     channel: int
@@ -124,10 +131,11 @@ class Part:
     _length: float = 1.0  # the last length given, in beats
 
     def play(self, text: str, velocity: int | None = None) -> Part:
-        """Notes as `NOTE:BEATS` tokens: `C4:1 E4:0.5 r:0.5 C4+E4+G4:2`.
-        A token without `:BEATS` takes the last length given; `r` rests;
-        `+` joins notes into a chord. For drums, notes are names from DRUMS
-        (`kick:1 hat snare hat`)."""
+        """Play `text`, notes as `NOTE:BEATS` tokens: `C4:1 E4:0.5 r:0.5
+        C4+E4+G4:2`. A token without `:BEATS` takes the last length given;
+        `r` rests; `+` joins notes into a chord. For drums, notes are names
+        from DRUMS (`kick:1 hat snare hat`). `velocity` (1-127) overrides the
+        part's volume for these notes."""
         vel = self.volume if velocity is None else velocity
         if not 1 <= vel <= 127:
             raise MusicError(f"velocity {vel}: 1-127")
@@ -155,6 +163,7 @@ class Part:
         return pitch(note)
 
     def rest(self, beats: float) -> Part:
+        """Play nothing for `beats`."""
         self.time += round(beats * TICKS)
         return self
 
@@ -165,9 +174,10 @@ class Part:
 
 
 class Song:
-    """A tune: parts (one instrument each, up to 15, plus drums) at a tempo
-    in beats a minute. Its length is whole bars, up to its last note, unless
-    `length` (in beats) says otherwise; looping goes back to the start."""
+    """A tune: parts (one instrument each, up to 15, plus drums) at a `tempo`
+    in beats a minute, `beats_per_bar` to a bar. Its length is whole bars, up
+    to its last note, unless `length` (in beats) says otherwise; looping goes
+    back to the start."""
 
     def __init__(self, tempo: float = 120, beats_per_bar: int = 4, length: float | None = None):
         if tempo <= 0:
@@ -176,7 +186,9 @@ class Song:
         self.parts: list[Part] = []
 
     def part(self, instrument_: str | int, volume: int = 100, name: str | None = None) -> Part:
-        """A new part playing a General MIDI instrument; `volume` is its notes' velocity (1-127)."""
+        """A new part playing `instrument_`, a General MIDI instrument (see
+        instrument()), called `name` (by default the instrument's); `volume`
+        is its notes' velocity (1-127)."""
         used = {p.channel for p in self.parts}
         free = [c for c in range(16) if c != DRUM_CHANNEL and c not in used]
         if not free:
@@ -187,6 +199,7 @@ class Song:
         return p
 
     def drums(self, volume: int = 100) -> Part:
+        """The song's drum part (one at most), its notes at `volume` (1-127)."""
         if any(p.channel == DRUM_CHANNEL for p in self.parts):
             raise MusicError("a song has one drum part")
         p = Part("drums", DRUM_CHANNEL, None, volume)
@@ -221,6 +234,7 @@ class Song:
         return _smf([(t, d) for t, _, d in events], end)
 
     def save(self, path: str | Path) -> Path:
+        """Write the song to `path` as a MIDI file; the file's path."""
         path = Path(path)
         path.write_bytes(self.midi())
         return path
@@ -260,8 +274,9 @@ def _read_vlq(data: bytes, i: int) -> tuple[int, int]:
 
 
 def read_midi(data: bytes) -> tuple[int, list[tuple[int, bytes]], int]:
-    """A MIDI file's division and its events (absolute tick, event bytes)
-    from every track, merged in time order, with where the last track ends."""
+    """The MIDI file `data`'s division and its events (absolute tick, event
+    bytes) from every track, merged in time order, with where the last track
+    ends."""
     if data[:4] != b"MThd" or len(data) < 14:
         raise MusicError("not a MIDI file")
     hlen, fmt, ntracks, division = struct.unpack_from(">IHHH", data, 4)
@@ -321,7 +336,7 @@ class Prepared:
 
 
 def prepare(data: bytes) -> Prepared:
-    """A MIDI file as the build packs it: one track (type 0, which iMUSE's
+    """The MIDI file `data` as the build packs it: one track (type 0, which iMUSE's
     parser plays), and a beat of silence after its end. iMUSE loops a tune
     by jumping back when it reaches the loop point, and stops it at the end
     of the track; with the end a beat later, it loops instead."""

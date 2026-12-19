@@ -79,7 +79,8 @@ def summarize(state: dict, events: list[dict]) -> str:
         lines.append("verbs (id symbol \"text\" screen[x,y,w,h]):")
         for v in verbs:
             text = f"\"{v['name']}\"" if v["name"] else "(image)"
-            flags = (" dimmed" if v["mode"] == "dimmed" else "") + (" highlighted" if v.get("highlighted") else "")
+            flags = (" dimmed" if v["mode"] == "dimmed" else "") + (" pointed" if v.get("pointed") else "") \
+                + (" highlighted" if v.get("highlighted") else "")
             lines.append(f"  {v['id']:>4} {v.get('symbol') or '-'} {text} {v['rect']}{flags}")
     text = state.get("text")
     if text and text["pixels"]:

@@ -17,7 +17,8 @@ SCUMM v6 conventions worth knowing:
   walkbox an actor stands in picks the plane that covers it (`Box.mask`).
   `layout_floor` builds both for props standing on a floor.
 - Text is drawn with a charset; make one from a TrueType font with
-  `make_charset` (see maniac.engine.resources.charset).
+  `make_charset`, or from glyphs drawn in a picture with
+  `make_charset_from_sheet` (see maniac.engine.resources.charset).
 - Sound effects are VOC files; make them with `maniac.engine.resources.sound`
   (synthesised, or read from WAV files) and declare them in the story
   (`game.sound`). Music is MIDI files: `maniac.engine.resources.music` writes them
@@ -40,7 +41,7 @@ from pathlib import Path
 from PIL import Image
 
 from . import music, sound  # noqa: F401  (maniac.engine.resources.music and .sound, for asset scripts)
-from .charset import font_path, make_charset  # noqa: F401  (re-exported for asset scripts)
+from .charset import font_path, make_charset, make_charset_from_sheet  # noqa: F401  (re-exported for asset scripts)
 
 # The 16 EGA colours. SCUMM games conventionally keep them at indices 0-15,
 # and the stock charsets draw text with them (15 = white, 14 = yellow, ...).
@@ -72,7 +73,8 @@ def check_color(index: int, rgb: tuple[int, int, int]) -> None:
 
 
 class Palette:
-    """A 256-entry room palette with named slots.
+    """A 256-entry room palette with named slots, starting from `base` (by
+    default the 16 EGA colours in entries 0-15).
 
     >>> pal = Palette()                 # 0-15 are the EGA colours
     >>> sky = pal.add("sky", (20, 24, 60))
@@ -86,7 +88,8 @@ class Palette:
         self._next = len(self.colors)
 
     def add(self, name: str, rgb: tuple[int, int, int], index: int | None = None) -> int:
-        """Name a colour; put it in the next free slot unless `index` is given."""
+        """Add the colour `rgb` under `name`, in the next free slot unless
+        `index` is given; returns its palette index."""
         if index is None:
             index = self._next
             self._next += 1
@@ -101,7 +104,8 @@ class Palette:
 
     def ramp(self, name: str, start: tuple[int, int, int], end: tuple[int, int, int],
              steps: int) -> list[int]:
-        """Add `steps` colours fading from start to end, named name0..nameN."""
+        """Add `steps` colours fading from `start` to `end`, named after
+        `name`: name0..nameN; returns their indices."""
         out = []
         for i in range(steps):
             t = i / max(steps - 1, 1)
@@ -113,7 +117,8 @@ class Palette:
         return self.names[name]
 
     def cycle(self, name: str, colors: list[tuple[int, int, int]]) -> tuple[int, int]:
-        """Add the colours of a colour cycle, in a row, named name0, name1...;
+        """Add `colors`, the colours of a colour cycle, in a row, named after
+        `name`: name0, name1...;
         returns (first, last), the range to give Scene.cycle. Draw with them
         as they are here: the engine moves them along the range as the game
         runs (towards `last`, the colour at `last` coming back at `first`)."""
@@ -134,7 +139,7 @@ class Palette:
         among palette entries first..last. So for a light (scale > 256) or a
         shadow (< 256) to keep the hues of what it falls on, that range must
         hold the scaled colour of everything under it. This adds them, named
-        name0, name1..., and returns (first, last) to pass to setRoomShadow
+        after `name`: name0, name1..., and returns (first, last) to pass to setRoomShadow
         along with the same scale. (A scaled colour of full white, which a
         room can't have, is added a step less blue: see reserved_color.)
         """
@@ -153,6 +158,8 @@ class Palette:
         return first, self._next - 1
 
     def flat(self, size: int = 256) -> list[int]:
+        """The first `size` colours as one list of components (r, g, b, r, g,
+        b...), black past the colours added, as a BMP's palette wants."""
         cols = (self.colors + [(0, 0, 0)] * size)[:size]
         return [c for rgb in cols for c in rgb]
 
@@ -164,7 +171,9 @@ def _shaded(rgb: tuple[int, int, int], scale: tuple[int, int, int]) -> tuple[int
 
 def shadow_table(colors: list[tuple[int, int, int]], scale: tuple[int, int, int],
                  first: int, last: int) -> list[int]:
-    """The shadow table setRoomShadow(r, g, b, first, last) builds (SCUMM v6).
+    """The shadow table setRoomShadow(r, g, b, first, last) builds (SCUMM v6)
+    for the palette `colors`: `scale` is (r, g, b), the colours searched are
+    entries `first` to `last`.
 
     Entry i is the palette index a translucent actor turns colour i into.
     Mirrors ScummVM's ScummEngine::setShadowPalette: components are compared
@@ -186,7 +195,9 @@ def shadow_table(colors: list[tuple[int, int, int]], scale: tuple[int, int, int]
 
 def save_bmp(img: Image.Image, path: str | Path, palette: Palette | list[tuple[int, int, int]],
              ncolors: int = 256) -> Path:
-    """Write an 8-bit indexed BMP with exactly `ncolors` palette entries."""
+    """Write `img`, a mode "P" image whose pixels are palette indices, to
+    `path` as an 8-bit indexed BMP with exactly `ncolors` entries of
+    `palette` (a Palette or a list of RGB colours)."""
     if img.mode != "P":
         raise ValueError("save_bmp needs a mode 'P' image whose pixels are palette indices")
     if isinstance(palette, Palette):
@@ -202,8 +213,8 @@ def save_bmp(img: Image.Image, path: str | Path, palette: Palette | list[tuple[i
 
 def write_still_costume(path: str | Path, picture: str, position: tuple[int, int],
                         colors: tuple[int, int] = (224, 239), talk: str | None = None) -> Path:
-    """Write a costume (.scost) of one picture that never moves: a prop, a
-    light, a person who slides when walking. `maniac build` compiles
+    """Write to `path` a costume (.scost) of one `picture` that never moves: a
+    prop, a light, a person who slides when walking. `maniac build` compiles
     costumes assets.py writes, so the picture's position can come from the
     same numbers that drew it.
 
@@ -231,8 +242,9 @@ def write_still_costume(path: str | Path, picture: str, position: tuple[int, int
 
 
 def write_defines(path: str | Path, defines: dict[str, int], comment: str = "") -> Path:
-    """Write a ScummC header of #defines, to hand numbers computed here
-    (palette ranges, positions...) to the scripts: #include "NAME.sch"."""
+    """Write to `path` a ScummC header of #defines (`defines`: name -> number,
+    under a `comment`), to hand numbers computed here (palette ranges,
+    positions...) to the scripts: #include "NAME.sch"."""
     path = Path(path)
     lines = ["// SPDX-License-Identifier: GPL-3.0-or-later",
              f"// Generated by assets.py{': ' + comment if comment else ''}. Do not edit.", ""]
@@ -245,13 +257,15 @@ def write_defines(path: str | Path, defines: dict[str, int], comment: str = "") 
 
 
 def check_size(img: Image.Image, what: str) -> None:
+    """Raise ValueError unless `img`, a room's `what` (background, z-plane...),
+    is a multiple of 8 pixels wide and high, as SCUMM needs."""
     w, h = img.size
     if w % 8 or h % 8:
         raise ValueError(f"{what} is {w}x{h}; SCUMM needs multiples of 8")
 
 
 def save_zplane(mask: Image.Image, path: str | Path) -> Path:
-    """Write a z-plane: the scenery drawn in front of actors.
+    """Write to `path` a z-plane: the scenery drawn in front of actors.
 
     `mask` is a mode "1", "L" or "P" image the size of the room's background
     (ScummC rejects any other size); every non-zero pixel is in front. Rooms
@@ -368,14 +382,17 @@ class Scale:
 
 @dataclass
 class Box:
-    """A walkbox: four corners, in any order around the box (they are stored
-    clockwise from the top-left corner, as the engine expects).
+    """A walkbox: four corners (`points`), in any order around the box (they
+    are stored clockwise from the top-left corner, as the engine expects),
+    and a `name` scripts can use (a symbol in the room's namespace).
 
     Boxes that share an edge (same x for vertical edges, same y for horizontal
     ones, overlapping span) are connected. `mask` n hides actors standing in
     the box behind z-plane n (see save_zplane); 0 keeps them in front of all
     scenery. `scale` is the size actors are drawn at in the box: 1-255 (255,
-    the default: as drawn), or a Scale, smaller further back.
+    the default: as drawn), or a Scale, smaller further back. `flags` are
+    the engine's box flags (INVISIBLE: actors don't walk there, and it
+    connects to no box).
     """
     points: list[tuple[int, int]]
     name: str = ""
@@ -390,14 +407,18 @@ class Box:
             raise ValueError(f"box {self.name or '?'}: scale {self.scale} is not in 1-{FULL_SIZE}")
 
     def scale_at(self, y: int) -> int:
+        """The size actors are drawn at (1-255) standing at row `y` of the box."""
         return self.scale.at(y) if isinstance(self.scale, Scale) else self.scale
 
     def rows(self) -> tuple[int, int]:
+        """The box's top and bottom rows."""
         ys = [p[1] for p in self.points]
         return min(ys), max(ys)
 
     @classmethod
     def rect(cls, x1: int, y1: int, x2: int, y2: int, **kw) -> Box:
+        """An upright box from (`x1`, `y1`) to (`x2`, `y2`); `kw` as Box takes
+        them (name, mask, flags, scale)."""
         return cls([(x1, y1), (x2, y1), (x2, y2), (x1, y2)], **kw)
 
 
@@ -484,7 +505,9 @@ def scale_slots(boxes: list[Box]) -> list[Scale]:
 
 
 def box_matrix(boxes: list[Box]) -> list[list[int]]:
-    """Next-hop matrix (box 0 is the engine's dummy box) via Floyd-Warshall."""
+    """The next-hop matrix of `boxes` (box 0 is the engine's dummy box), by
+    Floyd-Warshall: entry [i][j] is the box to go to next from box i to
+    reach box j."""
     num = len(boxes) + 1
     dist = [[255] * num for _ in range(num)]
     nxt = [[255] * num for _ in range(num)]
@@ -504,7 +527,8 @@ def box_matrix(boxes: list[Box]) -> list[list[int]]:
 
 
 def write_boxes(path: str | Path, boxes: list[Box]) -> Path:
-    """Write a ScummC box file (boxd + BOXM + SCAL), usable as `boxd = "..."`.
+    """Write `boxes` to `path` as a ScummC box file (boxd + BOXM + SCAL),
+    usable as `boxd = "..."`.
 
     Named boxes become symbols in the room's namespace, so scripts can say
     `setBoxFlags([ myBox ], 0x80)`. The Scales the boxes use go into the

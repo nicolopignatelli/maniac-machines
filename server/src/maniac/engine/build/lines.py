@@ -24,6 +24,7 @@ FILE = "lines.json"
 
 
 def save(out: str | Path, lines: list[dict]) -> Path:
+    """Write `lines` beside the game built in `out`; the file's path."""
     path = Path(out) / FILE
     path.write_text(json.dumps({"lines": lines}, indent=1) + "\n")
     return path

@@ -28,6 +28,7 @@ export function showProject(view, id, domain, at) {
   let files = null;      // path -> {part, data} or {part, problem}, once loaded
   let assets = {};       // path -> version: the files in the project's assets/
   let puzzles = { chapters: [] };   // the puzzles' map, as the server plays them
+  let benches = {};      // name -> {aspect, subject, record, outdated}: the project's benches
   let notice = null;     // why there is nothing to show, if so
   let entries = [];      // the feed, newest first: {subject, section, detail?, href, time, fresh}
   let pointing = null;   // the change to point out once the view has followed the agent to it: {path, part}
@@ -58,6 +59,12 @@ export function showProject(view, id, domain, at) {
   const assetFiles = (path) => path in assets ? [path]
     : Object.keys(assets).filter((p) => p.startsWith(`${path}/`)).sort();
   const domainOf = (part) => DOMAINS.find((d) => d.parts.includes(part));
+  // The address of a file a bench's record names; it changes with each run.
+  const capture = (name, file) => {
+    const taken = benches[name]?.record?.taken ?? "";
+    return `/api/projects/${encodeURIComponent(id)}/captures/${name.split("/").map(encodeURIComponent).join("/")}`
+      + `/${encodeURIComponent(file)}?v=${encodeURIComponent(taken)}`;
+  };
   const problemsIn = (d) => Object.values(files ?? {}).filter((f) => f.problem && d.parts.includes(f.part));
 
   // The sections of a domain that has them, all of them, nested as deep as
@@ -148,7 +155,8 @@ export function showProject(view, id, domain, at) {
       workspace.replaceChildren(...(notice ? [element("p", notice, "notice")] : []));
       return;
     }
-    const shown = current.show({ project, files, puzzles, at: where.at ?? [], href, asset, assetFiles });
+    const shown = current.show({ project, files, puzzles, benches, at: where.at ?? [], href, asset, assetFiles,
+      capture });
     const top = [];   // the domain's name (the overview has its own heading), then its problems
     if (current !== DOMAINS[0]) top.push(element("h2", current.name, "domain-header"));
     const problems = problemsIn(current);
@@ -188,6 +196,7 @@ export function showProject(view, id, domain, at) {
       files = data.files;
       assets = data.assets;
       puzzles = data.puzzles;
+      benches = data.benches ?? {};
       if (before) {
         const time = Date.now();
         const missed = [...new Set([...Object.keys(before), ...Object.keys(files)])].sort()
@@ -218,6 +227,22 @@ export function showProject(view, id, domain, at) {
     "puzzles.changed": (data) => {
       puzzles = data.puzzles;
       render();
+    },
+    "benches.changed": (data) => {
+      const before = benches;
+      benches = data.benches;
+      const time = Date.now();
+      const news = Object.entries(benches).filter(([name, b]) => b.record?.taken !== before[name]?.record?.taken)
+        .flatMap(([name, b]) => {
+          const d = DOMAINS.find((x) => x.bench === b.aspect);
+          if (!d || !b.record) return [];
+          const shown = b.record.captures?.length ?? 0;
+          return [{ subject: b.subject ?? d.name, section: d.name, href: href(d.id),
+            detail: b.record.problem ? "has a problem" : `captured ${shown}` }];
+        });
+      entries = [...news.map((e) => ({ ...e, time, fresh: true })), ...entries].slice(0, 100);
+      render();
+      renderFeed();
     },
     "asset.changed": ({ path, version }) => {
       if (version) assets[path] = version;

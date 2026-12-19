@@ -12,6 +12,9 @@ configures headless runs (`maniac.engine.runtime.session.start`).
   double quotes hold an argument with spaces.
 * The engine answers each command with exactly one JSON line:
   `{"ok":true,"frame":N,...}` or `{"ok":false,"frame":N,"error":"..."}`.
+* Strings are the engine's bytes, those past ASCII as `\u00XX` escapes:
+  files' paths in UTF-8, the game's text in the Studio's code page
+  (`maniac.engine.resources.text`), as the engine draws it.
 * Lines with an `"event"` key are notifications nobody asked for:
   * `hello` on connect, with the `protocol` version, the `game` and the
     `mode`. The server refuses an engine that speaks another version.
@@ -100,8 +103,11 @@ Arguments of kind `object`, `verb`, `var` and `bitvar` are numbers;
 * Verbs report `name`, the text as the engine draws it: codes such as
   `%v{verb} %n{object}` in a sentence line or a dialogue choice are expanded.
   Their `mode` is `visible`, `dimmed` or `hidden` (which includes verbs put
-  away with `saveVerbs`); `highlighted` means the pointer is on it, so it is
-  drawn in `hicolor`; `object` is the object whose picture an image verb
+  away with `saveVerbs`); `pointed` means the pointer is on it (as the
+  engine finds the verb a click hits), `highlighted` that it is drawn in
+  its `hicolor` for that (a text verb with one); `clipped` that the
+  screen's right edge cuts its text (the engine doesn't wrap a verb);
+  `object` is the object whose picture an image verb
   shows (an inventory slot's item; 0 for other verbs).
 
 ### Idle

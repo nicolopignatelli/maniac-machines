@@ -367,15 +367,18 @@ class Entry:
 class Details:
     """A project with what is in it: the files of its parts, and the files
     in its assets/ with their versions (which change whenever a file does),
-    each by its path in its folder; and its puzzles' map."""
+    each by its path in its folder; its puzzles' map; and its benches, by
+    name, each with its aspect, subject, last record (maniac.benches.records,
+    None before its first run) and whether that is outdated."""
     project: Project
     files: dict[str, Entry]
     assets: dict[str, str]
     puzzles: dict = field(default_factory=lambda: {"chapters": []})   # their map (maniac.projects.puzzles)
+    benches: dict = field(default_factory=dict)
 
     def to_json(self) -> dict:
         return {"project": self.project.to_json(), "files": {path: e.to_json() for path, e in self.files.items()},
-                "assets": self.assets, "puzzles": self.puzzles}
+                "assets": self.assets, "puzzles": self.puzzles, "benches": self.benches}
 
 
 def codename_problem(codename: str) -> str | None:

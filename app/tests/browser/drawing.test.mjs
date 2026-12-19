@@ -10,7 +10,17 @@ import { browser } from "../support/chrome.mjs";
 import { fixture } from "../support/fixture.mjs";
 
 let chrome;
-before(async () => { chrome = await browser({ "tide-clock": fixture() }); });
+// A bench with many states, their names long, as a real interface's are.
+function manyStates() {
+  const project = fixture();
+  project.project = { id: "many-states", title: "Many States" };
+  const [one] = project.benches.interface.record.captures;
+  project.benches.interface.record.captures = Array.from({ length: 20 }, (_, i) =>
+    ({ ...one, name: `State number ${i + 1}: pointing at something with a long name` }));
+  return project;
+}
+
+before(async () => { chrome = await browser({ "tide-clock": fixture(), "many-states": manyStates() }); });
 after(() => chrome.close());
 
 const PROJECT = "#/projects/tide-clock";
@@ -172,6 +182,41 @@ describe("a setting", () => {
     })()`);
     assert.notEqual(look.on, look.off, "the chosen option stands out");
     assert.equal(look.on, "rgb(240, 184, 74)", `the chosen option is outlined in the accent (${look.accent})`);
+    await page.close();
+  });
+});
+
+describe("a bench's frame", () => {
+  test("keeps the screen's proportions inside its panel, its pixels sharp, each slot over its rectangle", async () => {
+    for (const width of [1400, 800]) {
+      const page = await chrome.open(`${PROJECT}/interface/pointing-at-the-lamp`, { width, ready: ".frame .slot" });
+      const [frame] = await page.boxes(".frame");
+      const { inner, panel } = await framed(page, ".frame");
+      assert.ok(panel.left <= inner.left && inner.right <= panel.right, `${width}: the frame is inside its panel`);
+      assert.ok(Math.abs(frame.height - frame.width * 200 / 320) <= 1, `${width}: 320 by 200 (${frame.width}x${frame.height})`);
+      const [line] = await page.boxes(".frame .slot");
+      assert.ok(Math.abs(line.left - frame.left - frame.width * 98 / 320) <= 1, `${width}: the slot starts at column 98`);
+      assert.ok(Math.abs(line.width - frame.width * 124 / 320) <= 1, `${width}: the slot is 124 columns wide`);
+      assert.ok(Math.abs(line.top - frame.top - frame.height * 150 / 200) <= 1, `${width}: the slot starts at row 150`);
+      const look = await page.evaluate(`(() => ({
+        rendering: getComputedStyle(document.querySelector(".frame img")).imageRendering,
+        outline: getComputedStyle(document.querySelector(".frame .slot")).outlineColor }))()`);
+      assert.equal(look.rendering, "pixelated");
+      assert.equal(look.outline, "rgba(0, 0, 0, 0)", "outlined only on hover");
+      await page.close();
+    }
+  });
+
+  test("lays many long state names out in rows, each on one line, and keeps the whole frame in sight", async () => {
+    const page = await chrome.open("#/projects/many-states/interface", { width: 1400, height: 900, ready: ".frame" });
+    const tabs = await page.boxes("nav.tabs > a");
+    const [workspace] = await page.boxes(".workspace");
+    const rows = new Set(tabs.map((t) => Math.round(t.top)));
+    assert.ok(rows.size > 1, `the tabs take several rows (${rows.size})`);
+    assert.ok(tabs.every((t) => t.right <= workspace.right && t.height < 40), "each tab fits, on one line");
+    const [frame] = await page.boxes(".frame");
+    assert.ok(frame.bottom <= workspace.bottom, `the frame (to ${frame.bottom}) shows whole (to ${workspace.bottom})`);
+    assert.ok(Math.abs(frame.height - frame.width * 200 / 320) <= 1, "still 320 by 200");
     await page.close();
   });
 });

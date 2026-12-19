@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# The interface bench: the states its interface is judged in.
+wait_idle 300
+capture state "Idle"
+mouse 160 40
+step 2
+capture state "Pointing at the lamp"
+mouse 160 153
+step 2
+capture state "Pointing at the sentence"

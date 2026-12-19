@@ -1,0 +1,65 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// A game whose text holds more than ASCII: accented letters, signs, and the
+// characters ScummC's strings escape (" \ %) or the engine can't draw at
+// their own bytes (@).
+
+#include <scummVars6.s>
+#include "game.sch"
+
+room Den {
+    image = "den.bmp";
+    boxd = "den.box";
+    trans = 0;
+    chset font @ 1 = "text.char";
+    cost heroCostume = "hero.cost";
+
+    object lamp {
+        x = 140; y = 20; w = 40; h = 40;
+        hs_x = 20; hs_y = 90;
+        dir = NORTH;
+        name = "la lampada di Nicolò";
+        verb(int vrb, int objA, int objB) {
+        case LookAt:
+            egoSay("Costa 5€ — è «vera» al 100%%: \"ciao\" a te@casa\\sù");
+            waitForMessage();
+            return;
+        }
+    }
+
+    script setupInterface() {
+        setCurrentVerb(LookAt);
+        initVerb();
+        setVerbName("Guarda™");
+        setVerbXY(8, 184);
+        setVerbColor(7);
+        setVerbHiColor(15);
+        // Too long for the screen: the engine cuts it at the right edge.
+        setCurrentVerb(Note);
+        initVerb();
+        setVerbName("a note far too long for the screen");
+        setVerbXY(200, 170);
+        setVerbOn();
+        redrawVerb();
+    }
+
+    script rightVerb(int obj) {
+        if(obj == lamp) libResult = LookAt;
+    }
+
+    script main(int bootParam) {
+        VAR_TIMER_NEXT = 2;     // 30 frames a second
+        setScreen(0, 144);
+        initCharset(font);
+        setCurrentActor(hero);
+        initActor();
+        setActorCostume(heroCostume);
+        setActorName("tú");
+        setActorTalkColor(15);
+        VAR_EGO = hero;
+        Lib::hook(HOOK_SETUP_INTERFACE, setupInterface);
+        Lib::hook(HOOK_RIGHT_VERB, rightVerb);
+        Lib::start();
+        putActorAt(hero, 100, 124, Den);
+        startRoom(Den);
+    }
+}

@@ -25,6 +25,8 @@ class SettingsError(Exception):
 
 
 def check(settings: dict) -> dict:
+    """`settings` if each is a known one with an allowed value; raises
+    SettingsError otherwise."""
     unknown = sorted(set(settings) - set(DEFAULTS))
     if unknown:
         raise SettingsError(f"unknown settings: {', '.join(unknown)} (known: {', '.join(DEFAULTS)})")
@@ -41,6 +43,8 @@ def load(game_dir: Path) -> dict:
 
 
 def save(game_dir: Path, settings: dict) -> Path:
+    """Write `settings` (checked) beside the game built in `game_dir`; the
+    file's path."""
     path = Path(game_dir) / FILE
     path.write_text(json.dumps(check(settings), indent=1, sort_keys=True) + "\n")
     return path

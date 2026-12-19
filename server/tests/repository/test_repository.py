@@ -110,15 +110,17 @@ class LayersTest(unittest.TestCase):
     def test_games_use_only_the_game_api(self):
         wrong = []
         for path in [*(ROOT / "tests" / "engine" / "fixtures").glob("*/*.py"),
-                     *(ROOT / "tests" / "stash" / "fixtures").glob("*/*.py")]:
+                     *(ROOT / "tests" / "stash" / "fixtures").glob("*/*.py"),
+                     *(ROOT / "tests" / "benches" / "fixtures").glob("**/*.py")]:
             if path.name == "check.py":  # a fixture's test code, not the game's
                 continue
-            api = maniac.STASH_GAME_API if "stash" in path.parts else maniac.ENGINE_GAME_API
+            api = (maniac.STASH_GAME_API if "stash" in path.parts else maniac.SDK_GAME_API if "benches" in path.parts
+                   else maniac.ENGINE_GAME_API)
             for mod in imported_modules(path):
                 if mod.startswith("maniac") and not any(mod == a or mod.startswith(a + ".") for a in api):
                     wrong.append(f"{path.relative_to(ROOT)} imports {mod}")
         self.assertEqual(wrong, [], "engine games may import only maniac.ENGINE_GAME_API, "
-                                    "story games maniac.STASH_GAME_API")
+                                    "story games maniac.STASH_GAME_API, benches maniac.SDK_GAME_API")
 
 
 if __name__ == "__main__":

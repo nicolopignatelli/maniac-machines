@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# A picture verb at an x that is no multiple of 8 (Star, at 13): drawn,
+# clicked and cleared where it is (a patch: the engine drew it from 8), told
+# to the presentation when it is pointed at, which lights it. Run alone:
+# tools/test picture-verbs
+
+wait_idle 300
+expect verb Star image true
+expect verb Star rect "[13, 160, 16, 16]"
+# Drawn from column 13 to 28, nothing in the columns before or after.
+expect pixel 13 160 rgb "[250, 220, 120]"
+expect pixel 28 175 rgb "[250, 220, 120]"
+expect pixel 12 160 rgb "[0, 0, 0]"
+expect pixel 8 160 rgb "[0, 0, 0]"
+expect pixel 29 160 rgb "[0, 0, 0]"
+
+# Left of x, where the engine used to draw it, a click doesn't hit it.
+mouse 10 168
+step 2
+expect verb Star pointed false
+
+# Pointed at: the presentation is told, and shows the lit star in its place.
+mouse 14 168
+step 2
+expect verb Star pointed true
+expect verb Star highlighted false   # the engine draws no picture verb in a hicolor
+expect pixel 13 160 rgb "[60, 90, 160]"
+expect pixel 28 175 rgb "[60, 90, 160]"
+expect pixel 8 160 rgb "[0, 0, 0]"
+
+# The pointer gone: the star again, and nothing says it is still pointed at.
+mouse 160 40
+step 2
+expect verb Star pointed false
+expect verb Star highlighted false
+expect pixel 13 160 rgb "[250, 220, 120]"
+expect pixel 12 160 rgb "[0, 0, 0]"
+expect pixel 29 160 rgb "[0, 0, 0]"

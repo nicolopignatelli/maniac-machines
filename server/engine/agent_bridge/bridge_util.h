@@ -31,7 +31,7 @@ namespace Scumm {
 Common::Array<Common::String> tokenize(const Common::String &line);
 /** A decimal (or 0x hex) integer, the whole string. */
 bool parseInt(const Common::String &s, int &out);
-/** A SCUMM message (with 0xFF/0xFE escape codes) as plain text. */
+/** A SCUMM message (with 0xFF/0xFE escape codes) as plain text: the bytes it draws. */
 Common::String scummTextToPlain(const byte *msg);
 /** The voice a SCUMM text plays (its offset in the SOU file), or -1. */
 int scummTextVoice(const byte *msg);

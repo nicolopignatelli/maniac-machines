@@ -74,6 +74,7 @@ from __future__ import annotations
 import json
 import operator
 import shlex
+from collections.abc import Callable
 from pathlib import Path
 
 from .bridge import BridgeError, EngineFatal
@@ -418,9 +419,13 @@ def strip_comment(raw: str) -> str:
         raise ExpectationFailed(f"cannot read the line: {e}") from None
 
 
-def play(d: Driver, script: Path, keep_going: bool = False) -> int:
-    """Replay a playtest script on a running game. Returns 0 if every
-    expectation holds, 1 on failures, 2 if the engine crashed."""
+def play(d: Driver, script: Path, keep_going: bool = False,
+         commands: dict[str, Callable[[list[str]], str]] | None = None) -> int:
+    """Replay a playtest script on a running game. `commands` adds commands
+    of the caller's: a line starting with one of their words runs it with the
+    line's other words, and prints what it returns (it raises
+    ExpectationFailed when it fails). Returns 0 if every expectation holds, 1
+    on failures, 2 if the engine crashed."""
     failures = 0
     t = Transcript(d.game)
     for n, raw in enumerate(script.read_text().splitlines(), 1):
@@ -436,7 +441,10 @@ def play(d: Driver, script: Path, keep_going: bool = False) -> int:
             continue
         t.line = n
         try:
-            if line.startswith("expect "):
+            word = line.split()[0]
+            if commands and word in commands:
+                print(f"{script.name}:{n}: ok   {word} {commands[word](shlex.split(line)[1:])}")
+            elif line.startswith("expect "):
                 msg = t.expect(shlex.split(line)[1:])
                 print(f"{script.name}:{n}: ok   expect {msg}")
             elif line.startswith("mark "):

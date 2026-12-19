@@ -107,9 +107,10 @@ The interface is what sits under the room view: a sentence line saying what
 a click will do ("Look at the door", "Use the key with"), verb buttons, the
 inventory and, during a dialogue, the lines to pick from. Pick it first: it
 decides how high the room view is, and so every scene. There are two
-presets, `VerbGrid` (the classic grid of verbs, the inventory beside it) and
-`VerbRow` (one row, for few verbs); their docstrings say how high each leaves
-the room view. Their positions, spacing, slot sizes and `Colors` are
+presets of the engine's default presentation, `VerbGrid` (the classic grid
+of verbs, the inventory beside it) and `VerbRow` (one row, for few verbs);
+their docstrings (`maniac sdk default.VerbGrid`) say how high each leaves the
+room view. Their positions, spacing, slot sizes and `Colors` are
 parameters.
 
 The build measures every label with the game's font, as the engine does, and

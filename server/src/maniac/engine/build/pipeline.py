@@ -19,7 +19,8 @@ symbol table (the states of objects) and the settings for running the game.
 game's resources into it; `build()` then compiles: char (for every
 "NAME.char" the scripts mention that isn't there yet), cost (for every
 .scost), soun (for every "NAME.soun" the scripts mention, from NAME.voc,
-NAME.wav or NAME.mid), scc (every source, with the interface, lib/maniac.scc)
+NAME.wav or NAME.mid), scc (every source, with the interface, lib/maniac.scc,
+the sources' text written in the Studio's code page, maniac.engine.build.text)
 and sld, which also writes symbols.json (maniac.engine.build.symbols) and
 scummc6.sou, the voices, when the scripts have some. The game's settings go
 into game.json (maniac.engine.build.settings). Everything lands in the output
@@ -29,22 +30,27 @@ directory, which a session can then run (maniac.engine.runtime.session).
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ...toolchain import BIN, SCUMMC_INCLUDE
+from ...toolchain import BIN, SCUMMC_INCLUDE, SRC
 from ..resources import music, sound
 from ..resources.assets import check_costume
-from . import interface
+from . import interface, text
 from .settings import save as save_settings
 from .symbols import FILE as SYMBOLS_FILE
 
 INCLUDE = SCUMMC_INCLUDE
 LIB = Path(__file__).with_name("lib")       # the interface
-LIB_SOURCE = LIB / "maniac.scc"
+LIB_SOURCE = LIB / "maniac.scc"             # its machinery
+DEFAULT_SOURCE = LIB / "default.scc"        # the engine's presentation, for games that don't bring their own
+# A game brings its own presentation by declaring room Ui in one of its sources.
+OWN_UI = re.compile(r"^\s*room\s+Ui\b", re.MULTILINE)
 ASSET_SUFFIXES = {".bmp", ".gif", ".box", ".voc", ".wav", ".mid", ".char", ".cost"}
 
 
@@ -139,6 +145,19 @@ def clean_out_dir(out_dir: Path) -> None:
             f.unlink()
 
 
+def run_assets(game_dir: Path, out_dir: Path) -> bool:
+    """Run the game's assets.py, if `game_dir` has one, writing into `out_dir`
+    (prepared with prepare()): `python assets.py OUT_DIR`, with the toolkit
+    importable. Returns whether there was one; raises BuildError when it
+    fails."""
+    assets = Path(game_dir) / "assets.py"
+    if not assets.is_file():
+        return False
+    env = dict(os.environ, PYTHONPATH=str(SRC))
+    _run("assets.py", [sys.executable, "-s", str(assets), str(out_dir)], Path(game_dir), env)
+    return True
+
+
 def prepare(game_dir: Path, out_dir: Path) -> None:
     """Empty `out_dir` (keeping its saves) and copy the game's resources into
     it, keeping subdirectories, so whatever writes more resources there and
@@ -167,7 +186,8 @@ def build(game_dir: Path, out_dir: Path, sources: list[Path] | None = None,
     if not any((d / interface.FILE).is_file() for d in (game_dir, out_dir)):
         raise BuildError("scan", [], f"no {interface.FILE} in {game_dir}: every game configures the interface "
                          "there (maniac.engine.build.interface.write_header writes one; see docs/engine.md)")
-    sources = [LIB_SOURCE] + sources
+    own_ui = any(OWN_UI.search(src.read_text()) for src in sources)
+    sources = [LIB_SOURCE] + ([] if own_ui else [DEFAULT_SOURCE]) + sources
     out_dir.mkdir(parents=True, exist_ok=True)
     res = BuildResult(game_dir, out_dir)
 
@@ -206,8 +226,9 @@ def build(game_dir: Path, out_dir: Path, sources: list[Path] | None = None,
         _run("soun", sound_command(name, out_dir), out_dir)
         res.steps.append(f"soun {name}")
 
+    staged = _stage_text(sources, game_dir, out_dir)
     for src in sources:
-        _scc(src, game_dir, out_dir)
+        _scc(src, staged, game_dir, out_dir)
         res.steps.append(f"scc {src.name}")
 
     # sld writes the voices only when there are some: no stale ones.
@@ -236,7 +257,41 @@ def add_states(path: Path, states: dict[tuple[str, str], dict[str, int]]) -> Non
     path.write_text(json.dumps(data, indent=1) + "\n")
 
 
-def _scc(src: Path, game_dir: Path, out_dir: Path) -> None:
-    _run("scc", [str(BIN / "scc"), "-V", "6", "-I", str(INCLUDE), "-I", str(game_dir),
-                 "-I", str(out_dir), "-I", str(LIB), "-R", str(out_dir), "-R", str(game_dir),
-                 "-o", str(out_dir / f"{src.stem}.roobj"), str(src)], out_dir)
+# Where the build writes the sources, and the game's headers, with their
+# text in the code page, for scc to compile.
+TEXT_DIR = ".text"
+
+
+def _stage_text(sources: list[Path], game_dir: Path, out_dir: Path) -> dict[Path, Path]:
+    """Write each of `sources`, and the headers in `game_dir` and `out_dir`
+    (game_dir's over out_dir's, as scc looks them up), into out_dir/TEXT_DIR
+    with their text in the code page. Returns each written file's source."""
+    staged_dir = out_dir / TEXT_DIR
+    shutil.rmtree(staged_dir, ignore_errors=True)
+    staged_dir.mkdir()
+    headers = {h.name: h for d in (out_dir, game_dir) for h in sorted(d.glob("*.sch"))}
+    staged: dict[Path, Path] = {}
+    for src in [*headers.values(), *sources]:
+        dest = staged_dir / (src.name if src.suffix == ".sch" else f"{src.stem}.{len(staged)}{src.suffix}")
+        try:
+            dest.write_bytes(text.encode_source(src.read_text(encoding="utf-8")))
+        except text.SourceTextError as e:
+            raise BuildError("text", [], f"{src}:{e}") from None
+        except UnicodeDecodeError as e:
+            raise BuildError("text", [], f"{src}: not UTF-8 ({e.reason} at byte {e.start})") from None
+        staged[dest] = src
+    return staged
+
+
+def _scc(src: Path, staged: dict[Path, Path], game_dir: Path, out_dir: Path) -> None:
+    written = next(dest for dest, original in staged.items() if original == src and dest.suffix == ".scc")
+    try:
+        _run("scc", [str(BIN / "scc"), "-V", "6", "-I", str(INCLUDE), "-I", str(written.parent),
+                     "-I", str(game_dir), "-I", str(out_dir), "-I", str(LIB), "-R", str(out_dir),
+                     "-R", str(game_dir), "-o", str(out_dir / f"{src.stem}.roobj"), str(written)], out_dir)
+    except BuildError as e:
+        # What scc says of the written files, said of the game's own.
+        for dest, original in staged.items():
+            e.output = e.output.replace(str(dest), str(original))
+            e.cmd = [str(original) if a == str(dest) else a for a in e.cmd]
+        raise

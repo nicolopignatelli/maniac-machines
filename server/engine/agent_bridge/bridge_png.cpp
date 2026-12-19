@@ -26,6 +26,7 @@
 #include <string.h>
 
 #include "common/system.h"
+#include "graphics/cursorman.h"
 #include "graphics/paletteman.h"
 #include "graphics/surface.h"
 
@@ -134,7 +135,7 @@ static bool writeRgbPng(const char *path, int w, int h, const Common::Array<byte
 	return ok;
 }
 
-bool AgentBridge::screenshot(const Common::String &path, Common::String &err) {
+bool AgentBridge::screenshot(const Common::String &path, Common::String &err, bool withCursor) {
 	Graphics::Surface *s = g_system->lockScreen();
 	if (!s) {
 		err = "lockScreen failed";
@@ -162,6 +163,24 @@ bool AgentBridge::screenshot(const Common::String &path, Common::String &err) {
 			d[0] = r;
 			d[1] = g;
 			d[2] = b;
+		}
+	}
+	// The pointer, as the engine gives it to the cursor manager (updateCursor):
+	// its picture at the mouse less its hotspot, 255 transparent, in the
+	// game's palette.
+	if (withCursor && CursorMan.isVisible() && s->format.bytesPerPixel == 1 && _vm->_game.heversion == 0) {
+		const int left = _vm->_mouse.x - _vm->_cursor.hotspotX, top = _vm->_mouse.y - _vm->_cursor.hotspotY;
+		for (int cy = 0; cy < _vm->_cursor.height; cy++) {
+			for (int cx = 0; cx < _vm->_cursor.width; cx++) {
+				const byte c = _vm->_grabbedCursor[cy * _vm->_cursor.width + cx];
+				const int x = left + cx, y = top + cy;
+				if (c == 255 || x < 0 || y < 0 || x >= w || y >= h)
+					continue;
+				byte *d = &rgb[(y * w + x) * 3];
+				d[0] = pal[c * 3];
+				d[1] = pal[c * 3 + 1];
+				d[2] = pal[c * 3 + 2];
+			}
 		}
 	}
 	g_system->unlockScreen();

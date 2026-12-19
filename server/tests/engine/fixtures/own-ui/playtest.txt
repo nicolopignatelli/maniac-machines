@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# A game with its own presentation: built without the default one, its
+# room Ui shows what the engine's machinery says. Its font is a glyph sheet
+# (assets.py). Run alone: tools/test own-ui
+
+wait_idle 300
+# The sentence line is centred and says "Walk to" even over nothing.
+expect verb Line center true
+expect verb Line mode visible
+expect verb Line name "Walk to"
+# As wide as the sheet's glyphs make it (54 pixels), centred on column 160:
+# its rectangle is where it is drawn (a patch: the engine kept 160 as its
+# left edge).
+expect verb Line rect "[133, 150, 54, 8]"
+expect verb LookAt color 7
+# A click hits it where it is drawn: not left of it, where the engine used
+# to look for a centred verb.
+mouse 120 153
+step 2
+expect verb Line pointed false
+mouse 140 153
+step 2
+expect verb Line pointed true
+
+# Over the lamp: the sentence names it, and Look at, the verb a right click
+# would use, is marked.
+mouse 160 40
+step 2
+expect verb Line name "Walk to the lamp"
+expect verb Line rect "[98, 150, 124, 9]"   # the p descends
+expect verb LookAt color 11
+mouse 160 130
+step 2
+expect verb LookAt color 7
+
+# The machinery still runs sentences: a right click looks at the lamp.
+click_object lamp right
+wait_idle 1000
+expect said "Warm."
+
+# Saved and loaded, the centred line is still centred on column 160.
+save centred
+load centred
+wait_idle 300
+mouse 160 130
+step 2
+expect verb Line rect "[133, 150, 54, 8]"

@@ -118,8 +118,8 @@ class ModelTest(unittest.TestCase):
             lamp.on(LOOK_AT, key, say("x"))
 
     def test_game_text_is_checked(self):
-        with self.assertRaisesRegex(StoryError, "not allowed"):
-            say('He said "hi"')
+        with self.assertRaisesRegex(StoryError, "not a character game text can hold"):
+            say("Łódź")
 
     def test_describe(self):
         game, hero, hall = small_game()

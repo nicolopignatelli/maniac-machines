@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The mouse pointer's picture: an object of a room never entered.
+
+#include <scummVars6.s>
+#include "game.sch"
+
+room Pointers {
+    object arrow {
+        x = 0; y = 0;
+        states = { { 0, 0, "pointer.bmp" } };
+        state = 1;
+    }
+}

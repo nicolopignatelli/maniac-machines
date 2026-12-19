@@ -55,14 +55,14 @@ describe("a project's page", () => {
 
   test("lists the domains in the rail by group, with their counts and problems", () => {
     open();
-    assert.deepEqual(texts(view, ".rail .domains li.group"), ["Story", "Art direction", "Gameplay"]);
+    assert.deepEqual(texts(view, ".rail .domains li.group"), ["Story", "Art direction", "Gameplay", "Graphics"]);
     const badges = new Map([...rail()].map(([id, a]) => [id, a.querySelector(".badge")]));
     assert.deepEqual(["characters", "places", "items", "rooms"].map((d) => badges.get(d).textContent), ["4", "5", "5", "7"]);
     assert.equal(badges.get("puzzles").className, "badge broken");
     assert.equal(badges.get("puzzles").textContent, "1");
     assert.equal(badges.get("verbs").textContent, "4");
-    const gameplay = all(view, ".rail .domains a[data-domain]").map((a) => a.dataset.domain).slice(-4);
-    assert.deepEqual(gameplay, ["puzzles", "rooms", "state", "verbs"]);
+    const last = all(view, ".rail .domains a[data-domain]").map((a) => a.dataset.domain).slice(-5);
+    assert.deepEqual(last, ["puzzles", "rooms", "state", "verbs", "interface"]);   // Gameplay's, then Graphics'
     assert.equal(hrefOf(rail().get("overview")), href());
     assert.equal(rail().get("overview").className, "on");
   });
@@ -140,6 +140,21 @@ describe("the feed", () => {
       ["Net", "Item · added", href("items", "net")]]);
     assert.equal(view.querySelector(".feed .none").hidden, true);
     assert.deepEqual(all(view, ".feed .entries li").map((li) => li.classList.contains("fresh")), [true, false]);
+  });
+
+  test("tells a bench's new captures, or its problem, and shows them", () => {
+    const stream = open("interface");
+    const benches = structuredClone(fixture().benches);
+    benches.interface.record.taken = "2026-12-18T11:00:00Z";
+    stream.emit("benches.changed", { benches });
+    assert.deepEqual(feed(), [["Interface", "Interface · captured 3", href("interface")]]);
+    assert.ok(view.querySelector(".frame img").getAttribute("src").endsWith("?v=2026-12-18T11%3A00%3A00Z"));
+    benches.interface.record = { ...benches.interface.record, taken: "2026-12-18T11:05:00Z", problem: "it broke",
+      captures: [] };
+    stream.emit("benches.changed", { benches: structuredClone(benches) });
+    assert.deepEqual(feed()[0], ["Interface", "Interface · has a problem", href("interface")]);
+    stream.emit("benches.changed", { benches: structuredClone(benches) });   // nothing new: nothing told
+    assert.equal(feed().length, 2);
   });
 
   test("tells a file that broke, or was fixed, as that", () => {

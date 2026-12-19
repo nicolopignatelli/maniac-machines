@@ -50,7 +50,7 @@ BRIDGE_COMMAND(palette, cmdPalette, "", "palette shadow cycles", "The colours in
 BRIDGE_COMMAND(sounds, cmdSounds, "", "sounds music_driver voice", "The sounds playing: effects and music, since which frame; the device music plays on; and the voice playing.")
 BRIDGE_COMMAND(audio, cmdAudio, "[FRAMES:int]", "frames samples rate ms peak rms silent digest", "The sound mixed during the last FRAMES frames (default 1, at most 3600): peak and RMS level, whether it was silent, a digest of the samples. Only when the bridge mixes the sound itself (stepped sessions).")
 BRIDGE_COMMAND(record, cmdRecord, "ACTION:start|stop [PATH:path]", "path samples rate ms", "Starts writing everything mixed from now on to a WAV file at PATH (16-bit stereo), or stops and finishes the file. Only when the bridge mixes the sound itself (stepped sessions).")
-BRIDGE_COMMAND(screenshot, cmdScreenshot, "PATH:path", "path", "Writes the current frame as an RGB PNG at native resolution (no cursor).")
+BRIDGE_COMMAND(screenshot, cmdScreenshot, "PATH:path [cursor]", "path", "Writes the current frame as an RGB PNG at native resolution; with cursor, the mouse pointer drawn on it where the player sees it (when it is shown).")
 BRIDGE_COMMAND(mouse, cmdMouse, "X:int Y:int", "x y", "Queues a pointer move (screen coordinates).")
 BRIDGE_COMMAND(click, cmdClick, "X:int Y:int [right]", "x y", "Queues a move, then a press and release on the next frame.")
 BRIDGE_COMMAND(click_room, cmdClickRoom, "X:int Y:int [right]", "x y", "Like click, in room coordinates.")

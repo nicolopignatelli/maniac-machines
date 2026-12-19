@@ -203,6 +203,37 @@ class BuildErrorsTest(unittest.TestCase):
             self.assertEqual(syms.state_name(19, 0), "closed")
             self.assertIsNone(syms.state(19, "x"))
 
+    @unittest.skipUnless((TOOLCHAIN / "bin" / "scc").is_file(), "toolchain missing (run tools/bootstrap)")
+    def test_text_goes_into_the_code_page_and_errors_name_the_games_own_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            game = Path(d)
+            save_bmp(Image.new("P", (320, 200), 0), game / "bg.bmp", Palette())
+            write_header(game)
+            (game / "names.sch").write_text('#define LAMP "la lampada di Nicolò"\n')
+            (game / "game.scc").write_text(
+                '#include "names.sch"\n'
+                'room Test {\n'
+                '    image = "bg.bmp";\n'
+                '    object lamp { x = 0; y = 0; w = 8; h = 8; name = LAMP; }  // già\n'
+                '    script main(int bootParam) { }\n'
+                '}\n')
+            build(game, game / "out")
+            room = (game / "out" / "game.roobj").read_bytes()
+            self.assertIn("la lampada di Nicolò".encode("cp1252"), room)
+            # A character the code page can't hold: said of the source, with its line.
+            (game / "game.scc").write_text('room Test {\n    script main(int bootParam) { }\n'
+                                           '    object lamp { name = "Łódź"; }\n}\n')
+            with self.assertRaises(BuildError) as cm:
+                build(game, game / "out")
+            self.assertEqual(cm.exception.step, "text")
+            self.assertIn(f"{game / 'game.scc'}:line 3:", str(cm.exception))
+            # What scc says of a source, said of the game's file, not the one it compiled.
+            (game / "game.scc").write_text('room Test {\n    script main(int bootParam) { nope(); }\n}\n')
+            with self.assertRaises(BuildError) as cm:
+                build(game, game / "out")
+            self.assertIn(str(game / "game.scc"), cm.exception.output)
+            self.assertNotIn(".text", cm.exception.output)
+
     def test_missing_charset_explains_how_to_make_one(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(BuildError) as cm:

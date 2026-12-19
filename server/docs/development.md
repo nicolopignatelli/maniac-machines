@@ -41,12 +41,25 @@ The tools say how to use them at their top (`tools/bootstrap`, `tools/test`,
 (`tests/repository/test_repository.py` checks it, and that games import only
 their API); a new module goes into one of the parts.
 
-The interface is the engine's: what every game shares belongs there, in
-ScummC (`engine/build/lib/maniac.scc`), configured per game through
-`game.sch` and the hooks a game gives it. The stash's story compiler
-(`stash/storyc.py`) writes a game's ScummC on it from the story model
-(`stash/story.py`, plain data). Behaviour belongs in the interface when
-every game shares it, in the compiler when it follows from a story.
+The interface's machinery is the engine's: what every game shares belongs
+there, in ScummC (`engine/build/lib/maniac.scc`), configured per game through
+`game.sch` and the hooks a game gives it. What the player sees of it is a
+presentation (`room Ui`): the engine's default one (`engine/build/lib/default.scc`)
+or a game's own. The stash's story compiler (`stash/storyc.py`) writes a
+game's ScummC on it from the story model (`stash/story.py`, plain data).
+Behaviour belongs in the machinery when every game shares it, in a
+presentation when it is how a game shows it, in the compiler when it follows
+from a story.
+
+What a game's implementation may use is the SDK (`maniac.sdk`), the
+engine's resource tools and the interface's headers: `maniac sdk` prints
+their reference from their docstrings, and `tests/sdk/unit/test_reference.py`
+fails while a public block or method leaves a parameter unsaid. A new block
+comes with its docstring and a bench in `tests/benches/fixtures/` that shows
+it in the engine. A new capture type is an aspect's: it goes into
+`benches/captures.py` (its docstring is what `maniac bench --help` prints),
+with a bench fixture whose `check.py` checks its record, and a screen in the
+app.
 
 Checks follow the same split: checks on compiled data belong in ScummC (a
 patch, like the z-plane size check), checks on resource conventions in the

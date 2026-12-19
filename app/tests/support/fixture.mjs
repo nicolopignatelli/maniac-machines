@@ -218,13 +218,34 @@ const puzzles = { chapters: [
 const assets = { "assets/cover.png": "1", "assets/characters/wren.png": "3" };
 
 // The project, fresh for each test to change as it needs.
+// The project's benches (maniac.benches): its interface's, run once.
+const slot = (symbol, name, rect, fields = {}) => ({ symbol, id: 2, slot: 3, name, mode: "visible", rect, image: false,
+  object: 0, pointed: false, highlighted: false, color: 7, hicolor: 15, dimcolor: 8, bkcolor: 0, charset: 1, center: false, ...fields });
+const benches = {
+  interface: { aspect: "interface", subject: null, outdated: false, record: {
+    bench: "interface", aspect: "interface", subject: null, taken: "2026-12-18T10:30:00Z", problem: null,
+    captures: [
+      { type: "state", name: "Idle", image: "state-idle.png", screen: { w: 320, h: 200, main_top: 0, main_h: 144 },
+        slots: [slot("Line", "Walk to", [133, 150, 54, 8], { center: true, color: 14 }),
+          slot("LookAt", "Look at", [8, 184, 54, 8])] },
+      { type: "state", name: "Pointing at the lamp", image: "state-pointing-at-the-lamp.png",
+        screen: { w: 320, h: 200, main_top: 0, main_h: 144 },
+        slots: [slot("Line", "Walk to the lamp", [98, 150, 124, 9], { center: true, color: 14 }),
+          slot("LookAt", "Look at", [8, 184, 54, 8], { color: 11 })] },
+      { type: "state", name: "Pointing at Look at", image: "state-pointing-at-look-at.png",
+        screen: { w: 320, h: 200, main_top: 0, main_h: 144 },
+        slots: [slot("Line", "Look at", [133, 150, 54, 8], { center: true, color: 14 }),
+          slot("LookAt", "Look at", [8, 184, 54, 8], { pointed: true, highlighted: true })] },
+    ] } },
+};
+
 export function fixture() {
-  return structuredClone({ project: { id: "tide-clock", title: "Clockwork Tide" }, files, assets, puzzles });
+  return structuredClone({ project: { id: "tide-clock", title: "Clockwork Tide" }, files, assets, puzzles, benches });
 }
 
 // A project with nothing in it yet.
 export function empty() {
-  return { project: { id: "blank", title: null }, files: {}, assets: {}, puzzles: { chapters: [] } };
+  return { project: { id: "blank", title: null }, files: {}, assets: {}, puzzles: { chapters: [] }, benches: {} };
 }
 
 // The addresses of a project's pages, as project.js makes them.
@@ -245,8 +266,10 @@ export function show(project, id, ...at) {
   const { files, assets } = project;
   const asset = (path) => (path in assets ? `/api/projects/${project.project.id}/${path}?v=${assets[path]}` : null);
   const assetFiles = (path) => (path in assets ? [path] : Object.keys(assets).filter((p) => p.startsWith(`${path}/`)).sort());
-  const shown = domain(id).show({ project: project.project, files, puzzles: project.puzzles, at,
-    href: hrefs(project.project.id), asset, assetFiles });
+  const capture = (name, file) => `/api/projects/${project.project.id}/captures/${name}/${file}`
+    + `?v=${project.benches?.[name]?.record?.taken ?? ""}`;
+  const shown = domain(id).show({ project: project.project, files, puzzles: project.puzzles, benches: project.benches ?? {},
+    at, href: hrefs(project.project.id), asset, assetFiles, capture });
   const root = document.createElement("div");
   root.append(...shown.workspace);
   return { ...shown, root };

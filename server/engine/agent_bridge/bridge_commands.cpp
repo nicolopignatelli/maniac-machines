@@ -374,7 +374,7 @@ void AgentBridge::cmdPalette(const BridgeArgs &) {
 
 void AgentBridge::cmdScreenshot(const BridgeArgs &a) {
 	Common::String err;
-	if (!screenshot(a.str(0), err)) {
+	if (!screenshot(a.str(0), err, a.has(1))) {
 		replyError(err);
 		return;
 	}

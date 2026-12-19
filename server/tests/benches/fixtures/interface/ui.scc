@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The game's own presentation (room Ui, see maniac.sch): unlike the default
+// one, the sentence line is centred and always says what a click would do,
+// "Walk to" included, and the proposed verb is marked by its colour (11).
+
+#include <scummVars6.s>
+#include "game.sch"
+
+room Ui {
+    script setup() {
+        setCurrentVerb(Line);
+        initVerb();
+        setVerbXY(160, 150);
+        verbCenter();
+        setVerbColor(14);
+        setVerbHiColor(14);
+    }
+
+    script show(int on) {
+        setCurrentVerb(LookAt);
+        if(on) setVerbOn();
+        else setVerbOff();
+        redrawVerb();
+        setCurrentVerb(Line);
+        if(on) setVerbOn();
+        else setVerbOff();
+        redrawVerb();
+        if(on) Lib::showSentence();
+    }
+
+    script sentence() {
+        setCurrentVerb(Line);
+        setVerbName("%v{sntcVerb} %n{sntcObjA}");
+        setVerbOn();
+        redrawVerb();
+    }
+
+    script proposed(int vrb) {
+        setCurrentVerb(LookAt);
+        if(vrb == LookAt) setVerbColor(11);
+        else setVerbColor(7);
+        redrawVerb();
+    }
+
+    script pointed(int vrb) {
+    }
+
+    script inventory(int obj) {
+    }
+
+    script at(int x, int y) {
+        libResult = 0;
+    }
+
+    script click(int vrb, int btn) {
+        libResult = 0;
+    }
+
+    script offer(int index) {
+    }
+
+    script choices(int on) {
+    }
+
+    script scene(int on) {
+    }
+}

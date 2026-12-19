@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The default presentation: the engine's own room Ui (see maniac.sch for
+// when the machinery calls each script). A line for the sentence, buttons
+// for the game's verbs, item slots with arrows, dialogue lines with arrows:
+// verbs the game places in its HOOK_SETUP_INTERFACE, or left where setup
+// puts them, under the room view. Its constants (game.sch): FIRST_BUTTON,
+// INV_SLOTS, INV_COLUMNS, CHOICE_LINES, VIEW_HEIGHT, VERB_COLOR, RIGHT_COLOR.
+
+#include <scummVars6.s>
+#include "game.sch"
+
+room Ui {
+
+    // The sentence line and the dialogue lines with their arrows below the
+    // room view; the item slots and their arrows, not shown until placed.
+    script setup() {
+        int i;
+        setCurrentVerb(SentenceLine);
+        initVerb();
+        setVerbXY(8, VIEW_HEIGHT + 2);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(VERB_COLOR);
+        for(i = 0 ; i < CHOICE_LINES ; i++) {
+            setCurrentVerb(Choice0 + i);
+            initVerb();
+            setVerbXY(8, VIEW_HEIGHT + 2 + 11 * i);
+            setVerbColor(VERB_COLOR);
+            setVerbHiColor(RIGHT_COLOR);
+        }
+        for(i = 0 ; i < INV_SLOTS ; i++) {
+            setCurrentVerb(InvSlot0 + i);
+            initVerb();
+        }
+        setCurrentVerb(InvUp);
+        initVerb();
+        setCurrentVerb(InvDown);
+        initVerb();
+        // The arrows that scroll the dialogue lines, left of the first and
+        // the last.
+        setCurrentVerb(ChoiceUp);
+        initVerb();
+        setVerbName("^");
+        setVerbXY(0, VIEW_HEIGHT + 2);
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+        setCurrentVerb(ChoiceDown);
+        initVerb();
+        setVerbName("v");
+        setVerbXY(0, VIEW_HEIGHT + 2 + 11 * (CHOICE_LINES - 1));
+        setVerbColor(VERB_COLOR);
+        setVerbHiColor(RIGHT_COLOR);
+        setCurrentVerb(ChoiceAway);
+        initVerb();
+    }
+
+    // The verbs with buttons, the sentence line and the items: shown (1) or
+    // hidden (0). Hiding them starts a dialogue's lines from the first.
+    script show(int on) {
+        int vrb;
+        for(vrb = FIRST_BUTTON ; vrb <= LAST_ACTION ; vrb++) {
+            setCurrentVerb(vrb);
+            if(on) setVerbOn();
+            else setVerbOff();
+            redrawVerb();
+        }
+        if(on) {
+            Lib::showSentence();
+            Lib::refreshInventory(0);
+        } else {
+            choiceOffset = 0;
+            setCurrentVerb(SentenceLine);
+            setVerbOff();
+            redrawVerb();
+            for(vrb = InvSlot0 ; vrb < InvSlot0 + INV_SLOTS ; vrb++) {
+                setCurrentVerb(vrb);
+                setVerbOff();
+                redrawVerb();
+            }
+            setCurrentVerb(InvUp);
+            setVerbOff();
+            redrawVerb();
+            setCurrentVerb(InvDown);
+            setVerbOff();
+            redrawVerb();
+        }
+    }
+
+    // "Look at the door", "Use key with door". "Walk to" with nothing under
+    // the pointer says nothing a click on the floor doesn't, so then the
+    // line stays blank.
+    script sentence() {
+        setCurrentVerb(SentenceLine);
+        if(sntcPrep) {
+            setVerbName("%v{sntcVerb} %n{sntcObjA} %v{sntcPrep} %n{sntcObjB}");
+            setVerbOn();
+        } else {
+            setVerbName("%v{sntcVerb} %n{sntcObjA}");
+            if(sntcObjA || sntcVerb != WalkTo)
+                setVerbOn();
+            else
+                setVerbOff();
+        }
+        redrawVerb();
+    }
+
+    // The proposed verb in the highlight colour, and the one shown before in
+    // its own colour again. Only verbs with a button show; they are redrawn
+    // only while the interface is up.
+    script proposed(int vrb) {
+        if(vrb < FIRST_BUTTON) vrb = 0;
+        if(vrb == rightShown) return;
+        if(rightShown) {
+            setCurrentVerb(rightShown);
+            setVerbColor(VERB_COLOR);
+            if(libMode == MODE_PLAY) redrawVerb();
+        }
+        rightShown = vrb;
+        if(vrb) {
+            setCurrentVerb(vrb);
+            setVerbColor(RIGHT_COLOR);
+            redrawVerb();
+        }
+    }
+
+    // The engine draws a pointed verb in its hicolor itself.
+    script pointed(int vrb) {
+    }
+
+    // The player's items in the slots, from the one scrolled to, with the
+    // arrows that scroll them a row at a time.
+    script inventory(int obj) {
+        int i, count, last;
+        if(INV_SLOTS == 0) return;
+        count = getInventoryCount(VAR_EGO);
+        // Keep the shown rows within what there is.
+        last = count - INV_SLOTS;
+        if(last < 0) last = 0;
+        last = (last + INV_COLUMNS - 1) / INV_COLUMNS * INV_COLUMNS;
+        if(invOffset > last) invOffset = last;
+        for(i = 0 ; i < INV_SLOTS ; i++) {
+            setCurrentVerb(InvSlot0 + i);
+            if(i + invOffset < count) {
+                setVerbObject(findInventory(VAR_EGO, i + 1 + invOffset), ITEMS_ROOM);
+                setVerbOn();
+            } else
+                setVerbOff();
+            redrawVerb();
+        }
+        setCurrentVerb(InvUp);
+        if(invOffset > 0) setVerbOn();
+        else setVerbOff();
+        redrawVerb();
+        setCurrentVerb(InvDown);
+        if(invOffset + INV_SLOTS < count) setVerbOn();
+        else setVerbOff();
+        redrawVerb();
+    }
+
+    // The item in the slot under the point.
+    script at(int x, int y) {
+        int vrb;
+        libResult = 0;
+        vrb = getVerbAt(x, y);
+        if(vrb >= InvSlot0 && vrb < InvSlot0 + INV_SLOTS)
+            libResult = findInventory(VAR_EGO, vrb - InvSlot0 + 1 + invOffset);
+    }
+
+    // In play: the arrows scroll the items, a slot stands for its item. In
+    // a dialogue: a line is picked, the arrows scroll the lines a line at a
+    // time.
+    script click(int vrb, int btn) {
+        libResult = 0;
+        if(libMode == MODE_DIALOGUE) {
+            if(vrb >= Choice0 && vrb < Choice0 + CHOICE_LINES && vrb - Choice0 < numChoices - choiceOffset) {
+                Lib::choose(choiceOffset + vrb - Choice0);
+                choiceOffset = 0;
+            } else if(vrb == ChoiceUp && choiceOffset > 0) {
+                choiceOffset--;
+                Lib::reoffer();
+            } else if(vrb == ChoiceDown && choiceOffset + CHOICE_LINES < numChoices) {
+                choiceOffset++;
+                Lib::reoffer();
+            }
+            return;
+        }
+        if(vrb == InvUp || vrb == InvDown) {
+            if(vrb == InvUp) invOffset -= INV_COLUMNS;
+            else invOffset += INV_COLUMNS;
+            if(invOffset < 0) invOffset = 0;
+            Lib::refreshInventory(0);
+            return;
+        }
+        if(vrb >= InvSlot0 && vrb < InvSlot0 + INV_SLOTS)
+            libResult = findInventory(VAR_EGO, vrb - InvSlot0 + 1 + invOffset);
+    }
+
+    // The lines shown are those from choiceOffset on; the others are named
+    // on ChoiceAway, never shown.
+    script offer(int index) {
+        int slot;
+        slot = index - choiceOffset;
+        if(slot < 0 || slot >= CHOICE_LINES) {
+            setCurrentVerb(ChoiceAway);
+            return;
+        }
+        setCurrentVerb(Choice0 + slot);
+    }
+
+    script choices(int on) {
+        int i, last;
+        if(on) {
+            // Fewer lines than before (one said once, say): scroll back as far
+            // as the last ones fill the lines, and have them offered again.
+            last = numChoices - CHOICE_LINES;
+            if(last < 0) last = 0;
+            if(choiceOffset > last) {
+                choiceOffset = last;
+                Lib::reoffer();
+                return;
+            }
+            for(i = 0 ; i < CHOICE_LINES ; i++) {
+                setCurrentVerb(Choice0 + i);
+                if(i < numChoices - choiceOffset) setVerbOn();
+                else setVerbOff();
+                redrawVerb();
+            }
+            setCurrentVerb(ChoiceUp);
+            if(choiceOffset > 0) setVerbOn();
+            else setVerbOff();
+            redrawVerb();
+            setCurrentVerb(ChoiceDown);
+            if(choiceOffset < last) setVerbOn();
+            else setVerbOff();
+            redrawVerb();
+            return;
+        }
+        for(i = 0 ; i < CHOICE_LINES ; i++) {
+            setCurrentVerb(Choice0 + i);
+            setVerbOff();
+            redrawVerb();
+        }
+        setCurrentVerb(ChoiceUp);
+        setVerbOff();
+        redrawVerb();
+        setCurrentVerb(ChoiceDown);
+        setVerbOff();
+        redrawVerb();
+    }
+
+    // The interface stays as it is during cutscenes.
+    script scene(int on) {
+    }
+}

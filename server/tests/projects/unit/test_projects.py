@@ -519,7 +519,7 @@ class ServicesTest(unittest.TestCase):
         (self.files.home / "night-shift").mkdir(parents=True)
         self.assertEqual(services.open_project(self.files, "night-shift").to_json(),
                          {"project": {"id": "night-shift", "title": None}, "files": {}, "assets": {},
-                          "puzzles": {"chapters": []}})
+                          "puzzles": {"chapters": []}, "benches": {}})
         self.assertIsNone(services.open_project(self.files, "day-shift"))
 
     def test_checking_a_project_tells_whats_wrong_with_it(self):
@@ -595,7 +595,8 @@ class ProjectScopeTest(unittest.TestCase):
 
     def test_it_starts_with_the_whole_project(self):
         self.assertEqual(self.scope.snapshot(self.scope.state()), ("project", {
-            "project": {"id": "night-shift", "title": None}, "files": {}, "assets": {}, "puzzles": {"chapters": []}}))
+            "project": {"id": "night-shift", "title": None}, "files": {}, "assets": {},
+            "puzzles": {"chapters": []}, "benches": {}}))
         self.assertEqual(self.scope.watched(), [self.home, self.home / "night-shift"])
         (self.home / "night-shift" / "characters").mkdir()
         self.assertEqual(self.scope.watched(),

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# A game whose text holds more than ASCII: the build writes it in the
+# Studio's code page, the font draws it there, and the bridge reads it back.
+# Run alone: tools/test text
+
+wait_idle 300
+expect verb LookAt name "Guarda™"
+# Every character is drawn, none left out: 7 glyphs 8 pixels wide.
+expect verb LookAt rect "[8, 184, 56, 8]"
+expect verb LookAt clipped false
+# The engine doesn't wrap a verb: the screen's edge cuts what doesn't fit.
+expect verb Note rect "[200, 170, 120, 8]"
+expect verb Note clipped true
+
+mouse 160 40
+step 2
+expect verb Line name "Walk to la lampada di Nicolò"
+
+click_object lamp right
+wait_idle 1000
+expect said "Costa 5€ — è «vera» al 100%: \"ciao\" a te@casa\\sù"

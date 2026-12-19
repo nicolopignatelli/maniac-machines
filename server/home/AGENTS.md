@@ -29,11 +29,22 @@ report it to the user.
 To make a new project, use the `new-project` skill; with a project whose
 user doesn't know where to start, the `start-a-game` skill.
 
+## Benches
+
+The game is implemented one aspect at a time (its interface, a character,
+a room...), each in a bench: a small game of its own under the project's
+`benches/`, built with the engine and run to capture what the aspect looks
+like. The user sees the captures in the app; when the game is put together,
+it sources what each bench implements. `./maniac bench --help` says what a
+bench holds and how to run it, and `./maniac sdk` lists what a bench's code
+may use. The `benches` skill says how to make one.
+
 ## The command line
 
 `./maniac check --help` says how it checks a project, `./maniac puzzles
---help` how it maps a project's puzzles over its story, and `./maniac layout
---help` how it draws a room's layout. Run them from here.
+--help` how it maps a project's puzzles over its story, `./maniac layout
+--help` how it draws a room's layout, `./maniac bench --help` how it runs a
+bench and `./maniac sdk` what a bench's code may use. Run them from here.
 
 ## Rules
 

@@ -108,7 +108,9 @@ Common::String scummTextToPlain(const byte *msg) {
 			}
 			continue;
 		}
-		if (c >= 0x20 && c < 0x7F)
+		// Every character the engine draws (the game's code page), not '@':
+		// a v6 game never draws it (ScummEngine::convertMessageToString).
+		if (c >= 0x20 && c != 0x7F && c != '@')
 			out += (char)c;
 	}
 	return out;

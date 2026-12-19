@@ -4,11 +4,12 @@
     GET /api/projects        every project: [PROJECT, ...]
     GET /api/projects/ID     one project with what is in it:
                              {"project": PROJECT, "files": {PATH: FILE, ...}, "assets": {ASSET: VERSION, ...},
-                              "puzzles": MAP};
+                              "puzzles": MAP, "benches": {NAME: BENCH, ...}};
                              404 if none
     GET /api/projects/ID/ASSET   the file in the project's assets/; 404 if none
+    GET /api/projects/ID/captures/NAME/FILE   a file bench NAME's record names; 404 if none
 
-PROJECT, PATH, FILE, ASSET, VERSION and MAP are as in events.py. The app keeps them fresh through the
+PROJECT, PATH, FILE, ASSET, VERSION, MAP and BENCH are as in events.py. The app keeps them fresh through the
 scopes of /api/events "projects" and "projects/ID", which start with the same.
 """
 
@@ -42,6 +43,14 @@ def routes(files: ProjectFiles) -> list[Route]:
         # asset changes in place when it is replaced.
         return FileResponse(found, headers={"Cache-Control": "no-cache"})
 
+    async def capture(request: Request) -> Response:
+        id, path = request.path_params["id"], request.path_params["path"]
+        found = files.capture(id, path)
+        if found is None:
+            return JSONResponse({"error": f"no capture {path!r} in project {id!r}"}, status_code=404)
+        return FileResponse(found, headers={"Cache-Control": "no-cache"})
+
     return [Route("/api/projects", list_projects, methods=["GET"]),
             Route("/api/projects/{id}", open_project, methods=["GET"]),
-            Route("/api/projects/{id}/assets/{path:path}", asset, methods=["GET"])]
+            Route("/api/projects/{id}/assets/{path:path}", asset, methods=["GET"]),
+            Route("/api/projects/{id}/captures/{path:path}", capture, methods=["GET"])]

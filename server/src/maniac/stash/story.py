@@ -33,6 +33,20 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..engine.build import settings
+from ..sdk.cursor import Cursor  # noqa: F401  (re-exported)
+from ..sdk.default import (  # noqa: F401  (re-exported)
+    SCREEN,
+    Button,
+    Colors,
+    Interface,
+    Layout,
+    VerbRow,
+)
+from ..sdk.default import VerbGrid as _VerbGrid
+from ..sdk.names import SCUMMC_KEYWORDS  # noqa: F401  (re-exported)
+from ..sdk.names import GameError as StoryError
+from ..sdk.names import game_text as _text
+from ..sdk.names import identifier as _ident
 from .voice import Voice
 
 __all__ = [
@@ -48,15 +62,8 @@ __all__ = [
     "has", "lacks", "is_state", "is_running", "not_", "all_", "any_",
 ]
 
-SCREEN = (320, 200)
-
-
-class StoryError(Exception):
-    """A mistake in a story, with the story.py line it comes from."""
-
-    def __init__(self, message: str, where: str | None = None):
-        super().__init__(f"{where}: {message}" if where else message)
-        self.where = where
+# A mistake in a story is a GameError (maniac.sdk.names), with the story.py
+# line it comes from: StoryError is its name here.
 
 
 def _where() -> str | None:
@@ -67,32 +74,6 @@ def _where() -> str | None:
         if not frame.filename.startswith("<") and Path(frame.filename).resolve() != here:
             return f"{Path(frame.filename).name}:{frame.lineno}"
     return None
-
-
-# ScummC's keywords (scc_lexer.c): names in the story become names in ScummC.
-SCUMMC_KEYWORDS = frozenset(
-    "actor bit break byte case char chset class continue cost cutscene cycle default do else for global if "
-    "int is local nibble object override return room script sound switch try unless until verb voice while "
-    "word".split())
-
-
-def _ident(kind: str, name: str, where: str | None, symbol: bool = False) -> str:
-    """Check a name; a `symbol` becomes a name in the compiled ScummC too."""
-    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", name or ""):
-        raise StoryError(f"{kind} name {name!r} must be an identifier (letters, digits, _)", where)
-    if symbol and name in SCUMMC_KEYWORDS:
-        raise StoryError(f"{kind} name {name!r} is a word ScummC keeps for itself; choose another", where)
-    return name
-
-
-def _text(kind: str, text: str, where: str | None) -> str:
-    if not isinstance(text, str):
-        raise StoryError(f"{kind} must be text, not {type(text).__name__}", where)
-    if '"' in text or "\\" in text or "%" in text:
-        raise StoryError(f'{kind} {text!r}: the characters " \\ and % are not allowed in game text', where)
-    if any(ord(c) > 126 or ord(c) < 32 for c in text):
-        raise StoryError(f"{kind} {text!r}: only printable ASCII is supported", where)
-    return text
 
 
 # -- verbs and interfaces --------------------------------------------------------
@@ -139,133 +120,15 @@ GIVE = Verb("Give", prep="to", reply="I'd rather keep it.")
 CLASSIC_VERBS = [GIVE, PICK_UP, USE, OPEN, LOOK_AT, PUSH, CLOSE, TALK_TO, PULL]
 
 
-@dataclass
-class Colors:
-    """Palette indices of the interface's text (by default EGA colours)."""
-    verb: int = 7          # a verb button
-    highlight: int = 15    # a verb or a dialogue line under the pointer
-    dim: int = 8           # a dimmed verb
-    sentence: int = 11     # the sentence line
-    line: int = 7          # a dialogue line
-    arrows: int = 7        # inventory arrows
-    right: int = 15        # the verb a right click would use, on what the pointer is on
+# the default presentation's configuration (Colors, Button, Layout,
+# Interface, VerbRow) is the SDK's (maniac.sdk.default); VerbGrid here
+# defaults to the classic verbs.
 
 
 @dataclass
-class Button:
-    verb: Verb
-    x: int
-    y: int
-
-
-@dataclass
-class Layout:
-    """Where an interface puts everything, in screen coordinates."""
-    view_height: int                      # the room view: rows 0..view_height-1
-    sentence: tuple[int, int]
-    buttons: list[Button]
-    slots: list[tuple[int, int]]          # inventory icons, top left corners
-    slot_size: tuple[int, int]
-    inv_columns: int
-    arrows: tuple[tuple[int, int], tuple[int, int]] | None
-    lines: list[tuple[int, int]]          # dialogue lines, left ends
-    colors: Colors
-    arrow_labels: tuple[str, str] = ("^", "v")   # scroll the inventory back, forward
-    # Scroll the dialogue lines back, forward (when a node offers more than
-    # the lines shown): by default left of the first and the last line.
-    line_arrows: tuple[tuple[int, int], tuple[int, int]] | None = None
-    line_arrow_labels: tuple[str, str] = ("^", "v")
-
-    def __post_init__(self):
-        shown = self.lines[:8]
-        if self.line_arrows is None and shown:
-            self.line_arrows = ((max(shown[0][0] - 8, 0), shown[0][1]), (max(shown[-1][0] - 8, 0), shown[-1][1]))
-
-
-class Interface:
-    """What sits under the room view: the sentence line, verb buttons, the
-    inventory and, during dialogues, the lines to pick from. Presets
-    (VerbRow, VerbGrid) compute a Layout; any of their positions can be
-    given instead."""
-
-    verbs: list[Verb]
-
-    def layout(self, has_items: bool) -> Layout:
-        raise NotImplementedError
-
-
-@dataclass
-class VerbRow(Interface):
-    """One row of verbs under the sentence line, and the inventory in a row
-    below them when the game has items: compact, for few verbs. With the
-    defaults the room view is 176 rows high, 144 when the game has items."""
-    verbs: list[Verb]
-    x: list[int] | None = None            # each verb's left edge; spread evenly by default
-    line_height: int = 11
-    slots: int = 6
-    slot_size: tuple[int, int] = (40, 24)
-    colors: Colors = field(default_factory=Colors)
-
-    def layout(self, has_items: bool) -> Layout:
-        lh = self.line_height
-        inv_h = self.slot_size[1] + 2 if has_items else 0
-        view = SCREEN[1] - (2 * lh + 2 + inv_h)
-        view -= view % 8
-        xs = self.x or [24 + i * (SCREEN[0] - 48) // len(self.verbs) for i in range(len(self.verbs))]
-        if len(xs) != len(self.verbs):
-            raise StoryError(f"VerbRow: {len(self.verbs)} verbs but {len(xs)} positions")
-        buttons = [Button(v, x, view + lh + 2) for v, x in zip(self.verbs, xs, strict=True)]
-        slots, arrows = [], None
-        if has_items:
-            y = view + 2 * lh + 4
-            sw = self.slot_size[0]
-            slots = [(16 + i * sw, y) for i in range(self.slots)]
-            arrows = ((4, y), (16 + self.slots * sw + 4, y))
-        lines = [(8, view + 2 + i * lh) for i in range((SCREEN[1] - view - 2) // lh)]
-        return Layout(view, (24, view + 2), buttons, slots, self.slot_size, self.slots, arrows,
-                      lines, self.colors, ("<", ">"))
-
-
-@dataclass
-class VerbGrid(Interface):
-    """The classic layout: the sentence line, a grid of verbs on the left
-    and the inventory on the right, with arrows to scroll it. With the
-    defaults the room view is 144 rows high."""
+class VerbGrid(_VerbGrid):
+    __doc__ = _VerbGrid.__doc__ + " The verbs default to CLASSIC_VERBS."
     verbs: list[Verb] = field(default_factory=lambda: list(CLASSIC_VERBS))
-    columns: int = 3
-    column_width: int = 72
-    line_height: int = 13
-    inv_columns: int = 2
-    inv_rows: int = 2
-    slot_size: tuple[int, int] = (40, 20)
-    colors: Colors = field(default_factory=Colors)
-
-    def layout(self, has_items: bool) -> Layout:
-        rows = -(-len(self.verbs) // self.columns)
-        lh = self.line_height
-        panel = 12 + max(rows * lh, self.inv_rows * self.slot_size[1]) + 2
-        view = SCREEN[1] - panel
-        view -= view % 8
-        top = view + 13
-        buttons = [Button(v, 4 + (i % self.columns) * self.column_width, top + (i // self.columns) * lh)
-                   for i, v in enumerate(self.verbs)]
-        x0 = 4 + self.columns * self.column_width + 4
-        sw, sh = self.slot_size
-        slots = [(x0 + c * sw, top + r * sh) for r in range(self.inv_rows) for c in range(self.inv_columns)]
-        ax = x0 + self.inv_columns * sw + 2
-        arrows = ((ax, top), (ax, top + (self.inv_rows - 1) * sh + sh - lh))
-        lines = [(8, view + 2 + i * 11) for i in range((SCREEN[1] - view - 2) // 11)]
-        return Layout(view, (8, view + 2), buttons, slots, self.slot_size, self.inv_columns, arrows,
-                      lines, self.colors)
-
-
-@dataclass
-class Cursor:
-    """The mouse pointer: a picture (made by assets.py), the point in it that
-    clicks, and the palette index drawn transparent."""
-    image: str
-    hotspot: tuple[int, int]
-    transparent: int = 255
 
 
 # -- things in the game ------------------------------------------------------------

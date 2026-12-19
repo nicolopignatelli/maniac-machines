@@ -1520,8 +1520,9 @@ a.tag:hover {
 
 .tabs {
   display: flex;
+  flex-wrap: wrap;   /* many parts flow onto more rows, each name on one line */
   flex-shrink: 0;
-  gap: 24px;
+  gap: 0 24px;
   margin: -8px 0 0;   /* 16 under the title it belongs to; the panel 24 under it */
   border-bottom: 1px solid var(--line);
 }
@@ -1529,6 +1530,7 @@ a.tag:hover {
 .tabs a {
   margin-bottom: -1px;
   padding: 8px 0;
+  white-space: nowrap;
   font-size: 13px;
   font-weight: 600;
   color: var(--soft);
@@ -1542,6 +1544,54 @@ a.tag:hover {
 .tabs a.on {
   color: var(--bright);
   border-bottom-color: var(--accent);
+}
+
+/* Graphics: a bench's captures. Its head: when it last ran, and whether
+   that is outdated. A frame is the engine's picture at a whole multiple of its
+   size, its pixels kept square and sharp; each slot it showed is outlined
+   over it on hover, placed in the frame's own proportions */
+
+.bench-meta {
+  margin: -8px 0 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.bench-meta .outdated {
+  color: var(--fact);
+}
+
+/* The frame's panel takes what the window leaves under the screen's head and
+   tabs, and the frame is as big as fits in it, up to three times the
+   screen: the whole picture shows at once. */
+.panel.frame-panel {
+  flex: 1 1 0;
+  min-height: 280px;
+  container-type: size;
+}
+
+.frame {
+  position: relative;
+  width: min(960px, 100cqw, 100cqh * 320 / 200);
+  margin: 0 auto;
+  aspect-ratio: 320 / 200;
+}
+
+.frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+}
+
+.frame .slot {
+  position: absolute;
+  outline: 1px solid transparent;
+  outline-offset: 1px;
+}
+
+.frame .slot:hover {
+  outline-color: var(--accent);
 }
 
 /* Gameplay: the story spine, where in the story a view looks */

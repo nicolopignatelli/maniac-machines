@@ -17,6 +17,8 @@ from pathlib import Path
 
 import uvicorn
 
+from maniac.benches.records import Bench
+from maniac.benches.run import run
 from maniac.studio.app import create_app
 
 WAIT = 10   # seconds an event may take, at most
@@ -167,7 +169,7 @@ class StudioServerTest(unittest.TestCase):
         page = self.subscribe("projects/the-lost-lighthouse")
         project = {"id": "the-lost-lighthouse", "title": None}
         self.assertEqual(page.next(), ("project", {"project": project, "files": {}, "assets": {},
-                                                   "puzzles": {"chapters": []}}))
+                                                   "puzzles": {"chapters": []}, "benches": {}}))
         write(folder / "core.json", json.dumps({"premise": "A keeper who can't remember."}))
         core = {"part": "core", "data": {"premise": "A keeper who can't remember."}}
         self.assertEqual(page.next(), ("file.changed", {"path": "core.json", "file": core}))
@@ -181,7 +183,8 @@ class StudioServerTest(unittest.TestCase):
         self.assertEqual(page.next(), ("file.changed", {"path": "characters/ada.json", "file": broken}))
         status, body = self.get("/api/projects/the-lost-lighthouse")
         self.assertEqual((status, json.loads(body)), (200, {"project": project, "files": {
-            "core.json": core, "characters/ada.json": broken}, "assets": {}, "puzzles": {"chapters": []}}))
+            "core.json": core, "characters/ada.json": broken}, "assets": {},
+            "puzzles": {"chapters": []}, "benches": {}}))
         (folder / "assets" / "core").mkdir(parents=True)
         write(folder / "assets" / "core" / "cover.png", "a picture")
         event, data = page.next()
@@ -209,11 +212,12 @@ class StudioServerTest(unittest.TestCase):
         self.assertEqual(page.next(), ("project.removed", {"id": "the-lost-lighthouse"}))
         self.create("the-lost-lighthouse")
         self.assertEqual(page.next(), ("project", {"project": project, "files": {}, "assets": {},
-                                                   "puzzles": {"chapters": []}}))
+                                                   "puzzles": {"chapters": []}, "benches": {}}))
 
     def test_a_project_is_found_by_its_id_as_it_is(self):
         self.create("By Hand")
-        expected = {"project": {"id": "By Hand", "title": None}, "files": {}, "assets": {}, "puzzles": {"chapters": []}}
+        expected = {"project": {"id": "By Hand", "title": None}, "files": {}, "assets": {}, "puzzles": {"chapters": []},
+                    "benches": {}}
         self.assertEqual(json.loads(self.get("/api/projects/By%20Hand")[1]), expected)
         self.assertEqual(self.subscribe("projects/By%20Hand").next(), ("project", expected))
         self.assertEqual(self.get("/api/projects/by-hand")[0], 404)
@@ -226,6 +230,40 @@ class StudioServerTest(unittest.TestCase):
             self.assertEqual(self.get(f"/api/events/{scope}")[0], 404, scope)
         for id in ("day-shift", "..", "%2E%2E", ".git", "AGENTS.md"):
             self.assertEqual(self.get(f"/api/projects/{id}")[0], 404, id)
+
+    def test_a_projects_benches_and_their_captures(self):
+        folder = self.create("bench-test")
+        bench = folder / "benches" / "interface"
+        bench.mkdir(parents=True)
+        (bench / "script.txt").write_text("wait_idle 300\n")
+        page = self.subscribe("projects/bench-test")
+        first = page.next()[1]
+        self.assertEqual(first["benches"], {"interface": {"aspect": "interface", "subject": None, "record": None,
+                                                          "outdated": False}})
+        # A run the bench can't build leaves a record saying why, and the app hears of it.
+        record = run(Bench(folder, "interface"))
+        self.assertIn("problem", record, record)
+        self.assertTrue(record["problem"].startswith("the bench doesn't build"), record["problem"])
+        self.assertEqual(record["captures"], [])
+        event = page.next()
+        while event[0] != "benches.changed":
+            event = page.next()
+        self.assertEqual(event[1]["benches"]["interface"]["record"]["problem"], record["problem"])
+
+    def test_capture_files_are_those_a_record_names(self):
+        folder = self.create("bench-files")
+        (folder / "benches" / "interface").mkdir(parents=True)
+        (folder / "benches" / "interface" / "script.txt").write_text("")
+        out = folder / "build" / "benches" / "interface"
+        out.mkdir(parents=True)
+        (out / "state-idle.png").write_bytes(b"\x89PNG")
+        (out / "run.log").write_text("built")
+        (out / "captures.json").write_text(json.dumps({"captures": [{"type": "state", "name": "Idle",
+                                                                     "image": "state-idle.png"}]}))
+        status, body = self.get("/api/projects/bench-files/captures/interface/state-idle.png")
+        self.assertEqual((status, body), (200, b"\x89PNG"))
+        self.assertEqual(self.get("/api/projects/bench-files/captures/interface/run.log")[0], 404)
+        self.assertEqual(self.get("/api/projects/bench-files/captures/sound/state-idle.png")[0], 404)
 
     def test_the_app_is_served(self):
         self.assertEqual(self.get("/"), (200, b"<!DOCTYPE html><title>Studio</title>"))

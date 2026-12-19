@@ -20,7 +20,7 @@ from pathlib import Path
 from ..build import lines
 from ..build.symbols import Symbols
 from . import saves
-from .bridge import Bridge, BridgeError
+from .bridge import Bridge, BridgeError, quote
 from .game import Game, translate
 from .session import Session
 
@@ -198,12 +198,13 @@ class Driver:
         reply["name"] = name
         return reply
 
-    def screenshot(self, path: Path | None = None) -> dict:
+    def screenshot(self, path: Path | None = None, cursor: bool = False) -> dict:
         """PATH.png upscaled for viewing, PATH@1x.png at native resolution;
-        without a path, the session's next runs/.../shots/NNNN."""
+        without a path, the session's next runs/.../shots/NNNN. With `cursor`,
+        the mouse pointer is drawn on it, when the game shows it."""
         base = path.with_suffix("") if path else self.session.next_shot()
         raw = base.parent / f"{base.name}@1x.png"
-        reply = self.game.command(shlex.join(["screenshot", str(raw)]))
+        reply = self.game.command(f"screenshot {quote(str(raw))}" + (" cursor" if cursor else ""))
         out = base.with_suffix(".png")
         _upscale(raw, out, self.scale)
         reply["path"] = str(out)

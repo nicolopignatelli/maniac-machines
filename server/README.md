@@ -32,7 +32,8 @@ headless).
                 └── playtest scripts, screenshots, state summaries     │
                                                                        │
  story.py + assets.py ──> stash compiler ──> ScummC + resources ──> engine build: scc, sld, cost, char
-                                                                     (+ the interface, your own .scc)
+ bench: .scc + assets.py (SDK) ─────────────────────────────────┘    (+ the interface's machinery, and its
+                                                                       default presentation or your own)
 ```
 
 * **Toolchain** – `tools/bootstrap` builds everything from pinned, checksummed
@@ -43,9 +44,16 @@ headless).
   our agent bridge (`engine/agent_bridge/`), can drive it and report what it
   draws and plays as data.
 * **Engine** (`maniac.engine`, [docs/engine.md](docs/engine.md)) – builds
-  any game written as ScummC and resources, on an interface written once.
+  any game written as ScummC and resources, on an interface's machinery
+  written once and a presentation of the game's own or its default one.
   It is game-agnostic. Its resources (`maniac.engine.resources`) are made
   from code, so a game's art is produced by a script instead of GTK editors.
+* **SDK** (`maniac.sdk`) – game-agnostic building blocks a game's
+  implementation uses; `maniac sdk` prints their reference, with the
+  engine's resource tools and the interface's headers.
+* **Benches** (`maniac.benches`, [docs/studio.md](docs/studio.md#benches)) – a
+  project's games each focused on one aspect, built and run to capture what
+  it looks like (`maniac bench --help`).
 * **Stash** (`maniac.stash`, [docs/stash/making-games.md](docs/stash/making-games.md))
   – a game described in Python, checked and compiled to ScummC on the
   interface, with a solver that proves it can be finished. Kept working until
